@@ -13,7 +13,7 @@ import {
   launchVelocity,
 } from './court';
 
-const FIXED_STEP = 1 / 240; // Small step so a 10 m/s baton cannot tunnel through a 7 cm kubb.
+const FIXED_STEP = 1 / 240; // Small step so a 12 m/s baton cannot tunnel through a 7 cm kubb.
 const MAX_SUBSTEPS = 10;
 const SETTLE_SPEED = 0.15;
 const SETTLE_SPIN = 0.6;
@@ -48,7 +48,7 @@ export class KubbWorld {
     const grass = new CANNON.Material('grass');
     const wood = new CANNON.Material('wood');
     this.world.addContactMaterial(
-      new CANNON.ContactMaterial(grass, wood, { friction: 0.6, restitution: 0.05 }),
+      new CANNON.ContactMaterial(grass, wood, { friction: 0.35, restitution: 0.3 }),
     );
     this.world.addContactMaterial(
       new CANNON.ContactMaterial(wood, wood, { friction: 0.3, restitution: 0.2 }),
@@ -77,7 +77,7 @@ export class KubbWorld {
       mass: 0.4,
       material: wood,
       shape: new CANNON.Cylinder(BATON.radius, BATON.radius, BATON.length, 12),
-      angularDamping: 0.6, // Stands in for grass rolling resistance; cannon has none.
+      angularDamping: 0.25, // Stands in for grass rolling resistance; cannon has none.
       allowSleep: false,
     });
     this.world.addBody(this.baton);
