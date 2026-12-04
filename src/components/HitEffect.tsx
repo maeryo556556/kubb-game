@@ -7,8 +7,12 @@ import { Hit, TARGET_KUBBS } from '../game/hit';
 const useNativeDriver = Platform.OS !== 'web';
 
 interface Look {
+  /** Swedish-flavoured headline. */
   title: string;
-  sub?: string;
+  /** Japanese caption under the headline. */
+  sub: string;
+  /** Smaller extra line under the caption. */
+  note?: string;
   color: string;
   size: number;
   /** Fraction of the screen height from the top. */
@@ -17,16 +21,23 @@ interface Look {
   shake: boolean;
 }
 
-const MULTI_SUB: Record<number, string> = { 3: 'ナイス！', 4: 'すごい！' };
+const MULTI_TITLE: Record<number, string> = {
+  2: 'DUBBELTRÄFF!',
+  3: 'TRIPPELTRÄFF!',
+  4: 'FYRA TRÄFFAR!',
+  5: 'FEM TRÄFFAR!',
+};
+const MULTI_NOTE: Record<number, string> = { 3: 'SNYGGT!（ナイス！）', 4: 'OTROLIGT!（すごい！）' };
 
 function lookOf(hit: Hit): Look {
   switch (hit.kind) {
     case 'single':
-      return { title: 'ヒット！', color: '#fff3c4', size: 30, top: '42%', holdMs: 700, shake: false };
+      return { title: 'TRÄFF!', sub: 'ヒット！', color: '#fff3c4', size: 30, top: '42%', holdMs: 700, shake: false };
     case 'multi':
       return {
-        title: `${hit.count}枚抜き！`,
-        sub: hit.count >= TARGET_KUBBS ? 'パーフェクト！' : MULTI_SUB[hit.count],
+        title: MULTI_TITLE[hit.count] ?? MULTI_TITLE[5],
+        sub: `${hit.count}枚抜き！`,
+        note: hit.count >= TARGET_KUBBS ? 'PERFEKT!（パーフェクト！）' : MULTI_NOTE[hit.count],
         color: '#ffd23f',
         size: 44 + 8 * Math.min(hit.count - 2, 3),
         top: '32%',
@@ -35,10 +46,10 @@ function lookOf(hit: Hit): Look {
       };
     case 'king':
       return hit.legal
-        ? { title: 'キング撃破！', sub: '勝利！', color: '#7dffb0', size: 52, top: '30%', holdMs: 2200, shake: false }
+        ? { title: 'SEGER!', sub: 'キング撃破！ 勝利！', color: '#7dffb0', size: 52, top: '30%', holdMs: 2200, shake: false }
         : {
-            title: 'キングが倒れた！',
-            sub: hit.kubbs > 0 ? `クッブ${hit.kubbs}本と同時…反則負け` : 'クッブが残っている…反則負け',
+            title: 'KUNGEN FALLER!',
+            sub: 'キングを倒してしまった…反則負け',
             color: '#ff4d4d',
             size: 44,
             top: '30%',
@@ -82,8 +93,11 @@ export function HitEffect({ hit }: { hit: Hit }) {
       pointerEvents="none"
       style={[styles.wrap, { top: look.top, opacity, transform: [{ translateX: shake }, { scale }] }]}
     >
-      <Text style={[styles.title, textStyle]}>{look.title}</Text>
-      {look.sub && <Text style={[styles.sub, { color: look.color }]}>{look.sub}</Text>}
+      <Text style={[styles.title, textStyle]} numberOfLines={1} adjustsFontSizeToFit>
+        {look.title}
+      </Text>
+      <Text style={[styles.sub, { color: look.color }]}>{look.sub}</Text>
+      {look.note && <Text style={[styles.note, { color: look.color }]}>{look.note}</Text>}
     </Animated.View>
   );
 }
@@ -95,7 +109,8 @@ const outline = {
 } as const;
 
 const styles = StyleSheet.create({
-  wrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
+  wrap: { position: 'absolute', left: 0, right: 0, paddingHorizontal: 16, alignItems: 'center' },
   title: { fontWeight: '900', textAlign: 'center', ...outline },
   sub: { fontSize: 20, fontWeight: '800', marginTop: 4, textAlign: 'center', ...outline },
+  note: { fontSize: 15, fontWeight: '700', marginTop: 2, textAlign: 'center', ...outline },
 });
