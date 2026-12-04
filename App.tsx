@@ -9,14 +9,34 @@ import { PullToThrow } from './src/components/PullToThrow';
 import { Aim, BATONS_PER_TURN, INITIAL_AIM, PLAYER_BASELINE_Z } from './src/game/court';
 import { Match } from './src/game/Match';
 import { MatchState, Team, TEAM_NAME, countIn, other } from './src/game/rules';
+import { useCpuPlayer } from './src/hooks/useCpuPlayer';
 
 const TEAM_COLOR: Record<Team, string> = { 0: '#e0662f', 1: '#2f7fe0' };
+
+/** cpu: the player throws first and the computer plays 後手. versus: two people pass one device. */
+type Mode = 'cpu' | 'versus';
+const CPU_TEAM: Team = 1;
+
+interface Labels {
+  team: Record<Team, string>;
+  /** Each team's half. */
+  half: Record<Team, string>;
+}
+const LABELS: Record<Mode, Labels> = {
+  versus: { team: TEAM_NAME, half: { 0: `${TEAM_NAME[0]}陣`, 1: `${TEAM_NAME[1]}陣` } },
+  cpu: { team: { 0: 'あなた', 1: 'CPU' }, half: { 0: '自陣', 1: 'CPU陣' } },
+};
 
 export default function App() {
   const [match] = useState(() => new Match());
   // Re-render whenever the match changes; the match itself is the state.
   const version = useSyncExternalStore(match.subscribe, () => match.version);
   const { world, rules, phase } = match;
+  /** null while choosing how to play. */
+  const [mode, setMode] = useState<Mode | null>(null);
+  const label = LABELS[mode ?? 'versus'];
+  const cpuTurn = mode === 'cpu' && rules.turn === CPU_TEAM;
+  const cpuAim = useCpuPlayer(match, mode === 'cpu' ? CPU_TEAM : null);
   const [setup, setSetup] = useState<Setup>({ x: INITIAL_AIM.x, yaw: INITIAL_AIM.yaw, pitch: INITIAL_AIM.pitch });
   /** The power the preview assumes before a pull: the last throw's, so the arc shows what to expect. */
   const [expectedPower, setExpectedPower] = useState(INITIAL_AIM.power);
@@ -25,16 +45,20 @@ export default function App() {
   // Updated on every pointer move; a ref, so pulling does not re-render the app or the 3D scene.
   const pullPower = useRef<number | null>(null);
 
-  const canThrow = phase === 'aiming';
+  const canThrow = mode !== null && phase === 'aiming' && !cpuTurn;
   const inkast = match.throwing === 'inkast';
 
-  useEffect(() => world.standAt(setup.x), [world, setup.x]);
+  // The computer moves the thrower while it aims; put them back where the player left them.
+  useEffect(() => {
+    if (!cpuTurn) world.standAt(setup.x);
+  }, [world, setup.x, cpuTurn]);
 
   // The 3D scene reads the preview every frame; this ref hands it the latest state without re-rendering it.
-  const live = useRef({ setup, expectedPower, canThrow });
-  live.current = { setup, expectedPower, canThrow };
+  const live = useRef({ setup, expectedPower, canThrow, cpuAim });
+  live.current = { setup, expectedPower, canThrow, cpuAim };
   const preview = useCallback((): Aim | null => {
-    const { setup, expectedPower, canThrow } = live.current;
+    const { setup, expectedPower, canThrow, cpuAim } = live.current;
+    if (cpuAim) return cpuAim;
     if (!canThrow) return null;
     return { ...setup, power: pullPower.current ?? expectedPower };
   }, []);
@@ -43,6 +67,15 @@ export default function App() {
     setThrownPower(power);
     setExpectedPower(power);
     match.throw({ ...setup, power });
+  };
+
+  const choose = (next: Mode) => {
+    match.restart();
+    setMode(next);
+  };
+  const toMenu = () => {
+    match.restart();
+    setMode(null);
   };
 
   const turn = rules.turn;
@@ -59,24 +92,24 @@ export default function App() {
       <View style={styles.topBar} pointerEvents="box-none">
         <View style={[styles.badge, { borderLeftColor: TEAM_COLOR[turn] }]}>
           <Text style={styles.badgeText}>
-            {TEAM_NAME[turn]}の番 <Text style={styles.badgeSub}>（ターン {rules.turnNumber}）</Text>
+            {label.team[turn]}の番 <Text style={styles.badgeSub}>（ターン {rules.turnNumber}）</Text>
           </Text>
           <Text style={styles.badgeLine}>
             {inkast
               ? `インカスト 残り ${rules.inkast.length} 本${match.inkastTry === 2 ? '（投げ直し）' : ''}`
               : `残りバトン ${rules.batonsLeft} / ${BATONS_PER_TURN}`}
           </Text>
-          <Kubbs rules={rules} team={0} />
-          <Kubbs rules={rules} team={1} />
+          <Kubbs rules={rules} team={0} label={label} />
+          <Kubbs rules={rules} team={1} label={label} />
         </View>
-        <Pressable style={styles.button} onPress={() => match.restart()}>
-          <Text style={styles.buttonText}>リセット</Text>
+        <Pressable style={styles.button} onPress={toMenu}>
+          <Text style={styles.buttonText}>メニュー</Text>
         </Pressable>
       </View>
 
       <View style={styles.bottom} pointerEvents="box-none">
         {match.notice && <Text style={[styles.hint, styles.notice]}>{match.notice}</Text>}
-        {thrownPower !== null && phase === 'flying' && (
+        {thrownPower !== null && phase === 'flying' && !cpuTurn && (
           <Text style={styles.hint}>パワー {Math.round(thrownPower * 100)}%</Text>
         )}
         {canThrow && (
@@ -89,21 +122,25 @@ export default function App() {
           </Text>
         )}
         {canThrow && <AimControls setup={setup} onChange={setSetup} />}
-        {phase === 'settled' && (
+        {cpuTurn && phase === 'aiming' && (
+          <Text style={styles.hint}>{inkast ? 'CPUがインカストします…' : 'CPUが狙っています…'}</Text>
+        )}
+        {cpuTurn && phase === 'turnOver' && <Text style={styles.hint}>CPUのターン終了</Text>}
+        {phase === 'settled' && !cpuTurn && (
           <Pressable style={[styles.button, styles.primary]} onPress={() => match.nextThrow()}>
             <Text style={styles.buttonText}>次の投擲へ</Text>
           </Pressable>
         )}
-        {phase === 'turnOver' && (
+        {phase === 'turnOver' && !cpuTurn && (
           <>
             <Text style={styles.hint}>
-              ターン終了！ 端末を{TEAM_NAME[other(turn)]}に渡してください
+              {mode === 'cpu' ? 'ターン終了！' : `ターン終了！ 端末を${label.team[other(turn)]}に渡してください`}
             </Text>
             <Pressable
               style={[styles.button, { backgroundColor: TEAM_COLOR[other(turn)] }]}
               onPress={() => match.nextTurn()}
             >
-              <Text style={styles.buttonText}>{TEAM_NAME[other(turn)]}のターンへ</Text>
+              <Text style={styles.buttonText}>{label.team[other(turn)]}のターンへ</Text>
             </Pressable>
           </>
         )}
@@ -113,15 +150,40 @@ export default function App() {
         <View style={styles.resultLayer}>
           <View style={styles.resultCard}>
             <Text style={[styles.resultTitle, { color: TEAM_COLOR[rules.winner.team] }]}>
-              {TEAM_NAME[rules.winner.team]}の勝ち！
+              {label.team[rules.winner.team]}の勝ち！
             </Text>
             <Text style={styles.resultSub}>
               {rules.winner.by === 'king'
-                ? `${TEAM_NAME[rules.winner.team]}がキングを倒しました（ターン ${rules.turnNumber}）`
-                : `${TEAM_NAME[other(rules.winner.team)]}がクッブを残したままキングを倒したため反則負け`}
+                ? `${label.team[rules.winner.team]}がキングを倒しました（ターン ${rules.turnNumber}）`
+                : `${label.team[other(rules.winner.team)]}がクッブを残したままキングを倒したため反則負け`}
             </Text>
-            <Pressable style={[styles.button, styles.primary]} onPress={() => match.restart()}>
-              <Text style={styles.buttonText}>もう一試合</Text>
+            <View style={styles.row}>
+              <Pressable style={[styles.button, styles.primary]} onPress={() => match.restart()}>
+                <Text style={styles.buttonText}>もう一試合</Text>
+              </Pressable>
+              <Pressable style={styles.button} onPress={toMenu}>
+                <Text style={styles.buttonText}>メニュー</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      )}
+
+      {mode === null && (
+        <View style={styles.resultLayer}>
+          <View style={styles.resultCard}>
+            <Text style={styles.resultTitle}>Kubb</Text>
+            <Text style={styles.resultSub}>対戦モードを選んでください</Text>
+            <Pressable style={[styles.button, styles.menuButton, styles.primary]} onPress={() => choose('cpu')}>
+              <Text style={styles.buttonText}>CPU対戦</Text>
+              <Text style={styles.menuSub}>あなたが先手、CPUが後手</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.button, styles.menuButton, { backgroundColor: TEAM_COLOR[1] }]}
+              onPress={() => choose('versus')}
+            >
+              <Text style={styles.buttonText}>2人対戦</Text>
+              <Text style={styles.menuSub}>1台の端末を交互に渡して遊ぶ</Text>
             </Pressable>
           </View>
         </View>
@@ -131,11 +193,11 @@ export default function App() {
 }
 
 /** How many kubbs still stand in one team's half. */
-function Kubbs({ rules, team }: { rules: MatchState; team: Team }) {
+function Kubbs({ rules, team, label }: { rules: MatchState; team: Team; label: Labels }) {
   const { base, field } = countIn(rules, team);
   return (
     <Text style={styles.badgeLine}>
-      <Text style={{ color: TEAM_COLOR[team], fontWeight: '800' }}>■</Text> {TEAM_NAME[team]}陣 残り {base + field}
+      <Text style={{ color: TEAM_COLOR[team], fontWeight: '800' }}>■</Text> {label.half[team]} 残り {base + field}
       （ベース {base}・フィールド {field}）
     </Text>
   );
@@ -199,6 +261,9 @@ const styles = StyleSheet.create({
     gap: 12,
     maxWidth: 340,
   },
-  resultTitle: { fontSize: 32, fontWeight: '900' },
+  resultTitle: { color: '#fff', fontSize: 32, fontWeight: '900' },
+  row: { flexDirection: 'row', gap: 10 },
+  menuButton: { alignSelf: 'stretch', alignItems: 'center' },
+  menuSub: { color: '#fff', fontSize: 12, marginTop: 2 },
   resultSub: { color: '#fff', fontSize: 15, textAlign: 'center' },
 });
