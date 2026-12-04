@@ -9,8 +9,8 @@ import {
   PIECES,
   PieceSpec,
   THROW,
-  THROW_ORIGIN,
   launchVelocity,
+  throwOrigin,
 } from './court';
 
 const FIXED_STEP = 1 / 240; // Small step so a 12 m/s baton cannot tunnel through a 7 cm kubb.
@@ -41,6 +41,7 @@ export class KubbWorld {
   private throwState: ThrowState = 'holding';
   private flightTime = 0;
   private stillTime = 0;
+  private standX = 0;
 
   constructor() {
     this.world = new CANNON.World({ gravity: new CANNON.Vec3(0, -GRAVITY, 0), allowSleep: true });
@@ -89,6 +90,11 @@ export class KubbWorld {
     return this.throwState;
   }
 
+  /** Where the thrower stands along the baseline. */
+  get standingAt(): number {
+    return this.standX;
+  }
+
   /** Puts every piece back on its starting spot and the baton back in hand. */
   resetAll(): void {
     for (const { spec, body } of this.pieces) {
@@ -99,21 +105,33 @@ export class KubbWorld {
     this.returnBaton();
   }
 
-  /** Brings the baton back to the throw origin, ready for the next throw. */
+  /** Brings the baton back to the thrower's hand, ready for the next throw. */
   returnBaton(): void {
     this.baton.type = CANNON.Body.KINEMATIC;
-    placeAt(this.baton, THROW_ORIGIN.x, THROW_ORIGIN.y, THROW_ORIGIN.z);
     this.throwState = 'holding';
+    this.placeInHand();
+  }
+
+  /** Moves the thrower along the baseline; the held baton follows. */
+  standAt(x: number): void {
+    this.standX = x;
+    if (this.throwState === 'holding') this.placeInHand();
+  }
+
+  private placeInHand(): void {
+    const o = throwOrigin(this.standX);
+    placeAt(this.baton, o.x, o.y, o.z);
   }
 
   throwBaton(aim: Aim): void {
     if (this.throwState !== 'holding') return;
+    this.standAt(aim.x);
     const v = launchVelocity(aim);
     const baton = this.baton;
     baton.type = CANNON.Body.DYNAMIC;
     baton.velocity.set(v.x, v.y, v.z);
     // Spin end over end around the horizontal axis perpendicular to the throw, top tipping forward.
-    const yaw = aim.yaw * THROW.maxYaw;
+    const { yaw } = aim;
     baton.angularVelocity.set(-Math.cos(yaw) * THROW.spin, 0, -Math.sin(yaw) * THROW.spin);
     baton.wakeUp();
     this.throwState = 'flying';

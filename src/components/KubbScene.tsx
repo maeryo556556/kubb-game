@@ -3,7 +3,7 @@ import { useMemo, useRef } from 'react';
 import type { Body } from 'cannon-es';
 import { Object3D, Vector3 } from 'three';
 
-import { Aim, BATON, COURT, KING_SIZE, KUBB_SIZE, previewArc, THROW_ORIGIN } from '../game/court';
+import { Aim, BATON, COURT, HOLD, KING_SIZE, KUBB_SIZE, PLAYER_BASELINE_Z, previewTrajectory } from '../game/court';
 import { KubbWorld } from '../game/KubbWorld';
 
 const GRASS = '#4f9a3a';
@@ -13,14 +13,19 @@ const KING_WOOD = '#c48a45';
 const BATON_WOOD = '#8a5a2b';
 const LINE_WIDTH = 0.04;
 
-const HOME_CAMERA = new Vector3(0, 2.1, THROW_ORIGIN.z + 3);
+const HOLD_Z = PLAYER_BASELINE_Z + HOLD.behind;
+/** Behind the thrower while aiming; x is shifted to wherever they stand. */
+const HOME_CAMERA = new Vector3(0, 2.1, HOLD_Z + 3);
 const HOME_LOOK = new Vector3(0, 0.2, -2);
+const FLIGHT_POINTS = 24;
+const ROLL_POINTS = 8;
 const FOLLOW_OFFSET = new Vector3(0, 1.6, 3.2);
 const MAX_FRAME_DT = 0.1;
 
 interface Props {
   world: KubbWorld;
-  aim: Aim | null;
+  /** Read every frame: the aim to preview, or null to hide the preview. */
+  preview: () => Aim | null;
   onBatonSettled: () => void;
 }
 
@@ -36,11 +41,18 @@ export function KubbScene(props: Props) {
   );
 }
 
-function Simulation({ world, aim, onBatonSettled }: Props) {
+function Simulation({ world, preview, onBatonSettled }: Props) {
   const objects = useRef<(Object3D | null)[]>([]);
   const batonObject = useRef<Object3D>(null);
+  const flightDots = useRef<(Object3D | null)[]>([]);
+  const rollDots = useRef<(Object3D | null)[]>([]);
+  const landing = useRef<Object3D>(null);
+  const stand = useRef<Object3D>(null);
   const look = useRef(HOME_LOOK.clone());
-  const scratch = useMemo(() => ({ goal: new Vector3(), look: new Vector3() }), []);
+  const scratch = useMemo(
+    () => ({ goal: new Vector3(), look: new Vector3(), home: new Vector3(), homeLook: new Vector3() }),
+    [],
+  );
   const settledRef = useRef(onBatonSettled);
   settledRef.current = onBatonSettled;
 
@@ -51,11 +63,17 @@ function Simulation({ world, aim, onBatonSettled }: Props) {
     world.pieces.forEach((piece, i) => copyTransform(piece.body, objects.current[i]));
     copyTransform(world.baton, batonObject.current);
 
+    const aim = world.state === 'holding' ? preview() : null;
+    showPreview(aim, flightDots.current, rollDots.current, landing.current);
+    if (stand.current) stand.current.position.x = world.standingAt;
+
     // Stay behind the thrower while aiming; follow the baton once it is in the air.
     const following = world.state !== 'holding';
     const b = world.baton.position;
-    const goal = following ? scratch.goal.set(b.x, 0, b.z).add(FOLLOW_OFFSET) : HOME_CAMERA;
-    const goalLook = following ? scratch.look.set(b.x, b.y * 0.5, b.z - 1) : HOME_LOOK;
+    const home = scratch.home.copy(HOME_CAMERA).setX(world.standingAt);
+    const homeLook = scratch.homeLook.copy(HOME_LOOK).setX(world.standingAt * 0.5);
+    const goal = following ? scratch.goal.set(b.x, 0, b.z).add(FOLLOW_OFFSET) : home;
+    const goalLook = following ? scratch.look.set(b.x, b.y * 0.5, b.z - 1) : homeLook;
     const t = 1 - Math.exp(-3 * dt);
     camera.position.lerp(goal, t);
     look.current.lerp(goalLook, t);
@@ -77,7 +95,26 @@ function Simulation({ world, aim, onBatonSettled }: Props) {
         <cylinderGeometry args={[BATON.radius, BATON.radius, BATON.length, 12]} />
         <meshStandardMaterial color={BATON_WOOD} />
       </mesh>
-      {aim && <AimPreview aim={aim} />}
+      <mesh ref={stand} rotation-x={-Math.PI / 2} position={[0, 0.003, HOLD_Z]}>
+        <circleGeometry args={[0.18, 24]} />
+        <meshBasicMaterial color="#ffffff" transparent opacity={0.35} />
+      </mesh>
+      {Array.from({ length: FLIGHT_POINTS }, (_, i) => (
+        <mesh key={`f${i}`} ref={(o) => void (flightDots.current[i] = o)} visible={false}>
+          <sphereGeometry args={[0.03, 6, 6]} />
+          <meshBasicMaterial color="#ffffff" />
+        </mesh>
+      ))}
+      {Array.from({ length: ROLL_POINTS + 1 }, (_, i) => (
+        <mesh key={`r${i}`} ref={(o) => void (rollDots.current[i] = o)} visible={false}>
+          <sphereGeometry args={[0.022, 6, 6]} />
+          <meshBasicMaterial color="#ffe14d" transparent opacity={0.7} />
+        </mesh>
+      ))}
+      <mesh ref={landing} rotation-x={-Math.PI / 2} visible={false}>
+        <ringGeometry args={[0.12, 0.17, 24]} />
+        <meshBasicMaterial color="#ffffff" />
+      </mesh>
     </>
   );
 }
@@ -88,18 +125,28 @@ function copyTransform(body: Body, object: Object3D | null) {
   object.quaternion.set(body.quaternion.x, body.quaternion.y, body.quaternion.z, body.quaternion.w);
 }
 
-function AimPreview({ aim }: { aim: Aim }) {
-  const points = useMemo(() => previewArc(aim), [aim]);
-  return (
-    <>
-      {points.map((p, i) => (
-        <mesh key={i} position={[p.x, p.y, p.z]}>
-          <sphereGeometry args={[0.03, 6, 6]} />
-          <meshBasicMaterial color={aim.power > 0.85 ? '#ff6b4a' : '#ffffff'} />
-        </mesh>
-      ))}
-    </>
-  );
+/** Moves the preview dots onto the predicted path, or hides them when there is nothing to show. */
+function showPreview(
+  aim: Aim | null,
+  flight: (Object3D | null)[],
+  roll: (Object3D | null)[],
+  landing: Object3D | null,
+) {
+  const path = aim ? previewTrajectory(aim, FLIGHT_POINTS, ROLL_POINTS) : null;
+  const place = (objects: (Object3D | null)[], points: { x: number; y: number; z: number }[] | undefined) =>
+    objects.forEach((o, i) => {
+      if (!o) return;
+      const p = points?.[i];
+      o.visible = !!p;
+      if (p) o.position.set(p.x, Math.max(p.y, 0.02), p.z);
+    });
+  place(flight, path?.flight);
+  place(roll, path?.roll);
+  if (landing) {
+    const land = path?.roll[0];
+    landing.visible = !!land;
+    if (land) landing.position.set(land.x, 0.004, land.z);
+  }
 }
 
 function Court() {

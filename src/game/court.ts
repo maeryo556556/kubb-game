@@ -45,47 +45,94 @@ export const PIECES: readonly PieceSpec[] = [
   { id: 'king', kind: 'king', side: null, x: 0, z: 0 },
 ];
 
-/** Where the baton is held before a throw: just behind the player's baseline, at hand height. */
-export const THROW_ORIGIN = { x: 0, y: 0.9, z: PLAYER_BASELINE_Z + 0.4 } as const;
+/** Hand height and how far behind the player's baseline the baton is held before a throw. */
+export const HOLD = { y: 0.9, behind: 0.4 } as const;
 
 export const THROW = {
+  /** Furthest the thrower may step left or right along the baseline, meters. */
+  maxStandX: COURT.width / 2 - 0.3,
   /** Max left/right aim, radians. */
   maxYaw: (25 * Math.PI) / 180,
-  /** Launch elevation, radians. */
-  pitch: (14 * Math.PI) / 180,
+  /** Launch elevation range, radians. Low skims the grass, high lobs. */
+  minPitch: (0 * Math.PI) / 180,
+  maxPitch: (45 * Math.PI) / 180,
+  defaultPitch: (14 * Math.PI) / 180,
   minSpeed: 4,
   maxSpeed: 12,
   /** End-over-end spin, rad/s. */
   spin: 12,
 } as const;
 
-/** Aim is left/right in [-1, 1] and power in [0, 1]. */
+/**
+ * Everything that decides a throw. `x` is where the thrower stands along the baseline (m),
+ * `yaw` the left/right aim and `pitch` the launch elevation (rad), `power` in [0, 1].
+ */
 export interface Aim {
+  x: number;
   yaw: number;
+  pitch: number;
   power: number;
 }
 
-export function launchVelocity(aim: Aim): { x: number; y: number; z: number } {
-  const yaw = aim.yaw * THROW.maxYaw;
+export const INITIAL_AIM: Aim = { x: 0, yaw: 0, pitch: THROW.defaultPitch, power: 0.6 };
+
+export interface Vec3 {
+  x: number;
+  y: number;
+  z: number;
+}
+
+/** Where the baton is held before a throw from stand position `x`. */
+export function throwOrigin(x: number): Vec3 {
+  return { x, y: HOLD.y, z: PLAYER_BASELINE_Z + HOLD.behind };
+}
+
+export function launchVelocity(aim: Aim): Vec3 {
   const speed = THROW.minSpeed + (THROW.maxSpeed - THROW.minSpeed) * aim.power;
-  const horizontal = speed * Math.cos(THROW.pitch);
+  const horizontal = speed * Math.cos(aim.pitch);
   return {
-    x: horizontal * Math.sin(yaw),
-    y: speed * Math.sin(THROW.pitch),
-    z: -horizontal * Math.cos(yaw),
+    x: horizontal * Math.sin(aim.yaw),
+    y: speed * Math.sin(aim.pitch),
+    z: -horizontal * Math.cos(aim.yaw),
   };
 }
 
 export const GRAVITY = 9.81;
 
-/** Drag-free flight path from the throw origin until the baton's tip can reach the ground, for the aim preview. */
-export function previewArc(aim: Aim, points = 24): { x: number; y: number; z: number }[] {
+/**
+ * Rough after-landing slide, fitted to the physics: the baton keeps a share of its horizontal
+ * speed that shrinks the steeper it comes down, then decelerates like sliding friction.
+ */
+const ROLL = { keep: 0.6, decel: 3.5 } as const;
+
+export interface Trajectory {
+  /** Drag-free flight from the hand until the baton's tip can reach the ground. */
+  flight: Vec3[];
+  /** Estimated slide along the ground after landing, starting at the landing point. */
+  roll: Vec3[];
+}
+
+/** Predicted path for the aim preview: the flight arc and a rough guide to the roll after it. */
+export function previewTrajectory(aim: Aim, flightPoints = 24, rollPoints = 8): Trajectory {
   const v = launchVelocity(aim);
-  const o = THROW_ORIGIN;
+  const o = throwOrigin(aim.x);
   const drop = o.y - BATON.length / 2;
   const flightTime = (v.y + Math.sqrt(v.y * v.y + 2 * GRAVITY * drop)) / GRAVITY;
-  return Array.from({ length: points }, (_, i) => {
-    const t = (flightTime * (i + 1)) / points;
+  const flight = Array.from({ length: flightPoints }, (_, i) => {
+    const t = (flightTime * (i + 1)) / flightPoints;
     return { x: o.x + v.x * t, y: o.y + v.y * t - 0.5 * GRAVITY * t * t, z: o.z + v.z * t };
   });
+
+  const land = flight[flight.length - 1];
+  const horizontal = Math.hypot(v.x, v.z);
+  const impactVy = v.y - GRAVITY * flightTime;
+  const steepness = Math.abs(impactVy) / Math.hypot(horizontal, impactVy);
+  const slideSpeed = horizontal * ROLL.keep * (1 - steepness);
+  const distance = (slideSpeed * slideSpeed) / (2 * ROLL.decel);
+  const dir = { x: Math.sin(aim.yaw), z: -Math.cos(aim.yaw) };
+  const roll = Array.from({ length: rollPoints + 1 }, (_, i) => {
+    const d = (distance * i) / rollPoints;
+    return { x: land.x + dir.x * d, y: 0, z: land.z + dir.z * d };
+  });
+  return { flight, roll };
 }
