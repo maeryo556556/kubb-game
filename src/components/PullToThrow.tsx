@@ -6,7 +6,7 @@ const DEAD_ZONE = 24;
 /** Pull distance past the dead zone that gives full power, pixels. */
 const FULL_PULL = 220;
 
-/** Power in [0, 1] for a downward pull of `dy` pixels, or null inside the dead zone. */
+/** Power in [0, 1] for an upward pull of `dy` pixels, or null inside the dead zone. */
 function pullPower(dy: number): number | null {
   if (dy < DEAD_ZONE) return null;
   return Math.min(1, (dy - DEAD_ZONE) / FULL_PULL);
@@ -26,8 +26,9 @@ interface Props {
 }
 
 /**
- * A full-screen layer: press anywhere, pull down to set the power, let go to throw.
- * Pushing back up into the dead zone and letting go cancels.
+ * A full-screen layer: press anywhere, pull up to set the power, let go to throw.
+ * Pulling back down into the dead zone and letting go cancels. Upward, because in-app browsers on
+ * phones take a downward swipe as the gesture that closes the page.
  */
 export function PullToThrow({ onPull, onRelease }: Props) {
   const [pull, setPull] = useState<Pull | null>(null);
@@ -40,12 +41,12 @@ export function PullToThrow({ onPull, onRelease }: Props) {
     onPull(null);
   };
   const move = (e: GestureResponderEvent) => {
-    const dy = Math.max(0, e.nativeEvent.pageY - startPageY.current);
+    const dy = Math.max(0, startPageY.current - e.nativeEvent.pageY);
     setPull((p) => (p ? { ...p, dy } : p));
     onPull(pullPower(dy));
   };
   const release = (e: GestureResponderEvent) => {
-    const power = pullPower(e.nativeEvent.pageY - startPageY.current);
+    const power = pullPower(startPageY.current - e.nativeEvent.pageY);
     setPull(null);
     onPull(null);
     if (power !== null) onRelease(power);
@@ -70,10 +71,10 @@ export function PullToThrow({ onPull, onRelease }: Props) {
     >
       {pull && (
         <>
-          <View style={[styles.band, { left: pull.x - 2, top: pull.y, height: pull.dy }]} />
+          <View style={[styles.band, { left: pull.x - 2, top: pull.y - pull.dy, height: pull.dy }]} />
           <View style={[styles.anchor, { left: pull.x - ANCHOR / 2, top: pull.y - ANCHOR / 2 }]} />
-          <View style={[styles.grip, { left: pull.x - GRIP / 2, top: pull.y + pull.dy - GRIP / 2 }]} />
-          <Text style={[styles.label, { left: pull.x + GRIP, top: pull.y + pull.dy - 14 }]}>
+          <View style={[styles.grip, { left: pull.x - GRIP / 2, top: pull.y - pull.dy - GRIP / 2 }]} />
+          <Text style={[styles.label, { left: pull.x + GRIP, top: pull.y - pull.dy - 14 }]}>
             {power === null ? '離すとキャンセル' : `パワー ${Math.round(power * 100)}%`}
           </Text>
         </>
@@ -85,8 +86,8 @@ export function PullToThrow({ onPull, onRelease }: Props) {
 const ANCHOR = 16;
 const GRIP = 30;
 
-// Web only, and missing from React Native's style types: keeps a downward pull on a mobile
-// browser from scrolling the page or triggering pull-to-refresh. Native ignores it.
+// Web only, and missing from React Native's style types: keeps a pull on a mobile browser from
+// scrolling the page or triggering pull-to-refresh. Native ignores it.
 const NO_BROWSER_PAN = { touchAction: 'none' } as ViewStyle;
 
 const styles = StyleSheet.create({

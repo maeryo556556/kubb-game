@@ -6,7 +6,7 @@ import { Group, Object3D, Vector3 } from 'three';
 import { Aim, BATON, COURT, HOLD, KING_SIZE, KUBB_SIZE, PLAYER_BASELINE_Z, previewTrajectory } from '../game/court';
 import { Character } from '../game/characters';
 import { KubbWorld } from '../game/KubbWorld';
-import { GROUNDS, LOCATIONS, RollModel, Stage } from '../game/stages';
+import { GROUNDS, RollModel, STAGES, StageId } from '../game/stages';
 import { Scenery } from './Scenery';
 import { ThrowerModel, armAngle, handOffset } from './ThrowerModel';
 
@@ -26,25 +26,32 @@ const FLIGHT_POINTS = 24;
 const ROLL_POINTS = 8;
 const FOLLOW_OFFSET = new Vector3(0, 1.6, 3.2);
 const MAX_FRAME_DT = 0.1;
+const ARROW = { length: 2.4, width: 0.05, head: 0.14, color: '#ffffff' } as const;
+
+/**
+ * What to draw on a held throw: only the direction while the throw is being set up, or the full arc,
+ * landing and roll once a power is chosen.
+ */
+export type Preview = { kind: 'direction'; yaw: number } | { kind: 'arc'; aim: Aim };
 
 interface Props {
   world: KubbWorld;
-  /** Read every frame: the aim to preview, or null to hide the preview. */
-  preview: () => Aim | null;
+  /** Read every frame: what to preview, or null to hide the preview. */
+  preview: () => Preview | null;
   onSettled: () => void;
   /** Who is throwing, or null for nobody on the line. */
   thrower: Character | null;
-  stage: Stage;
+  stage: StageId;
 }
 
 export function KubbScene(props: Props) {
   return (
     <Canvas camera={{ position: START_CAMERA.toArray(), fov: 50, near: 0.05, far: 100 }}>
-      <color attach="background" args={[LOCATIONS[props.stage.location].sky]} />
+      <color attach="background" args={[STAGES[props.stage].sky]} />
       <ambientLight intensity={0.6} />
       <directionalLight position={[4, 8, 5]} intensity={1.4} />
       <Court stage={props.stage} />
-      <Scenery location={props.stage.location} />
+      <Scenery stage={props.stage} />
       <Simulation {...props} />
     </Canvas>
   );
@@ -56,6 +63,7 @@ function Simulation({ world, preview, onSettled, thrower }: Props) {
   const flightDots = useRef<(Object3D | null)[]>([]);
   const rollDots = useRef<(Object3D | null)[]>([]);
   const landing = useRef<Object3D>(null);
+  const arrow = useRef<Object3D>(null);
   const stand = useRef<Object3D>(null);
   const advantageLine = useRef<Object3D>(null);
   const throwerBody = useRef<Group>(null);
@@ -79,8 +87,16 @@ function Simulation({ world, preview, onSettled, thrower }: Props) {
 
     const line = world.throwLine;
     const handZ = line + HOLD.behind;
-    const aim = world.state === 'holding' ? preview() : null;
+    const shown = world.state === 'holding' ? preview() : null;
+    const aim = shown?.kind === 'arc' ? shown.aim : null;
     showPreview(aim, line, world.ground.roll, flightDots.current, rollDots.current, landing.current);
+    if (arrow.current) {
+      arrow.current.visible = shown?.kind === 'direction';
+      if (shown?.kind === 'direction') {
+        arrow.current.position.set(world.standingAt, 0.004, handZ);
+        arrow.current.rotation.y = -shown.yaw;
+      }
+    }
     stand.current?.position.set(world.standingAt, 0.003, handZ);
     if (world.state === 'holding') thrownAt.current = null;
     else thrownAt.current ??= clock.elapsedTime;
@@ -151,6 +167,17 @@ function Simulation({ world, preview, onSettled, thrower }: Props) {
           <meshBasicMaterial color="#ffe14d" transparent opacity={0.7} />
         </mesh>
       ))}
+      {/* Points along -Z before it is turned by the yaw. */}
+      <group ref={arrow} visible={false}>
+        <mesh rotation-x={-Math.PI / 2} position-z={-ARROW.length / 2}>
+          <planeGeometry args={[ARROW.width, ARROW.length]} />
+          <meshBasicMaterial color={ARROW.color} transparent opacity={0.8} />
+        </mesh>
+        <mesh rotation-x={-Math.PI / 2} position-z={-ARROW.length - ARROW.head / 2}>
+          <circleGeometry args={[ARROW.head, 3, Math.PI / 2]} />
+          <meshBasicMaterial color={ARROW.color} transparent opacity={0.8} />
+        </mesh>
+      </group>
       <mesh ref={landing} rotation-x={-Math.PI / 2} visible={false}>
         <ringGeometry args={[0.12, 0.17, 24]} />
         <meshBasicMaterial color="#ffffff" />
@@ -191,9 +218,9 @@ function showPreview(
   }
 }
 
-function Court({ stage }: { stage: Stage }) {
+function Court({ stage }: { stage: StageId }) {
   const halfL = COURT.length / 2;
-  const { colors } = GROUNDS[stage.ground];
+  const { colors } = GROUNDS[STAGES[stage].ground];
   return (
     <>
       <mesh rotation-x={-Math.PI / 2} position-y={-0.002}>
