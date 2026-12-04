@@ -4,6 +4,7 @@
 import { Aim, THROW, previewTrajectory, throwOrigin } from './court';
 import type { Match } from './Match';
 import { Spot, other, standingIn } from './rules';
+import type { RollModel } from './stages';
 
 /** How far a CPU's throw strays from what it meant. Each value is the largest error either way. */
 export interface CpuSkill {
@@ -38,7 +39,7 @@ type Random = () => number;
 /** The throw the side to move makes next: an inkast kubb or a baton, as `match.throwing` says. */
 export function planThrow(match: Match, skill: CpuSkill = CPU_NORMAL, random: Random = Math.random): Aim {
   const lineZ = match.world.throwLine;
-  const intended = match.throwing === 'inkast' ? planInkast(lineZ, random) : planBaton(match, lineZ);
+  const intended = match.throwing === 'inkast' ? planInkast(lineZ, match.world.ground.roll, random) : planBaton(match, lineZ);
   const spread = (max: number) => (random() * 2 - 1) * max;
   return {
     x: intended.x,
@@ -77,7 +78,7 @@ function planBaton(match: Match, lineZ: number): Aim {
   const o = throwOrigin(stand.x, lineZ);
   const distance = Math.hypot(spot.x - o.x, spot.z - o.z) - BATON_SHORT;
   const aim = { x: stand.x, yaw: stand.yaw, pitch: BATON_PITCH };
-  return { ...aim, power: powerFor(aim, lineZ, distance, 'landing') };
+  return { ...aim, power: powerFor(aim, lineZ, world.ground.roll, distance, 'landing') };
 }
 
 /**
@@ -99,7 +100,7 @@ function standFor(target: Spot, lineZ: number, king: Spot | null): Stand {
   return best;
 }
 
-function planInkast(lineZ: number, random: Random): Aim {
+function planInkast(lineZ: number, roll: RollModel, random: Random): Aim {
   const side = random() < 0.5 ? -1 : 1;
   const target: Spot = {
     x: side * (INKAST_KING_GAP + random() * (INKAST_MAX_X - INKAST_KING_GAP)),
@@ -108,18 +109,24 @@ function planInkast(lineZ: number, random: Random): Aim {
   const x = clamp(target.x, -THROW.maxStandX, THROW.maxStandX);
   const o = throwOrigin(x, lineZ);
   const aim = { x, yaw: Math.atan2(target.x - o.x, o.z - target.z), pitch: INKAST_PITCH };
-  return { ...aim, power: powerFor(aim, lineZ, Math.hypot(target.x - o.x, target.z - o.z), 'rest') };
+  return { ...aim, power: powerFor(aim, lineZ, roll, Math.hypot(target.x - o.x, target.z - o.z), 'rest') };
 }
 
 /**
- * The power at which the predicted path reaches `distance` from the hand, measured to where it first
+ * The power at which the path predicted on ground `roll` reaches `distance` from the hand, measured to where it first
  * touches the grass or to where it comes to rest. Both grow with power, so a bisection finds it.
  */
-function powerFor(aim: Omit<Aim, 'power'>, lineZ: number, distance: number, to: 'landing' | 'rest'): number {
+function powerFor(
+  aim: Omit<Aim, 'power'>,
+  lineZ: number,
+  roll: RollModel,
+  distance: number,
+  to: 'landing' | 'rest',
+): number {
   const o = throwOrigin(aim.x, lineZ);
   const reach = (power: number) => {
-    const { roll } = previewTrajectory({ ...aim, power }, lineZ, 2, 1);
-    const p = to === 'landing' ? roll[0] : roll[roll.length - 1];
+    const slide = previewTrajectory({ ...aim, power }, lineZ, roll, 2, 1).roll;
+    const p = to === 'landing' ? slide[0] : slide[slide.length - 1];
     return Math.hypot(p.x - o.x, p.z - o.z);
   };
   let lo = 0;

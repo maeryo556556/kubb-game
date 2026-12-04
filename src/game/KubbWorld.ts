@@ -15,6 +15,7 @@ import {
   previewTrajectory,
   throwOrigin,
 } from './court';
+import { DEFAULT_STAGE, GROUNDS, Ground } from './stages';
 
 const FIXED_STEP = 1 / 240; // Small step so a 12 m/s baton cannot tunnel through a 7 cm kubb.
 const MAX_SUBSTEPS = 10;
@@ -76,23 +77,27 @@ export class KubbWorld {
   private stillTime = 0;
   private standX = 0;
   private lineZ = PLAYER_BASELINE_Z;
+  private readonly groundBody: CANNON.Body;
+  private readonly groundContact: CANNON.ContactMaterial;
+  private groundKind: Ground = GROUNDS[DEFAULT_STAGE.ground];
+  /** Whether the baton touched the ground on the last physics step. */
+  private batonOnGround = false;
 
   constructor() {
     this.world = new CANNON.World({ gravity: new CANNON.Vec3(0, -GRAVITY, 0), allowSleep: true });
 
-    const grass = new CANNON.Material('grass');
+    const earth = new CANNON.Material('ground');
     const wood = new CANNON.Material('wood');
-    this.world.addContactMaterial(
-      new CANNON.ContactMaterial(grass, wood, { friction: 0.35, restitution: 0.3 }),
-    );
+    this.groundContact = new CANNON.ContactMaterial(earth, wood, {});
+    this.world.addContactMaterial(this.groundContact);
     this.world.addContactMaterial(
       new CANNON.ContactMaterial(wood, wood, { friction: 0.3, restitution: 0.2 }),
     );
 
-    const ground = new CANNON.Body({ type: CANNON.Body.STATIC, material: grass });
-    ground.addShape(new CANNON.Plane());
-    ground.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
-    this.world.addBody(ground);
+    this.groundBody = new CANNON.Body({ type: CANNON.Body.STATIC, material: earth });
+    this.groundBody.addShape(new CANNON.Plane());
+    this.groundBody.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
+    this.world.addBody(this.groundBody);
 
     this.pieces = PIECES.map((spec) => {
       const size = spec.kind === 'king' ? KING_SIZE : KUBB_SIZE;
@@ -113,13 +118,53 @@ export class KubbWorld {
       mass: 0.9,
       material: wood,
       shape: new CANNON.Cylinder(BATON.radius, BATON.radius, BATON.length, 12),
-      angularDamping: 0.25, // Stands in for grass rolling resistance; cannon has none.
+      angularDamping: 0.25,
       allowSleep: false,
     });
     this.world.addBody(this.baton);
     this.held = this.baton;
+    this.setGround(this.groundKind);
+    // After the contacts are solved and before the bodies move.
+    this.world.addEventListener('preStep', () => this.resistGround());
 
     this.resetAll();
+  }
+
+  /** What the court is laid on. */
+  get ground(): Ground {
+    return this.groundKind;
+  }
+
+  /** Lays the court on `ground`: changes how wood bounces, slides and rolls on it. */
+  setGround(ground: Ground): void {
+    this.groundKind = ground;
+    this.groundContact.friction = ground.friction;
+    this.groundContact.restitution = ground.restitution;
+  }
+
+  /**
+   * What cannon-es leaves out of wood on soft ground. On each landing the ground soaks up `absorb` of
+   * the baton's speed and spin; while it lies on the ground, rolling resistance slows it by `rolling`
+   * × g, never pushing it backward.
+   */
+  private resistGround(): void {
+    const { baton, groundBody } = this;
+    const touching = this.world.contacts.some(
+      (c) => (c.bi === baton && c.bj === groundBody) || (c.bj === baton && c.bi === groundBody),
+    );
+    const landed = touching && !this.batonOnGround;
+    this.batonOnGround = touching;
+    if (!touching || baton.type !== CANNON.Body.DYNAMIC) return;
+    const v = baton.velocity;
+    if (landed) {
+      v.scale(1 - this.groundKind.absorb, v);
+      baton.angularVelocity.scale(1 - this.groundKind.absorb, baton.angularVelocity);
+    }
+    const speed = Math.hypot(v.x, v.z);
+    if (speed === 0) return;
+    const keep = Math.max(0, speed - this.groundKind.rolling * GRAVITY * this.world.dt) / speed;
+    v.x *= keep;
+    v.z *= keep;
   }
 
   get state(): ThrowState {
@@ -209,7 +254,7 @@ export class KubbWorld {
   throwKubb(aim: Aim): void {
     if (this.throwState !== 'holding' || this.held === this.baton) return;
     this.standAt(aim.x);
-    const path = previewTrajectory(aim, this.lineZ, INKAST_FLIGHT_POINTS, INKAST_ROLL_POINTS);
+    const path = previewTrajectory(aim, this.lineZ, this.groundKind.roll, INKAST_FLIGHT_POINTS, INKAST_ROLL_POINTS);
     const points = [throwOrigin(aim.x, this.lineZ), ...path.flight, ...path.roll.slice(1)];
     const times = points.map((_, i) =>
       i <= INKAST_FLIGHT_POINTS
