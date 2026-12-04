@@ -1,7 +1,7 @@
-// Where a match is played. A stage is a place (scenery) and the ground the court is laid on; the
-// ground decides how the baton bounces, slides and rolls.
+// Where a match is played. A stage is a place (scenery) with its own ground; the ground decides how
+// the baton bounces, slides and rolls.
 
-export const GROUND_IDS = ['grass', 'soil', 'sand'] as const;
+export const GROUND_IDS = ['grass', 'sand'] as const;
 export type GroundId = (typeof GROUND_IDS)[number];
 
 /** The prediction of the slide after landing; see `previewTrajectory`. */
@@ -41,17 +41,6 @@ export const GROUNDS: Record<GroundId, Ground> = {
     roll: { keep: 0.63, decel: 4.3 },
     colors: { court: '#4f9a3a', outfield: '#3c7a2c' },
   },
-  soil: {
-    id: 'soil',
-    name: '土',
-    feel: '固く締まっていてよく跳ね、よく転がる',
-    friction: 0.25,
-    restitution: 0.4,
-    rolling: 0.03,
-    absorb: 0,
-    roll: { keep: 0.58, decel: 2.4 },
-    colors: { court: '#a87b4f', outfield: '#8c6440' },
-  },
   sand: {
     id: 'sand',
     name: '砂',
@@ -65,40 +54,35 @@ export const GROUNDS: Record<GroundId, Ground> = {
   },
 };
 
-export const LOCATION_IDS = ['tachikawa', 'gotland'] as const;
-export type LocationId = (typeof LOCATION_IDS)[number];
+export const STAGE_IDS = ['tachikawa', 'gotland'] as const;
+export type StageId = (typeof STAGE_IDS)[number];
 
-export interface Location {
-  id: LocationId;
+export interface Stage {
+  id: StageId;
   name: string;
   description: string;
-  /** Grounds the place has a court on; the first is the default. */
-  grounds: readonly GroundId[];
+  /** The ground the court is laid on here. */
+  ground: GroundId;
   sky: string;
 }
 
-export const LOCATIONS: Record<LocationId, Location> = {
+export const STAGES: Record<StageId, Stage> = {
   tachikawa: {
     id: 'tachikawa',
     name: '立川公園',
     description: '木々に囲まれた公園の広場',
-    grounds: ['grass', 'soil'],
+    ground: 'grass',
     sky: '#9fd3f5',
   },
   gotland: {
     id: 'gotland',
     name: 'ゴットランド島',
     description: 'Kubb 発祥の地。海と石灰岩の奇岩ラウクが見えるスウェーデンの島',
-    grounds: ['grass', 'sand'],
+    ground: 'sand',
     sky: '#b9d9ee',
   },
 };
 
-export const LOCATION_LIST: readonly Location[] = LOCATION_IDS.map((id) => LOCATIONS[id]);
+export const STAGE_LIST: readonly Stage[] = STAGE_IDS.map((id) => STAGES[id]);
 
-export interface Stage {
-  location: LocationId;
-  ground: GroundId;
-}
-
-export const DEFAULT_STAGE: Stage = { location: 'tachikawa', ground: 'grass' };
+export const DEFAULT_STAGE: StageId = 'tachikawa';

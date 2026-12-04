@@ -15,7 +15,7 @@ import {
   previewTrajectory,
   throwOrigin,
 } from './court';
-import { DEFAULT_STAGE, GROUNDS, Ground } from './stages';
+import { DEFAULT_STAGE, GROUNDS, Ground, STAGES } from './stages';
 
 const FIXED_STEP = 1 / 240; // Small step so a 12 m/s baton cannot tunnel through a 7 cm kubb.
 const MAX_SUBSTEPS = 10;
@@ -79,7 +79,7 @@ export class KubbWorld {
   private lineZ = PLAYER_BASELINE_Z;
   private readonly groundBody: CANNON.Body;
   private readonly groundContact: CANNON.ContactMaterial;
-  private groundKind: Ground = GROUNDS[DEFAULT_STAGE.ground];
+  private groundKind: Ground = GROUNDS[STAGES[DEFAULT_STAGE].ground];
   /** Whether the baton touched the ground on the last physics step. */
   private batonOnGround = false;
 

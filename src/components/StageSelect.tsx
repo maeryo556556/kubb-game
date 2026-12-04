@@ -1,49 +1,41 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { GROUNDS, LOCATION_LIST, LOCATIONS, Stage } from '../game/stages';
+import { GROUNDS, STAGE_LIST, STAGES, StageId } from '../game/stages';
 
 interface Props {
-  stage: Stage;
+  stage: StageId;
   /** Called on every pick, so the scene behind can show it. */
-  onChange: (stage: Stage) => void;
+  onChange: (stage: StageId) => void;
   onDone: () => void;
   onBack: () => void;
 }
 
-/** Picks where the match is played and the ground the court is laid on. */
+/** Picks where the match is played; each place has its own ground. */
 export function StageSelect({ stage, onChange, onDone, onBack }: Props) {
-  const location = LOCATIONS[stage.location];
-  const ground = GROUNDS[stage.ground];
+  const ground = GROUNDS[STAGES[stage].ground];
 
   return (
     <View style={styles.card}>
       <Text style={styles.title}>ステージ選択</Text>
       <View style={styles.list}>
-        {LOCATION_LIST.map((l) => (
+        {STAGE_LIST.map((s) => (
           <Pressable
-            key={l.id}
-            style={[styles.location, { backgroundColor: l.sky }, l.id === stage.location && styles.selected]}
-            onPress={() => onChange({ location: l.id, ground: l.grounds[0] })}
+            key={s.id}
+            style={[styles.stage, { backgroundColor: s.sky }, s.id === stage && styles.selected]}
+            onPress={() => onChange(s.id)}
           >
-            <Text style={styles.locationName}>{l.name}</Text>
-            <Text style={styles.locationText}>{l.description}</Text>
+            <Text style={styles.stageName}>{s.name}</Text>
+            <Text style={styles.stageText}>{s.description}</Text>
+            <View style={styles.groundRow}>
+              <View style={[styles.swatch, { backgroundColor: GROUNDS[s.ground].colors.court }]} />
+              <Text style={styles.groundText}>地面：{GROUNDS[s.ground].name}</Text>
+            </View>
           </Pressable>
         ))}
       </View>
-      <Text style={styles.label}>地面</Text>
-      <View style={styles.row}>
-        {location.grounds.map((id) => (
-          <Pressable
-            key={id}
-            style={[styles.ground, id === stage.ground && styles.selected]}
-            onPress={() => onChange({ ...stage, ground: id })}
-          >
-            <View style={[styles.swatch, { backgroundColor: GROUNDS[id].colors.court }]} />
-            <Text style={styles.groundText}>{GROUNDS[id].name}</Text>
-          </Pressable>
-        ))}
-      </View>
-      <Text style={styles.feel}>{ground.feel}</Text>
+      <Text style={styles.feel}>
+        {ground.name}：{ground.feel}
+      </Text>
       <View style={styles.row}>
         <Pressable style={styles.button} onPress={onBack}>
           <Text style={styles.buttonText}>戻る</Text>
@@ -68,30 +60,20 @@ const styles = StyleSheet.create({
   },
   title: { color: '#fff', fontSize: 22, fontWeight: '900' },
   list: { alignSelf: 'stretch', gap: 8 },
-  location: {
+  stage: {
     borderRadius: 12,
     borderWidth: 3,
     borderColor: 'transparent',
     paddingHorizontal: 14,
     paddingVertical: 10,
   },
-  locationName: { color: '#1d2a33', fontSize: 18, fontWeight: '900' },
-  locationText: { color: '#1d2a33', fontSize: 12, marginTop: 2 },
+  stageName: { color: '#1d2a33', fontSize: 18, fontWeight: '900' },
+  stageText: { color: '#1d2a33', fontSize: 12, marginTop: 2 },
+  groundRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
+  swatch: { width: 16, height: 16, borderRadius: 4, borderWidth: 1, borderColor: 'rgba(0,0,0,0.25)' },
+  groundText: { color: '#1d2a33', fontSize: 13, fontWeight: '700' },
   selected: { borderColor: '#e0662f' },
-  label: { color: '#fff', fontSize: 14, fontWeight: '700' },
   row: { flexDirection: 'row', gap: 10 },
-  ground: {
-    alignItems: 'center',
-    gap: 4,
-    width: 74,
-    paddingVertical: 8,
-    borderRadius: 10,
-    borderWidth: 3,
-    borderColor: 'transparent',
-    backgroundColor: 'rgba(255,255,255,0.08)',
-  },
-  swatch: { width: 30, height: 30, borderRadius: 6 },
-  groundText: { color: '#fff', fontSize: 14, fontWeight: '700' },
   feel: { color: '#fff', fontSize: 13, textAlign: 'center' },
   button: { backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 12, paddingHorizontal: 18, paddingVertical: 10 },
   primary: { backgroundColor: '#e0662f' },

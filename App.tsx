@@ -5,14 +5,14 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { AimControls, Setup } from './src/components/AimControls';
 import { CharacterSelect } from './src/components/CharacterSelect';
 import { HitEffect } from './src/components/HitEffect';
-import { KubbScene } from './src/components/KubbScene';
+import { KubbScene, Preview } from './src/components/KubbScene';
 import { PullToThrow } from './src/components/PullToThrow';
 import { StageSelect } from './src/components/StageSelect';
 import { CHARACTERS, CharacterId } from './src/game/characters';
-import { Aim, BATONS_PER_TURN, INITIAL_AIM, PLAYER_BASELINE_Z } from './src/game/court';
+import { BATONS_PER_TURN, INITIAL_AIM, PLAYER_BASELINE_Z } from './src/game/court';
 import { Match } from './src/game/Match';
 import { MatchState, Team, TEAM_NAME, countIn, other } from './src/game/rules';
-import { DEFAULT_STAGE, GROUNDS, LOCATIONS, Stage } from './src/game/stages';
+import { DEFAULT_STAGE, GROUNDS, STAGES, StageId } from './src/game/stages';
 import { useCpuPlayer } from './src/hooks/useCpuPlayer';
 
 const TEAM_COLOR: Record<Team, string> = { 0: '#e0662f', 1: '#2f7fe0' };
@@ -41,7 +41,7 @@ export default function App() {
   /** null while choosing how to play. */
   const [mode, setMode] = useState<Mode | null>(null);
   /** Kept between matches; the scene shows it while it is being picked. */
-  const [stage, setStage] = useState<Stage>(DEFAULT_STAGE);
+  const [stage, setStage] = useState<StageId>(DEFAULT_STAGE);
   const [stageChosen, setStageChosen] = useState(false);
   /** Each team's thrower; null while they are being chosen. */
   const [cast, setCast] = useState<Record<Team, CharacterId> | null>(null);
@@ -49,8 +49,6 @@ export default function App() {
   const cpuTurn = mode === 'cpu' && rules.turn === CPU_TEAM;
   const cpuAim = useCpuPlayer(match, mode === 'cpu' && cast ? CPU_TEAM : null);
   const [setup, setSetup] = useState<Setup>({ x: INITIAL_AIM.x, yaw: INITIAL_AIM.yaw, pitch: INITIAL_AIM.pitch });
-  /** The power the preview assumes before a pull: the last throw's, so the arc shows what to expect. */
-  const [expectedPower, setExpectedPower] = useState(INITIAL_AIM.power);
   /** The power of the throw just made, shown until the next one. */
   const [thrownPower, setThrownPower] = useState<number | null>(null);
   // Updated on every pointer move; a ref, so pulling does not re-render the app or the 3D scene.
@@ -65,18 +63,19 @@ export default function App() {
   }, [world, setup.x, cpuTurn]);
 
   // The 3D scene reads the preview every frame; this ref hands it the latest state without re-rendering it.
-  const live = useRef({ setup, expectedPower, canThrow, cpuAim });
-  live.current = { setup, expectedPower, canThrow, cpuAim };
-  const preview = useCallback((): Aim | null => {
-    const { setup, expectedPower, canThrow, cpuAim } = live.current;
-    if (cpuAim) return cpuAim;
+  const live = useRef({ setup, canThrow, cpuAim });
+  live.current = { setup, canThrow, cpuAim };
+  // While setting up only the direction shows; the arc appears once a pull chooses a power.
+  const preview = useCallback((): Preview | null => {
+    const { setup, canThrow, cpuAim } = live.current;
+    if (cpuAim) return { kind: 'arc', aim: cpuAim };
     if (!canThrow) return null;
-    return { ...setup, power: pullPower.current ?? expectedPower };
+    const power = pullPower.current;
+    return power === null ? { kind: 'direction', yaw: setup.yaw } : { kind: 'arc', aim: { ...setup, power } };
   }, []);
 
   const throwWith = (power: number) => {
     setThrownPower(power);
-    setExpectedPower(power);
     match.throw({ ...setup, power });
   };
 
@@ -92,9 +91,9 @@ export default function App() {
     setStageChosen(false);
     setCast(null);
   };
-  const pickStage = (next: Stage) => {
+  const pickStage = (next: StageId) => {
     setStage(next);
-    match.world.setGround(GROUNDS[next.ground]);
+    match.world.setGround(GROUNDS[STAGES[next].ground]);
   };
 
   const turn = rules.turn;
@@ -127,7 +126,7 @@ export default function App() {
           <Kubbs rules={rules} team={0} label={label} />
           <Kubbs rules={rules} team={1} label={label} />
           <Text style={styles.badgeLine}>
-            {LOCATIONS[stage.location].name}・{GROUNDS[stage.ground].name}
+            {STAGES[stage].name}・{GROUNDS[STAGES[stage].ground].name}
           </Text>
         </View>
         <Pressable style={styles.button} onPress={toMenu}>
@@ -146,7 +145,7 @@ export default function App() {
               ? '倒されたクッブを相手陣地へ投げ入れる（インカスト）'
               : advanced
                 ? 'アドバンテージライン（黄線）から投げられます'
-                : '下へ引っ張ってパワーを決め、離して投げる'}
+                : '上へ引っ張ってパワーを決め、離して投げる'}
           </Text>
         )}
         {canThrow && <AimControls setup={setup} onChange={setSetup} />}

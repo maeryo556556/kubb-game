@@ -1,9 +1,9 @@
 import { COURT } from '../game/court';
-import { LocationId } from '../game/stages';
+import { StageId } from '../game/stages';
 
 /** What surrounds the court at each place. Pure decoration: none of it takes part in the physics. */
-export function Scenery({ location }: { location: LocationId }) {
-  return location === 'tachikawa' ? <Park /> : <Gotland />;
+export function Scenery({ stage }: { stage: StageId }) {
+  return stage === 'tachikawa' ? <Park /> : <Gotland />;
 }
 
 /** [x, z, scale] of the trees around the park's open lawn. */
