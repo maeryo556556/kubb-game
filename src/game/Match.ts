@@ -76,6 +76,7 @@ export class Match {
     if (this.throwing === 'inkast') {
       this.world.throwKubb(aim);
     } else {
+      this.restandFallen();
       this.downBefore = new Set(this.world.knockedKubbs());
       // Every kubb is on the field during the baton throws; remember where the standing ones are.
       this.standingBefore = new Map(
@@ -161,10 +162,22 @@ export class Match {
       return;
     }
     this.world.standKubb(id, verdict.at);
+    this.restandFallen();
     this.rules = landInkast(this.rules);
     this.inkastLanded += 1;
     if (verdict.kind === 'penalty') this.notice = '2回続けて場外：センターライン寄りに置きます';
     this.startThrowing();
+  }
+
+  /**
+   * Stands back up every kubb lying on the field that no baton felled: one that leant on a felled kubb
+   * topples when that kubb is cleared at the end of the turn. Left lying, the next baton would see it
+   * down already and never count it, so it would stay in play lying on the grass.
+   */
+  private restandFallen(): void {
+    for (const id of this.world.knockedKubbs()) {
+      if (!this.rules.down.includes(id)) this.world.standKubb(id, this.world.positionOf(id));
+    }
   }
 
   /** Puts the next kubb to throw in, or the baton, in hand on the right line. */

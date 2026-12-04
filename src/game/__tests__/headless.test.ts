@@ -74,12 +74,10 @@ describe.each(SEEDS)('CPU vs CPU, seed %i', (seed) => {
   }, 60_000);
 });
 
-// Known bug, not fixed here. KubbWorld.step counts SETTLE_HOLD in frame time, but on a slow device the
-// physics runs slower than the frames, so the baton "comes to rest" while a kubb it hit is still falling
-// (tilted, but not yet past KNOCKED_UP_Y). The turn is judged with that kubb standing; it finishes falling
-// afterwards and, lying before every later throw, can never be counted again. This test asserts the
-// correct behaviour and is expected to fail until the bug is fixed: then turn `test.failing` into `test`.
-test.failing('on a slow device, a kubb still falling when the baton settles is counted as standing (seed 3)', () => {
+// Issue #45: on a slow device the physics runs slower than the frames. KubbWorld once timed the rest
+// in frames, so the baton "came to rest" while a kubb it hit was still falling and the turn was judged
+// with that kubb standing. Settling now waits, in simulated time, for every piece to stop.
+test('on a slow device, a kubb still falling when the baton settles is not counted as standing (seed 3)', () => {
   slowDevice();
   expect(playChecked(3).problems).toEqual([]);
 }, 120_000);
