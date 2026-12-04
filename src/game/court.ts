@@ -51,7 +51,7 @@ export const THROW = {
   minPitch: (0 * Math.PI) / 180,
   maxPitch: (45 * Math.PI) / 180,
   defaultPitch: (14 * Math.PI) / 180,
-  minSpeed: 4,
+  minSpeed: 2,
   maxSpeed: 12,
   /** End-over-end spin, rad/s. */
   spin: 12,
