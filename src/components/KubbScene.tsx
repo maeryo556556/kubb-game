@@ -1,12 +1,14 @@
 import { Canvas, useFrame } from '@react-three/fiber/native';
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { Body } from 'cannon-es';
 import { Group, Object3D, Vector3 } from 'three';
 
-import { Aim, BATON, COURT, HOLD, KING_SIZE, KUBB_SIZE, PLAYER_BASELINE_Z, previewTrajectory } from '../game/court';
+import { Aim, BATON, COURT, HOLD, KUBB_SIZE, PLAYER_BASELINE_Z, previewTrajectory } from '../game/court';
 import { Character } from '../game/characters';
 import { KubbWorld } from '../game/KubbWorld';
 import { GROUNDS, RollModel, STAGES, StageId } from '../game/stages';
+import { makeGroundTexture, TILE_METRES } from './groundTexture';
+import { KingModel } from './KingModel';
 import { Scenery } from './Scenery';
 import { ThrowerModel, armAngle, handOffset } from './ThrowerModel';
 
@@ -14,6 +16,8 @@ const WOOD = '#d8b27a';
 const KING_WOOD = '#c48a45';
 const BATON_WOOD = '#8a5a2b';
 const LINE_WIDTH = 0.04;
+/** Side of the ground plane around the court, m. */
+const OUTFIELD = 40;
 
 /** Behind the thrower while aiming, relative to the hand; x is shifted to wherever they stand. */
 const HOME_CAMERA = new Vector3(0, 2.1, 3);
@@ -129,15 +133,18 @@ function Simulation({ world, preview, onSettled, thrower }: Props) {
 
   return (
     <>
-      {world.pieces.map((piece, i) => {
-        const size = piece.spec.kind === 'king' ? KING_SIZE : KUBB_SIZE;
-        return (
+      {world.pieces.map((piece, i) =>
+        piece.spec.kind === 'king' ? (
+          <group key={piece.spec.id} ref={(o) => void (objects.current[i] = o)}>
+            <KingModel color={KING_WOOD} />
+          </group>
+        ) : (
           <mesh key={piece.spec.id} ref={(o) => void (objects.current[i] = o)}>
-            <boxGeometry args={[size.w, size.h, size.d]} />
-            <meshStandardMaterial color={piece.spec.kind === 'king' ? KING_WOOD : WOOD} />
+            <boxGeometry args={[KUBB_SIZE.w, KUBB_SIZE.h, KUBB_SIZE.d]} />
+            <meshStandardMaterial color={WOOD} />
           </mesh>
-        );
-      })}
+        ),
+      )}
       <mesh ref={batonObject}>
         <cylinderGeometry args={[BATON.radius, BATON.radius, BATON.length, 12]} />
         <meshStandardMaterial color={BATON_WOOD} />
@@ -220,28 +227,43 @@ function showPreview(
 
 function Court({ stage }: { stage: StageId }) {
   const halfL = COURT.length / 2;
-  const { colors } = GROUNDS[STAGES[stage].ground];
+  const groundId = STAGES[stage].ground;
+  const { colors } = GROUNDS[groundId];
+  const textures = useMemo(
+    () => ({
+      outfield: makeGroundTexture(groundId, colors.outfield, OUTFIELD / TILE_METRES, OUTFIELD / TILE_METRES),
+      court: makeGroundTexture(groundId, colors.court, COURT.width / TILE_METRES, COURT.length / TILE_METRES),
+    }),
+    [groundId, colors],
+  );
+  useEffect(
+    () => () => {
+      textures.outfield.dispose();
+      textures.court.dispose();
+    },
+    [textures],
+  );
   return (
     <>
       <mesh rotation-x={-Math.PI / 2} position-y={-0.002}>
-        <planeGeometry args={[40, 40]} />
-        <meshStandardMaterial color={colors.outfield} />
+        <planeGeometry args={[OUTFIELD, OUTFIELD]} />
+        <meshStandardMaterial map={textures.outfield} />
       </mesh>
       <mesh rotation-x={-Math.PI / 2}>
         <planeGeometry args={[COURT.width, COURT.length]} />
-        <meshStandardMaterial color={colors.court} />
+        <meshStandardMaterial map={textures.court} />
       </mesh>
       {[-halfL, 0, halfL].map((z) => (
-        <Line key={`h${z}`} x={0} z={z} w={COURT.width} d={LINE_WIDTH} />
+        <Line key={`h${z}`} x={0} z={z} w={COURT.width} d={LINE_WIDTH} color={colors.line} />
       ))}
       {[-COURT.width / 2, COURT.width / 2].map((x) => (
-        <Line key={`v${x}`} x={x} z={0} w={LINE_WIDTH} d={COURT.length} />
+        <Line key={`v${x}`} x={x} z={0} w={LINE_WIDTH} d={COURT.length} color={colors.line} />
       ))}
       {[-1, 1].flatMap((sx) =>
         [-1, 1].map((sz) => (
           <mesh key={`${sx}${sz}`} position={[(sx * COURT.width) / 2, 0.15, sz * halfL]}>
             <cylinderGeometry args={[0.02, 0.02, 0.3, 8]} />
-            <meshStandardMaterial color="#f4f4f4" />
+            <meshStandardMaterial color={colors.line} />
           </mesh>
         )),
       )}
@@ -249,11 +271,11 @@ function Court({ stage }: { stage: StageId }) {
   );
 }
 
-function Line({ x, z, w, d }: { x: number; z: number; w: number; d: number }) {
+function Line({ x, z, w, d, color }: { x: number; z: number; w: number; d: number; color: string }) {
   return (
     <mesh rotation-x={-Math.PI / 2} position={[x, 0.001, z]}>
       <planeGeometry args={[w, d]} />
-      <meshBasicMaterial color="#f4f4f4" />
+      <meshBasicMaterial color={color} />
     </mesh>
   );
 }
