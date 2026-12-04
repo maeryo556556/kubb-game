@@ -62,7 +62,7 @@ export class KubbWorld {
     this.pieces = PIECES.map((spec) => {
       const size = spec.kind === 'king' ? KING_SIZE : KUBB_SIZE;
       const body = new CANNON.Body({
-        mass: spec.kind === 'king' ? 1.2 : 0.5,
+        mass: spec.kind === 'king' ? 1.2 : 0.4,
         material: wood,
         shape: new CANNON.Box(new CANNON.Vec3(size.w / 2, size.h / 2, size.d / 2)),
         sleepSpeedLimit: 0.05,
@@ -74,7 +74,7 @@ export class KubbWorld {
 
     // cannon-es cylinders are aligned with the Y axis, like three's CylinderGeometry.
     this.baton = new CANNON.Body({
-      mass: 0.4,
+      mass: 0.9,
       material: wood,
       shape: new CANNON.Cylinder(BATON.radius, BATON.radius, BATON.length, 12),
       angularDamping: 0.25, // Stands in for grass rolling resistance; cannon has none.
