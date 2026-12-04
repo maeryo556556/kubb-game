@@ -212,16 +212,20 @@ export function Outfit({ character }: { character: Character }) {
               <meshStandardMaterial color={trim} emissive={trim} emissiveIntensity={0.3} />
             </mesh>
           </OnChest>
-          <OnBack character={character} y={CHEST_Y} lean={-0.45}>
+          {/*
+            A broom on the back, short and high so that its bristles end at the waist: the aiming camera
+            looks down from behind, and anything lower runs off the bottom of the screen.
+          */}
+          <OnBack character={character} y={CHEST_Y + 0.15} lean={-0.6}>
             <mesh position-z={0.03}>
-              <cylinderGeometry args={[0.014, 0.014, 0.95, 8]} />
+              <cylinderGeometry args={[0.014, 0.014, 0.66, 8]} />
               <meshStandardMaterial color={WOOD} />
             </mesh>
-            <mesh position={[0, -0.52, 0.03]}>
-              <cylinderGeometry args={[0.03, 0.1, 0.24, 12]} />
+            <mesh position={[0, -0.38, 0.03]}>
+              <cylinderGeometry args={[0.025, 0.09, 0.2, 12]} />
               <meshStandardMaterial color="#d9b65a" roughness={1} />
             </mesh>
-            <mesh position={[0, -0.42, 0.03]}>
+            <mesh position={[0, -0.29, 0.03]}>
               <cylinderGeometry args={[0.035, 0.035, 0.025, 10]} />
               <meshStandardMaterial color="#c0392b" />
             </mesh>
