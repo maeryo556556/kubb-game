@@ -49,7 +49,7 @@ export default function App() {
   const label = LABELS[mode ?? 'versus'];
   const cpuTurn = mode === 'cpu' && rules.turn === CPU_TEAM;
   const cpuAim = useCpuPlayer(match, mode === 'cpu' && cast ? CPU_TEAM : null);
-  const [setup, setSetup] = useState<Setup>({ x: INITIAL_AIM.x, yaw: INITIAL_AIM.yaw });
+  const [setup, setSetup] = useState<Setup>({ x: INITIAL_AIM.x, pitch: INITIAL_AIM.pitch });
   /** The gauge being adjusted; no throw can be made while one is open. */
   const [gauge, setGauge] = useState<SetupKey | null>(null);
   /** The power of the throw just made, shown until the next one. */
@@ -74,13 +74,13 @@ export default function App() {
   // The 3D scene reads the preview every frame; this ref hands it the latest state without re-rendering it.
   const live = useRef({ setup, canThrow, cpuAim });
   live.current = { setup, canThrow, cpuAim };
-  // While setting up only the direction shows; the arc appears once a pull chooses a power and angle.
-  // The arc is what the player aims for: batons stray from it by up to PLAYER_SPREAD.
+  // Until a pull starts only a straight-ahead arrow shows; the arc appears once a pull chooses a power
+  // and direction. The arc is what the player aims for: batons stray from it by up to PLAYER_SPREAD.
   const preview = useCallback((): Preview | null => {
     const { setup, canThrow, cpuAim } = live.current;
     if (cpuAim) return { kind: 'arc', aim: cpuAim };
     if (!canThrow) return null;
-    return pull.current === null ? { kind: 'direction', yaw: setup.yaw } : { kind: 'arc', aim: { ...setup, ...pull.current } };
+    return pull.current === null ? { kind: 'direction', yaw: 0 } : { kind: 'arc', aim: { ...setup, ...pull.current } };
   }, []);
 
   const throwWith = (aim: PullAim) => {
@@ -119,7 +119,7 @@ export default function App() {
         thrower={cast && CHARACTERS[cast[rules.turn]]}
         stage={stage}
       />
-      {/* Pulling anywhere off the HUD sets the power and angle; letting go throws. */}
+      {/* Pulling anywhere off the HUD sets the power and direction; letting go throws. */}
       {canPull && <PullToThrow onPull={(p) => void (pull.current = p)} onRelease={throwWith} />}
       {match.hit && <HitEffect key={version} hit={match.hit} />}
       {canThrow && (
@@ -168,7 +168,7 @@ export default function App() {
               ? '倒されたクッブを相手陣地へ投げ入れる（インカスト）'
               : advanced
                 ? 'アドバンテージライン（黄線）から投げられます'
-                : '上へ引っ張って投げる（距離＝パワー、急な角度＝高く）'}
+                : '上へ引っ張って投げる（距離＝パワー、左右の傾き＝向き）'}
           </Text>
         )}
         {cpuTurn && phase === 'aiming' && (

@@ -44,12 +44,12 @@ export const GROUNDS: Record<GroundId, Ground> = {
   sand: {
     id: 'sand',
     name: '砂',
-    feel: 'ほとんど跳ねず、バトンが食い込んで止まりやすい',
+    feel: 'あまり跳ねないが、着地後はよく転がる',
     friction: 0.75,
     restitution: 0.05,
-    rolling: 0.6,
-    absorb: 0.5,
-    roll: { keep: 0.29, decel: 4.3 },
+    rolling: 0.15,
+    absorb: 0.15,
+    roll: { keep: 0.52, decel: 4.5 },
     colors: { court: '#e3cf9b', outfield: '#d6bf86' },
   },
 };

@@ -6,7 +6,7 @@ import { SeekBar } from './SeekBar';
 /** The part of the aim the player sets before pulling back to throw. */
 export interface Setup {
   x: number;
-  yaw: number;
+  pitch: number;
 }
 export type SetupKey = keyof Setup;
 
@@ -24,6 +24,8 @@ interface Gauge {
   step: number;
   /** The current value as the button shows it. */
   format: (v: number) => string;
+  /** A note under the open gauge about what the value means, if any. */
+  note?: (v: number) => string;
 }
 
 const GAUGES: Record<SetupKey, Gauge> = {
@@ -34,12 +36,13 @@ const GAUGES: Record<SetupKey, Gauge> = {
     step: 0.1,
     format: (v) => side(v, 'm', (a) => a.toFixed(1)),
   },
-  yaw: {
-    label: '方向',
-    min: -THROW.maxYaw,
-    max: THROW.maxYaw,
+  pitch: {
+    label: '射角',
+    min: THROW.minPitch,
+    max: THROW.maxPitch,
     step: DEG,
-    format: (v) => side(v, '°', (a) => `${Math.round(a / DEG)}`),
+    format: (v) => `${Math.round(v / DEG)}°`,
+    note: (v) => (v < 8 * DEG ? '低く転がす' : v > 28 * DEG ? '山なり' : ''),
   },
 };
 const KEYS = Object.keys(GAUGES) as SetupKey[];
@@ -61,6 +64,7 @@ export function AimControls({ setup, onChange, open, onToggle }: Props) {
     <View style={styles.panel} pointerEvents="box-none">
       {KEYS.map((key) => {
         const gauge = GAUGES[key];
+        const note = gauge.note?.(setup[key]);
         return (
           <View key={key} style={styles.row} pointerEvents="box-none">
             {key === open && (
@@ -73,6 +77,7 @@ export function AimControls({ setup, onChange, open, onToggle }: Props) {
                   onChange={(value) => onChange((s) => ({ ...s, [key]: value }))}
                   width={BAR_WIDTH}
                 />
+                {note ? <Text style={styles.note}>{note}</Text> : null}
               </View>
             )}
             <Pressable style={[styles.button, key === open && styles.active]} onPress={() => onToggle(key)}>
@@ -89,7 +94,8 @@ export function AimControls({ setup, onChange, open, onToggle }: Props) {
 const styles = StyleSheet.create({
   panel: { position: 'absolute', right: 12, top: '42%', alignItems: 'flex-end', gap: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  gauge: { backgroundColor: 'rgba(0,0,0,0.45)', borderRadius: 12, paddingHorizontal: 10 },
+  gauge: { backgroundColor: 'rgba(0,0,0,0.45)', borderRadius: 12, paddingHorizontal: 10, alignItems: 'center' },
+  note: { color: '#fff', fontSize: 12, marginBottom: 4 },
   button: {
     width: BUTTON,
     height: BUTTON,
