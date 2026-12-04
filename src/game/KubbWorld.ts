@@ -7,9 +7,12 @@ import {
   KING_SIZE,
   KUBB_SIZE,
   PIECES,
+  PLAYER_BASELINE_Z,
   PieceSpec,
   THROW,
+  Vec3,
   launchVelocity,
+  previewTrajectory,
   throwOrigin,
 } from './court';
 
@@ -22,6 +25,13 @@ const FLIGHT_TIMEOUT = 6;
 /** A piece counts as knocked down once its up axis tilts past ~60°. */
 const KNOCKED_UP_Y = 0.5;
 
+/** Where pieces out of play wait: under the grass, out of sight and out of the simulation's way. */
+const PARK_Y = -5;
+/** Half a turn about the vertical axis: maps one team's frame onto the other's. */
+const HALF_TURN = new CANNON.Quaternion(0, 1, 0, 0);
+const INKAST_FLIGHT_POINTS = 30;
+const INKAST_ROLL_POINTS = 10;
+
 export interface Piece {
   spec: PieceSpec;
   body: CANNON.Body;
@@ -29,19 +39,43 @@ export interface Piece {
 
 export type ThrowState = 'holding' | 'flying' | 'settled';
 
+export interface Spot {
+  x: number;
+  z: number;
+}
+
+/** A kubb thrown in: it follows the predicted path instead of the physics, and passes through other pieces. */
+interface InkastFlight {
+  body: CANNON.Body;
+  points: Vec3[];
+  /** Seconds from release at which each point is reached. */
+  times: number[];
+  axis: CANNON.Vec3;
+}
+
 /**
- * The physics side of the prototype. React components read body transforms each frame
- * and call the throw/reset methods; nothing here knows about rendering.
+ * The physics side of the game. React components read body transforms each frame and call the
+ * throw/reset methods; nothing here knows about rendering or the rules.
+ *
+ * Positions are always in the frame of the team to throw: it stands behind +Z and throws toward -Z.
+ * `flip` turns the whole field round when the turn passes.
  */
 export class KubbWorld {
   readonly world: CANNON.World;
   readonly pieces: Piece[];
   readonly baton: CANNON.Body;
 
+  private readonly byId: Map<string, Piece>;
+  /** Kubbs off the field: felled at the end of a turn and waiting to be thrown in. */
+  private readonly parked = new Set<string>();
+  /** The baton, or the kubb being thrown in. */
+  private held: CANNON.Body;
+  private inkast: InkastFlight | null = null;
   private throwState: ThrowState = 'holding';
   private flightTime = 0;
   private stillTime = 0;
   private standX = 0;
+  private lineZ = PLAYER_BASELINE_Z;
 
   constructor() {
     this.world = new CANNON.World({ gravity: new CANNON.Vec3(0, -GRAVITY, 0), allowSleep: true });
@@ -72,6 +106,7 @@ export class KubbWorld {
       this.world.addBody(body);
       return { spec, body };
     });
+    this.byId = new Map(this.pieces.map((p) => [p.spec.id, p]));
 
     // cannon-es cylinders are aligned with the Y axis, like three's CylinderGeometry.
     this.baton = new CANNON.Body({
@@ -82,6 +117,7 @@ export class KubbWorld {
       allowSleep: false,
     });
     this.world.addBody(this.baton);
+    this.held = this.baton;
 
     this.resetAll();
   }
@@ -90,41 +126,73 @@ export class KubbWorld {
     return this.throwState;
   }
 
-  /** Where the thrower stands along the baseline. */
+  /** Where the thrower stands along the throwing line. */
   get standingAt(): number {
     return this.standX;
   }
 
+  /** Z of the line the thrower stands on: the baseline, or an advantage line in front of it. */
+  get throwLine(): number {
+    return this.lineZ;
+  }
+
+  /** The body in hand or in the air: the baton, or a kubb being thrown in. */
+  get projectile(): CANNON.Body {
+    return this.held;
+  }
+
   /** Puts every piece back on its starting spot and the baton back in hand. */
   resetAll(): void {
+    this.parked.clear();
     for (const { spec, body } of this.pieces) {
       const size = spec.kind === 'king' ? KING_SIZE : KUBB_SIZE;
+      setSolid(body, CANNON.Body.DYNAMIC);
       placeAt(body, spec.x, size.h / 2, spec.z);
       body.wakeUp();
     }
+    this.lineZ = PLAYER_BASELINE_Z;
     this.returnBaton();
   }
 
   /** Brings the baton back to the thrower's hand, ready for the next throw. */
   returnBaton(): void {
-    this.baton.type = CANNON.Body.KINEMATIC;
+    setSolid(this.baton, CANNON.Body.KINEMATIC);
+    this.held = this.baton;
+    this.inkast = null;
     this.throwState = 'holding';
     this.placeInHand();
   }
 
-  /** Moves the thrower along the baseline; the held baton follows. */
+  /** Puts a parked kubb in the thrower's hand to be thrown in; the baton is put away meanwhile. */
+  holdKubb(id: string): void {
+    setGhost(this.baton);
+    placeAt(this.baton, 0, PARK_Y, 0);
+    const body = this.piece(id).body;
+    setGhost(body);
+    this.held = body;
+    this.inkast = null;
+    this.throwState = 'holding';
+    this.placeInHand();
+  }
+
+  /** Moves the thrower along the throwing line; whatever is in hand follows. */
   standAt(x: number): void {
     this.standX = x;
     if (this.throwState === 'holding') this.placeInHand();
   }
 
+  setThrowLine(z: number): void {
+    this.lineZ = z;
+    if (this.throwState === 'holding') this.placeInHand();
+  }
+
   private placeInHand(): void {
-    const o = throwOrigin(this.standX);
-    placeAt(this.baton, o.x, o.y, o.z);
+    const o = throwOrigin(this.standX, this.lineZ);
+    placeAt(this.held, o.x, o.y, o.z);
   }
 
   throwBaton(aim: Aim): void {
-    if (this.throwState !== 'holding') return;
+    if (this.throwState !== 'holding' || this.held !== this.baton) return;
     this.standAt(aim.x);
     const v = launchVelocity(aim);
     const baton = this.baton;
@@ -134,26 +202,68 @@ export class KubbWorld {
     const { yaw } = aim;
     baton.angularVelocity.set(-Math.cos(yaw) * THROW.spin, 0, -Math.sin(yaw) * THROW.spin);
     baton.wakeUp();
+    this.startFlight();
+  }
+
+  /** Throws the kubb in hand along the same predicted path a baton with this aim would take. */
+  throwKubb(aim: Aim): void {
+    if (this.throwState !== 'holding' || this.held === this.baton) return;
+    this.standAt(aim.x);
+    const path = previewTrajectory(aim, this.lineZ, INKAST_FLIGHT_POINTS, INKAST_ROLL_POINTS);
+    const points = [throwOrigin(aim.x, this.lineZ), ...path.flight, ...path.roll.slice(1)];
+    const times = points.map((_, i) =>
+      i <= INKAST_FLIGHT_POINTS
+        ? (path.flightTime * i) / INKAST_FLIGHT_POINTS
+        : path.flightTime + (path.rollTime * (i - INKAST_FLIGHT_POINTS)) / INKAST_ROLL_POINTS,
+    );
+    const axis = new CANNON.Vec3(-Math.cos(aim.yaw), 0, -Math.sin(aim.yaw));
+    this.inkast = { body: this.held, points, times, axis };
+    this.startFlight();
+  }
+
+  private startFlight(): void {
     this.throwState = 'flying';
     this.flightTime = 0;
     this.stillTime = 0;
   }
 
-  /** Advances the simulation. Returns true on the frame the thrown baton comes to rest. */
+  /** Advances the simulation. Returns true on the frame the thrown baton or kubb comes to rest. */
   step(dt: number): boolean {
     this.world.step(FIXED_STEP, dt, MAX_SUBSTEPS);
     if (this.throwState !== 'flying') return false;
 
     this.flightTime += dt;
+    if (this.inkast) {
+      const { times } = this.inkast;
+      this.moveInkast(this.flightTime);
+      return this.settleIf(this.flightTime >= times[times.length - 1] + SETTLE_HOLD);
+    }
     const still =
       this.baton.velocity.length() < SETTLE_SPEED &&
       this.baton.angularVelocity.length() < SETTLE_SPIN;
     this.stillTime = still ? this.stillTime + dt : 0;
-    if (this.stillTime >= SETTLE_HOLD || this.flightTime >= FLIGHT_TIMEOUT) {
-      this.throwState = 'settled';
-      return true;
-    }
-    return false;
+    return this.settleIf(this.stillTime >= SETTLE_HOLD || this.flightTime >= FLIGHT_TIMEOUT);
+  }
+
+  private settleIf(done: boolean): boolean {
+    if (done) this.throwState = 'settled';
+    return done;
+  }
+
+  private moveInkast(t: number): void {
+    const { body, points, times, axis } = this.inkast!;
+    const last = times.length - 1;
+    const i = Math.max(1, times.findIndex((time) => time >= t));
+    const j = t >= times[last] ? last : i;
+    const span = times[j] - times[j - 1];
+    const f = span > 0 ? Math.min(1, (t - times[j - 1]) / span) : 1;
+    const a = points[j - 1];
+    const b = points[j];
+    const y = Math.max(KUBB_SIZE.w / 2, a.y + (b.y - a.y) * f);
+    body.position.set(a.x + (b.x - a.x) * f, y, a.z + (b.z - a.z) * f);
+    // Tumbles end over end in the air, then slides on its side.
+    const angle = t < times[INKAST_FLIGHT_POINTS] ? t * THROW.spin * 0.5 : Math.PI / 2;
+    body.quaternion.setFromAxisAngle(axis, angle);
   }
 
   isKnocked(piece: Piece): boolean {
@@ -161,16 +271,82 @@ export class KubbWorld {
     return up.y < KNOCKED_UP_Y;
   }
 
-  knockedTargets(): { kubbs: number; king: boolean } {
-    let kubbs = 0;
-    let king = false;
-    for (const piece of this.pieces) {
-      if (!this.isKnocked(piece)) continue;
-      if (piece.spec.kind === 'king') king = true;
-      else if (piece.spec.side === 'target') kubbs += 1;
-    }
-    return { kubbs, king };
+  piece(id: string): Piece {
+    const p = this.byId.get(id);
+    if (!p) throw new Error(`No piece ${id}`);
+    return p;
   }
+
+  private onField(): Piece[] {
+    return this.pieces.filter((p) => !this.parked.has(p.spec.id));
+  }
+
+  /** Ids of the kubbs on the field that are down. */
+  knockedKubbs(): string[] {
+    return this.onField()
+      .filter((p) => p.spec.kind === 'kubb' && this.isKnocked(p))
+      .map((p) => p.spec.id);
+  }
+
+  kingKnocked(): boolean {
+    return this.isKnocked(this.piece('king'));
+  }
+
+  positionOf(id: string): Spot {
+    const { x, z } = this.piece(id).body.position;
+    return { x, z };
+  }
+
+  /** Where every piece on the field is, standing or not, except `except`. */
+  occupiedSpots(except?: string): Spot[] {
+    return this.onField()
+      .filter((p) => p.spec.id !== except)
+      .map((p) => this.positionOf(p.spec.id));
+  }
+
+  /** Takes a kubb off the field. */
+  park(id: string): void {
+    this.parked.add(id);
+    const { body } = this.piece(id);
+    setGhost(body);
+    placeAt(body, 0, PARK_Y, 0);
+  }
+
+  /** Stands a kubb upright at `at` and puts it (back) on the field. */
+  standKubb(id: string, at: Spot): void {
+    this.parked.delete(id);
+    const { body } = this.piece(id);
+    setSolid(body, CANNON.Body.DYNAMIC);
+    placeAt(body, at.x, KUBB_SIZE.h / 2, at.z);
+    body.wakeUp();
+  }
+
+  /** Turns the field half a turn, into the frame of the other team. */
+  flip(): void {
+    for (const body of [...this.pieces.map((p) => p.body), this.baton]) {
+      const turn = (v: CANNON.Vec3) => v.set(-v.x, v.y, -v.z);
+      turn(body.position);
+      body.previousPosition.copy(body.position);
+      body.interpolatedPosition.copy(body.position);
+      turn(body.velocity);
+      turn(body.angularVelocity);
+      HALF_TURN.mult(body.quaternion, body.quaternion);
+      body.previousQuaternion.copy(body.quaternion);
+      body.interpolatedQuaternion.copy(body.quaternion);
+    }
+  }
+}
+
+/** Takes part in collisions as `type`. */
+function setSolid(body: CANNON.Body, type: typeof CANNON.Body.DYNAMIC | typeof CANNON.Body.KINEMATIC): void {
+  body.type = type;
+  body.collisionResponse = true;
+}
+
+/** Moved by hand and passes through everything. */
+function setGhost(body: CANNON.Body): void {
+  body.type = CANNON.Body.KINEMATIC;
+  body.collisionResponse = false;
 }
 
 function placeAt(body: CANNON.Body, x: number, y: number, z: number): void {

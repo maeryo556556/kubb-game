@@ -1,0 +1,160 @@
+import { Aim, PLAYER_BASELINE_Z } from './court';
+import { KubbWorld, Spot } from './KubbWorld';
+import {
+  Hit,
+  MatchState,
+  endTurn,
+  judgeInkast,
+  landInkast,
+  newMatch,
+  resolveBaton,
+  standingIn,
+  throwLine,
+} from './rules';
+
+/**
+ * aiming: something is in hand. flying: it is in the air. settled: a baton came to rest and batons remain.
+ * turnOver: the last baton came to rest. over: the king fell.
+ */
+export type Phase = 'aiming' | 'flying' | 'settled' | 'turnOver' | 'over';
+
+/**
+ * Runs a two-team match on a KubbWorld: applies the rules to what the physics did after each throw.
+ * The UI and headless runs drive it the same way: `throw`, call `settle` when `world.step` reports
+ * the throw has come to rest, then `nextThrow` or `nextTurn`.
+ */
+export class Match {
+  readonly world = new KubbWorld();
+  rules: MatchState = newMatch();
+  phase: Phase = 'aiming';
+  /** 2 while re-throwing an inkast kubb that went out. */
+  inkastTry: 1 | 2 = 1;
+  hit: Hit | null = null;
+  notice: string | null = null;
+  /** Bumped on every change, for useSyncExternalStore. */
+  version = 0;
+
+  private downBefore = new Set<string>();
+  private standingBefore = new Map<string, Spot>();
+  private readonly listeners = new Set<() => void>();
+
+  constructor() {
+    this.startThrowing();
+  }
+
+  /** What the next throw is: a kubb into the opponent half, or a baton at it. */
+  get throwing(): 'inkast' | 'baton' {
+    return this.rules.inkast.length > 0 ? 'inkast' : 'baton';
+  }
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  throw(aim: Aim): void {
+    if (this.phase !== 'aiming') return;
+    this.hit = null;
+    this.notice = null;
+    if (this.throwing === 'inkast') {
+      this.world.throwKubb(aim);
+    } else {
+      this.downBefore = new Set(this.world.knockedKubbs());
+      // Every kubb is on the field during the baton throws; remember where the standing ones are.
+      this.standingBefore = new Map(
+        Object.keys(this.rules.kubbs)
+          .filter((id) => !this.downBefore.has(id))
+          .map((id) => [id, this.world.positionOf(id)]),
+      );
+      this.world.throwBaton(aim);
+    }
+    this.phase = 'flying';
+    this.changed();
+  }
+
+  settle(): void {
+    if (this.phase !== 'flying') return;
+    if (this.throwing === 'inkast') this.settleInkast();
+    else this.settleBaton();
+    this.changed();
+  }
+
+  nextThrow(): void {
+    if (this.phase !== 'settled') return;
+    this.hit = null;
+    this.notice = null;
+    this.world.returnBaton();
+    this.phase = 'aiming';
+    this.changed();
+  }
+
+  nextTurn(): void {
+    if (this.phase !== 'turnOver') return;
+    for (const id of this.rules.down) this.world.park(id);
+    this.rules = endTurn(this.rules);
+    this.world.flip();
+    this.hit = null;
+    this.notice = null;
+    this.startThrowing();
+    this.changed();
+  }
+
+  restart(): void {
+    this.world.resetAll();
+    this.rules = newMatch();
+    this.hit = null;
+    this.notice = null;
+    this.startThrowing();
+    this.changed();
+  }
+
+  private settleBaton(): void {
+    const felled = this.world.knockedKubbs().filter((id) => !this.downBefore.has(id));
+    const result = resolveBaton(this.rules, felled, this.world.kingKnocked());
+    for (const id of result.restand) {
+      this.world.standKubb(id, this.standingBefore.get(id) ?? this.world.positionOf(id));
+    }
+    this.rules = result.state;
+    this.hit = result.hit;
+    if (result.restand.length > 0 && result.hit?.kind !== 'king') {
+      this.notice = 'フィールドクッブが残っているので、倒れたベースクッブは立て直し';
+    }
+    this.phase = this.rules.winner ? 'over' : this.rules.batonsLeft > 0 ? 'settled' : 'turnOver';
+  }
+
+  private settleInkast(): void {
+    const id = this.rules.inkast[0];
+    const verdict = judgeInkast(this.world.positionOf(id), this.inkastTry, this.world.occupiedSpots(id));
+    if (verdict.kind === 'retry') {
+      this.inkastTry = 2;
+      this.notice = '場外！ もう一度投げ直し';
+      this.world.holdKubb(id);
+      this.phase = 'aiming';
+      return;
+    }
+    this.world.standKubb(id, verdict.at);
+    this.rules = landInkast(this.rules);
+    if (verdict.kind === 'penalty') this.notice = '2回続けて場外：センターライン寄りに置きます';
+    this.startThrowing();
+  }
+
+  /** Puts the next kubb to throw in, or the baton, in hand on the right line. */
+  private startThrowing(): void {
+    this.phase = 'aiming';
+    this.inkastTry = 1;
+    const next = this.rules.inkast[0];
+    if (next !== undefined) {
+      this.world.setThrowLine(PLAYER_BASELINE_Z);
+      this.world.holdKubb(next);
+      return;
+    }
+    const own = standingIn(this.rules, this.rules.turn).filter((id) => this.rules.kubbs[id].role === 'field');
+    this.world.setThrowLine(throwLine(own.map((id) => this.world.positionOf(id).z)));
+    this.world.returnBaton();
+  }
+
+  private changed(): void {
+    this.version += 1;
+    for (const l of this.listeners) l();
+  }
+}
