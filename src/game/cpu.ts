@@ -1,24 +1,15 @@
 // The computer opponent: decides each throw from the field as it stands, then throws it with the same
 // Aim a person would set, so it plays by the same physics and rules.
 
-import { Aim, THROW, previewTrajectory, throwOrigin } from './court';
+import { Aim, THROW, ThrowSpread, previewTrajectory, scatter, throwOrigin } from './court';
 import type { Match } from './Match';
 import { Spot, other, standingIn } from './rules';
 import type { RollModel } from './stages';
 
-/** How far a CPU's throw strays from what it meant. Each value is the largest error either way. */
-export interface CpuSkill {
-  /** Left/right aim error, radians. */
-  yaw: number;
-  /** Power error, as a share of full power. */
-  power: number;
-  /** Launch angle error, radians. */
-  pitch: number;
-}
-
 const DEG = Math.PI / 180;
 
-export const CPU_NORMAL: CpuSkill = { yaw: 1.2 * DEG, power: 0.02, pitch: 1 * DEG };
+/** How far a CPU's throw strays from what it meant. */
+export const CPU_NORMAL: ThrowSpread = { yaw: 1.2 * DEG, power: 0.02, pitch: 1 * DEG };
 
 /** The game's default launch angle; in simulation it hits kubbs at every distance on the court. */
 const BATON_PITCH = 14 * DEG;
@@ -37,16 +28,10 @@ const STAND_STEP = 0.1;
 type Random = () => number;
 
 /** The throw the side to move makes next: an inkast kubb or a baton, as `match.throwing` says. */
-export function planThrow(match: Match, skill: CpuSkill = CPU_NORMAL, random: Random = Math.random): Aim {
+export function planThrow(match: Match, skill: ThrowSpread = CPU_NORMAL, random: Random = Math.random): Aim {
   const lineZ = match.world.throwLine;
   const intended = match.throwing === 'inkast' ? planInkast(lineZ, match.world.ground.roll, random) : planBaton(match, lineZ);
-  const spread = (max: number) => (random() * 2 - 1) * max;
-  return {
-    x: intended.x,
-    yaw: clamp(intended.yaw + spread(skill.yaw), -THROW.maxYaw, THROW.maxYaw),
-    pitch: clamp(intended.pitch + spread(skill.pitch), THROW.minPitch, THROW.maxPitch),
-    power: clamp(intended.power + spread(skill.power), 0, 1),
-  };
+  return scatter(intended, skill, random);
 }
 
 interface Stand {
