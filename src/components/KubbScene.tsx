@@ -1,10 +1,12 @@
 import { Canvas, useFrame } from '@react-three/fiber/native';
 import { useMemo, useRef } from 'react';
 import type { Body } from 'cannon-es';
-import { Object3D, Vector3 } from 'three';
+import { Group, Object3D, Vector3 } from 'three';
 
 import { Aim, BATON, COURT, HOLD, KING_SIZE, KUBB_SIZE, PLAYER_BASELINE_Z, previewTrajectory } from '../game/court';
+import { Character } from '../game/characters';
 import { KubbWorld } from '../game/KubbWorld';
+import { ThrowerModel, armAngle, handOffset } from './ThrowerModel';
 
 const GRASS = '#4f9a3a';
 const OUTFIELD = '#3c7a2c';
@@ -16,6 +18,8 @@ const LINE_WIDTH = 0.04;
 /** Behind the thrower while aiming, relative to the hand; x is shifted to wherever they stand. */
 const HOME_CAMERA = new Vector3(0, 2.1, 3);
 const HOME_LOOK = new Vector3(0, 0.2, -2);
+/** Sideways shift of the aiming view to the right, so it looks past the thrower's right shoulder. */
+const OVER_SHOULDER = 0.3;
 const START_CAMERA = HOME_CAMERA.clone().setZ(PLAYER_BASELINE_Z + HOLD.behind + HOME_CAMERA.z);
 const ADVANTAGE_COLOR = '#ffd23f';
 const FLIGHT_POINTS = 24;
@@ -28,6 +32,8 @@ interface Props {
   /** Read every frame: the aim to preview, or null to hide the preview. */
   preview: () => Aim | null;
   onSettled: () => void;
+  /** Who is throwing, or null for nobody on the line. */
+  thrower: Character | null;
 }
 
 export function KubbScene(props: Props) {
@@ -42,7 +48,7 @@ export function KubbScene(props: Props) {
   );
 }
 
-function Simulation({ world, preview, onSettled }: Props) {
+function Simulation({ world, preview, onSettled, thrower }: Props) {
   const objects = useRef<(Object3D | null)[]>([]);
   const batonObject = useRef<Object3D>(null);
   const flightDots = useRef<(Object3D | null)[]>([]);
@@ -50,6 +56,10 @@ function Simulation({ world, preview, onSettled }: Props) {
   const landing = useRef<Object3D>(null);
   const stand = useRef<Object3D>(null);
   const advantageLine = useRef<Object3D>(null);
+  const throwerBody = useRef<Group>(null);
+  const throwerArm = useRef<Group>(null);
+  /** Clock time the projectile last left the hand, or null while it is held. */
+  const thrownAt = useRef<number | null>(null);
   const look = useRef(HOME_LOOK.clone());
   const scratch = useMemo(
     () => ({ goal: new Vector3(), look: new Vector3(), home: new Vector3(), homeLook: new Vector3() }),
@@ -58,7 +68,7 @@ function Simulation({ world, preview, onSettled }: Props) {
   const settledRef = useRef(onSettled);
   settledRef.current = onSettled;
 
-  useFrame(({ camera }, delta) => {
+  useFrame(({ camera, clock }, delta) => {
     const dt = Math.min(delta, MAX_FRAME_DT);
     if (world.step(dt)) settledRef.current();
 
@@ -70,6 +80,17 @@ function Simulation({ world, preview, onSettled }: Props) {
     const aim = world.state === 'holding' ? preview() : null;
     showPreview(aim, line, flightDots.current, rollDots.current, landing.current);
     stand.current?.position.set(world.standingAt, 0.003, handZ);
+    if (world.state === 'holding') thrownAt.current = null;
+    else thrownAt.current ??= clock.elapsedTime;
+    if (thrower && throwerBody.current) {
+      const offset = handOffset(thrower);
+      throwerBody.current.position.set(world.standingAt + offset.x, 0, handZ + offset.z);
+    }
+    throwerArm.current?.rotation.set(
+      armAngle(thrownAt.current === null ? null : clock.elapsedTime - thrownAt.current),
+      0,
+      0,
+    );
     if (advantageLine.current) {
       advantageLine.current.visible = line < PLAYER_BASELINE_Z - 1e-3;
       advantageLine.current.position.z = line;
@@ -78,8 +99,8 @@ function Simulation({ world, preview, onSettled }: Props) {
     // Stay behind the thrower while aiming; follow the baton or kubb once it is in the air.
     const following = world.state !== 'holding';
     const b = world.projectile.position;
-    const home = scratch.home.copy(HOME_CAMERA).setX(world.standingAt).setZ(handZ + HOME_CAMERA.z);
-    const homeLook = scratch.homeLook.copy(HOME_LOOK).setX(world.standingAt * 0.5);
+    const home = scratch.home.copy(HOME_CAMERA).setX(world.standingAt + OVER_SHOULDER).setZ(handZ + HOME_CAMERA.z);
+    const homeLook = scratch.homeLook.copy(HOME_LOOK).setX(world.standingAt * 0.5 + OVER_SHOULDER);
     const goal = following ? scratch.goal.set(b.x, 0, b.z).add(FOLLOW_OFFSET) : home;
     const goalLook = following ? scratch.look.set(b.x, b.y * 0.5, b.z - 1) : homeLook;
     const t = 1 - Math.exp(-3 * dt);
@@ -103,6 +124,11 @@ function Simulation({ world, preview, onSettled }: Props) {
         <cylinderGeometry args={[BATON.radius, BATON.radius, BATON.length, 12]} />
         <meshStandardMaterial color={BATON_WOOD} />
       </mesh>
+      {thrower && (
+        <group ref={throwerBody}>
+          <ThrowerModel character={thrower} arm={throwerArm} />
+        </group>
+      )}
       <mesh ref={stand} rotation-x={-Math.PI / 2}>
         <circleGeometry args={[0.18, 24]} />
         <meshBasicMaterial color="#ffffff" transparent opacity={0.35} />
