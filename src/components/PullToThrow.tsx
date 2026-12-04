@@ -7,34 +7,35 @@ import { THROW } from '../game/court';
 const DEAD_ZONE = 24;
 /** Pull distance past the dead zone that gives full power, pixels. */
 const FULL_PULL = 220;
-/** Pulls at or below this angle above the horizontal throw at the lowest launch angle. */
-const FLAT = (10 * Math.PI) / 180;
-/** Pulls at or above this angle above the horizontal throw at the highest launch angle. */
-const STEEP = (80 * Math.PI) / 180;
+/**
+ * How far the pull leans from straight up to aim fully left or right. Twice the aim range, so the
+ * aim moves half as much as the pull leans and small corrections are easy.
+ */
+const FULL_TILT = 2 * THROW.maxYaw;
 const DEG = Math.PI / 180;
 
 /** What a pull sets: the rest of the aim comes from the gauges. */
 export interface PullAim {
   power: number;
-  pitch: number;
+  yaw: number;
 }
 
 /**
  * The aim for a pull of `dx` pixels right and `dy` up, or null when letting go would cancel: inside
- * the dead zone, or pulled downward. The distance sets the power, the steepness the launch angle.
+ * the dead zone, or pulled downward. The distance sets the power, the lean from straight up the
+ * left/right aim, the same way round: lean right to throw right.
  */
 function pullAim(dx: number, dy: number): PullAim | null {
   const distance = Math.hypot(dx, dy);
   if (dy < 0 || distance < DEAD_ZONE) return null;
-  const steepness = Math.atan2(dy, Math.abs(dx));
-  const t = Math.min(1, Math.max(0, (steepness - FLAT) / (STEEP - FLAT)));
-  return {
-    power: Math.min(1, (distance - DEAD_ZONE) / FULL_PULL),
-    pitch: THROW.minPitch + t * (THROW.maxPitch - THROW.minPitch),
-  };
+  const tilt = Math.min(1, Math.max(-1, Math.atan2(dx, dy) / FULL_TILT));
+  return { power: Math.min(1, (distance - DEAD_ZONE) / FULL_PULL), yaw: tilt * THROW.maxYaw };
 }
 
-const describePitch = (pitch: number) => (pitch < 8 * DEG ? '低く転がす' : pitch > 28 * DEG ? '山なり' : '');
+const describeYaw = (yaw: number) => {
+  const deg = Math.round(Math.abs(yaw) / DEG);
+  return deg === 0 ? '中央' : `${yaw < 0 ? '左' : '右'} ${deg}°`;
+};
 
 interface Pull {
   /** Where the press started, relative to the layer. */
@@ -53,9 +54,8 @@ interface Props {
 }
 
 /**
- * A full-screen layer: press anywhere and pull up to throw. How far sets the power, how steeply the
- * launch angle: straight up lobs, off to the side skims low. Letting go inside the dead zone, or below
- * the start, cancels. Upward, because in-app browsers on phones take a downward swipe as the gesture
+ * A full-screen layer: press anywhere and pull up to throw. How far sets the power, the lean to either
+ * side the left/right aim. Letting go inside the dead zone, or below the start, cancels. Upward, because in-app browsers on phones take a downward swipe as the gesture
  * that closes the page.
  */
 export function PullToThrow({ onPull, onRelease }: Props) {
@@ -92,7 +92,6 @@ export function PullToThrow({ onPull, onRelease }: Props) {
 
   const aim = pull ? pullAim(pull.dx, pull.dy) : null;
   const length = pull ? Math.hypot(pull.dx, pull.dy) : 0;
-  const note = aim && describePitch(aim.pitch);
   const gripX = pull ? pull.x + pull.dx : 0;
   // The label sits beside the grip, on whichever side has room for it.
   const labelX = gripX < width - LABEL_ROOM ? { left: gripX + GRIP } : { right: width - gripX + GRIP };
@@ -110,8 +109,21 @@ export function PullToThrow({ onPull, onRelease }: Props) {
     >
       {pull && (
         <>
-          {/* The horizontal the steepness is measured from. */}
-          <View style={[styles.horizon, { left: pull.x - HORIZON / 2, top: pull.y - 1 }]} />
+          {/* Straight up, the lean is measured from; the fans mark full left and right. */}
+          {GUIDES.map((lean) => (
+            <View
+              key={lean}
+              style={[
+                styles.guide,
+                lean === 0 && styles.straight,
+                {
+                  left: pull.x - 1,
+                  top: pull.y - GUIDE,
+                  transform: [{ translateY: GUIDE / 2 }, { rotate: `${lean}rad` }, { translateY: -GUIDE / 2 }],
+                },
+              ]}
+            />
+          ))}
           <View
             style={[
               styles.band,
@@ -128,7 +140,7 @@ export function PullToThrow({ onPull, onRelease }: Props) {
           <Text style={[styles.label, labelX, { top: pull.y - pull.dy - 22 }]}>
             {aim === null
               ? '離すとキャンセル'
-              : `パワー ${Math.round(aim.power * 100)}%\n射角 ${Math.round(aim.pitch / DEG)}°${note ? `（${note}）` : ''}`}
+              : `パワー ${Math.round(aim.power * 100)}%\n向き ${describeYaw(aim.yaw)}`}
           </Text>
         </>
       )}
@@ -139,7 +151,9 @@ export function PullToThrow({ onPull, onRelease }: Props) {
 const ANCHOR = 16;
 const GRIP = 30;
 const BAND = 4;
-const HORIZON = 120;
+/** Length of the guide lines up from the anchor, pixels. */
+const GUIDE = 140;
+const GUIDES = [-FULL_TILT, 0, FULL_TILT];
 /** Room the label needs to the right of the grip, pixels. */
 const LABEL_ROOM = 200;
 
@@ -149,13 +163,14 @@ const NO_BROWSER_PAN = { touchAction: 'none' } as ViewStyle;
 
 const styles = StyleSheet.create({
   layer: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, ...NO_BROWSER_PAN },
-  horizon: {
+  guide: {
     pointerEvents: 'none',
     position: 'absolute',
-    width: HORIZON,
-    height: 2,
-    backgroundColor: 'rgba(255,255,255,0.35)',
+    width: 2,
+    height: GUIDE,
+    backgroundColor: 'rgba(255,255,255,0.2)',
   },
+  straight: { backgroundColor: 'rgba(255,255,255,0.45)' },
   band: {
     pointerEvents: 'none',
     position: 'absolute',
