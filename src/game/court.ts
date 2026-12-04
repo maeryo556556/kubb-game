@@ -73,6 +73,34 @@ export interface Aim {
 /** Starts in line with a kubb rather than the king, so a first throw straight ahead is not a foul. */
 export const INITIAL_AIM: Aim = { x: 1, yaw: 0, pitch: THROW.defaultPitch, power: 0.6 };
 
+/** How far a throw strays from what was meant. Each value is the largest error either way, drawn uniformly. */
+export interface ThrowSpread {
+  /** Left/right aim error, radians. */
+  yaw: number;
+  /** Power error, as a share of full power. */
+  power: number;
+  /** Launch angle error, radians. */
+  pitch: number;
+}
+
+/**
+ * A person's baton throws: wide enough that they can only aim roughly. At full power a 3° yaw error
+ * puts the baton about 0.4 m to either side at the far baseline.
+ */
+export const PLAYER_SPREAD: ThrowSpread = { yaw: (3 * Math.PI) / 180, power: 0.05, pitch: (3 * Math.PI) / 180 };
+
+/** `aim` as actually thrown: each of yaw, pitch and power off by up to `spread`, kept within range. */
+export function scatter(aim: Aim, spread: ThrowSpread, random: () => number = Math.random): Aim {
+  const off = (max: number) => (random() * 2 - 1) * max;
+  const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
+  return {
+    x: aim.x,
+    yaw: clamp(aim.yaw + off(spread.yaw), -THROW.maxYaw, THROW.maxYaw),
+    pitch: clamp(aim.pitch + off(spread.pitch), THROW.minPitch, THROW.maxPitch),
+    power: clamp(aim.power + off(spread.power), 0, 1),
+  };
+}
+
 export interface Vec3 {
   x: number;
   y: number;

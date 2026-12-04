@@ -2,16 +2,17 @@ import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { AimControls, Setup } from './src/components/AimControls';
+import { AimControls, Setup, SetupKey } from './src/components/AimControls';
 import { CharacterSelect } from './src/components/CharacterSelect';
 import { HitEffect } from './src/components/HitEffect';
+import { BatonIcons, InkastIcons, KubbIcons } from './src/components/HudIcons';
 import { KubbScene, Preview } from './src/components/KubbScene';
-import { PullToThrow } from './src/components/PullToThrow';
+import { PullAim, PullToThrow } from './src/components/PullToThrow';
 import { StageSelect } from './src/components/StageSelect';
 import { CHARACTERS, CharacterId } from './src/game/characters';
-import { BATONS_PER_TURN, INITIAL_AIM, PLAYER_BASELINE_Z } from './src/game/court';
+import { BATONS_PER_TURN, INITIAL_AIM, PLAYER_BASELINE_Z, PLAYER_SPREAD, scatter } from './src/game/court';
 import { Match } from './src/game/Match';
-import { MatchState, Team, TEAM_NAME, countIn, other } from './src/game/rules';
+import { Team, TEAM_NAME, other } from './src/game/rules';
 import { DEFAULT_STAGE, GROUNDS, STAGES, StageId } from './src/game/stages';
 import { useCpuPlayer } from './src/hooks/useCpuPlayer';
 
@@ -48,13 +49,16 @@ export default function App() {
   const label = LABELS[mode ?? 'versus'];
   const cpuTurn = mode === 'cpu' && rules.turn === CPU_TEAM;
   const cpuAim = useCpuPlayer(match, mode === 'cpu' && cast ? CPU_TEAM : null);
-  const [setup, setSetup] = useState<Setup>({ x: INITIAL_AIM.x, yaw: INITIAL_AIM.yaw, pitch: INITIAL_AIM.pitch });
+  const [setup, setSetup] = useState<Setup>({ x: INITIAL_AIM.x, yaw: INITIAL_AIM.yaw });
+  /** The gauge being adjusted; no throw can be made while one is open. */
+  const [gauge, setGauge] = useState<SetupKey | null>(null);
   /** The power of the throw just made, shown until the next one. */
   const [thrownPower, setThrownPower] = useState<number | null>(null);
   // Updated on every pointer move; a ref, so pulling does not re-render the app or the 3D scene.
-  const pullPower = useRef<number | null>(null);
+  const pull = useRef<PullAim | null>(null);
 
   const canThrow = cast !== null && phase === 'aiming' && !cpuTurn;
+  const canPull = canThrow && gauge === null;
   const inkast = match.throwing === 'inkast';
 
   // The computer moves the thrower while it aims; put them back where the player left them.
@@ -62,21 +66,27 @@ export default function App() {
     if (!cpuTurn) world.standAt(setup.x);
   }, [world, setup.x, cpuTurn]);
 
+  // A gauge left open closes with the throw, so it does not block the next one.
+  useEffect(() => {
+    if (!canThrow) setGauge(null);
+  }, [canThrow]);
+
   // The 3D scene reads the preview every frame; this ref hands it the latest state without re-rendering it.
   const live = useRef({ setup, canThrow, cpuAim });
   live.current = { setup, canThrow, cpuAim };
-  // While setting up only the direction shows; the arc appears once a pull chooses a power.
+  // While setting up only the direction shows; the arc appears once a pull chooses a power and angle.
+  // The arc is what the player aims for: batons stray from it by up to PLAYER_SPREAD.
   const preview = useCallback((): Preview | null => {
     const { setup, canThrow, cpuAim } = live.current;
     if (cpuAim) return { kind: 'arc', aim: cpuAim };
     if (!canThrow) return null;
-    const power = pullPower.current;
-    return power === null ? { kind: 'direction', yaw: setup.yaw } : { kind: 'arc', aim: { ...setup, power } };
+    return pull.current === null ? { kind: 'direction', yaw: setup.yaw } : { kind: 'arc', aim: { ...setup, ...pull.current } };
   }, []);
 
-  const throwWith = (power: number) => {
-    setThrownPower(power);
-    match.throw({ ...setup, power });
+  const throwWith = (aim: PullAim) => {
+    setThrownPower(aim.power);
+    const meant = { ...setup, ...aim };
+    match.throw(inkast ? meant : scatter(meant, PLAYER_SPREAD));
   };
 
   const choose = (next: Mode) => {
@@ -109,22 +119,33 @@ export default function App() {
         thrower={cast && CHARACTERS[cast[rules.turn]]}
         stage={stage}
       />
-      {/* Pulling anywhere off the HUD sets the power; letting go throws. */}
-      {canThrow && <PullToThrow onPull={(p) => void (pullPower.current = p)} onRelease={throwWith} />}
+      {/* Pulling anywhere off the HUD sets the power and angle; letting go throws. */}
+      {canPull && <PullToThrow onPull={(p) => void (pull.current = p)} onRelease={throwWith} />}
       {match.hit && <HitEffect key={version} hit={match.hit} />}
+      {canThrow && (
+        <AimControls
+          setup={setup}
+          onChange={setSetup}
+          open={gauge}
+          onToggle={(key) => setGauge((g) => (g === key ? null : key))}
+        />
+      )}
 
       <View style={styles.topBar} pointerEvents="box-none">
         <View style={[styles.badge, { borderLeftColor: TEAM_COLOR[turn] }]}>
           <Text style={styles.badgeText}>
             {label.team[turn]}の番 <Text style={styles.badgeSub}>（ターン {rules.turnNumber}）</Text>
           </Text>
-          <Text style={styles.badgeLine}>
-            {inkast
-              ? `インカスト 残り ${rules.inkast.length} 本${match.inkastTry === 2 ? '（投げ直し）' : ''}`
-              : `残りバトン ${rules.batonsLeft} / ${BATONS_PER_TURN}`}
-          </Text>
-          <Kubbs rules={rules} team={0} label={label} />
-          <Kubbs rules={rules} team={1} label={label} />
+          {inkast ? (
+            <>
+              <Text style={styles.badgeLine}>インカスト{match.inkastTry === 2 ? '（投げ直し）' : ''}</Text>
+              <InkastIcons count={rules.inkast.length} color={TEAM_COLOR[other(turn)]} />
+            </>
+          ) : (
+            <BatonIcons left={rules.batonsLeft} total={BATONS_PER_TURN} />
+          )}
+          <KubbIcons rules={rules} team={0} label={label.half[0]} color={TEAM_COLOR[0]} />
+          <KubbIcons rules={rules} team={1} label={label.half[1]} color={TEAM_COLOR[1]} />
           <Text style={styles.badgeLine}>
             {STAGES[stage].name}・{GROUNDS[STAGES[stage].ground].name}
           </Text>
@@ -141,14 +162,15 @@ export default function App() {
         )}
         {canThrow && (
           <Text style={styles.hint}>
-            {inkast
+            {gauge !== null
+              ? 'ゲージを閉じると投げられます'
+              : inkast
               ? '倒されたクッブを相手陣地へ投げ入れる（インカスト）'
               : advanced
                 ? 'アドバンテージライン（黄線）から投げられます'
-                : '上へ引っ張ってパワーを決め、離して投げる'}
+                : '上へ引っ張って投げる（距離＝パワー、急な角度＝高く）'}
           </Text>
         )}
-        {canThrow && <AimControls setup={setup} onChange={setSetup} />}
         {cpuTurn && phase === 'aiming' && (
           <Text style={styles.hint}>{inkast ? 'CPUがインカストします…' : 'CPUが狙っています…'}</Text>
         )}
@@ -239,17 +261,6 @@ export default function App() {
         </View>
       )}
     </View>
-  );
-}
-
-/** How many kubbs still stand in one team's half. */
-function Kubbs({ rules, team, label }: { rules: MatchState; team: Team; label: Labels }) {
-  const { base, field } = countIn(rules, team);
-  return (
-    <Text style={styles.badgeLine}>
-      <Text style={{ color: TEAM_COLOR[team], fontWeight: '800' }}>■</Text> {label.half[team]} 残り {base + field}
-      （ベース {base}・フィールド {field}）
-    </Text>
   );
 }
 
