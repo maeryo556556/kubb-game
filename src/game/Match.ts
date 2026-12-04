@@ -3,10 +3,13 @@ import { KubbWorld, Spot } from './KubbWorld';
 import {
   Hit,
   MatchState,
+  OUT_MARGIN,
   endTurn,
+  inTargetHalf,
   judgeInkast,
   landInkast,
   newMatch,
+  other,
   resolveBaton,
   standingIn,
   throwLine,
@@ -125,7 +128,14 @@ export class Match {
   }
 
   private settleBaton(): void {
-    const felled = this.world.knockedKubbs().filter((id) => !this.downBefore.has(id));
+    const knocked = this.world
+      .knockedKubbs()
+      .filter((id) => !this.downBefore.has(id) && !this.rules.down.includes(id));
+    // A kubb the baton pushed out of its half, even one still upright, is out of play: it counts as felled.
+    const pushedOut = standingIn(this.rules, other(this.rules.turn)).filter(
+      (id) => !knocked.includes(id) && !inTargetHalf(this.world.positionOf(id), OUT_MARGIN),
+    );
+    const felled = [...knocked, ...pushedOut];
     const result = resolveBaton(this.rules, felled, this.world.kingKnocked());
     for (const id of result.restand) {
       this.world.standKubb(id, this.standingBefore.get(id) ?? this.world.positionOf(id));
@@ -134,6 +144,8 @@ export class Match {
     this.hit = result.hit;
     if (result.restand.length > 0 && result.hit?.kind !== 'king') {
       this.notice = 'フィールドクッブが残っているので、倒れたベースクッブは立て直し';
+    } else if (pushedOut.length > 0 && result.hit?.kind !== 'king') {
+      this.notice = 'エリア外に出たクッブは倒れた扱い';
     }
     this.phase = this.rules.winner ? 'over' : this.rules.batonsLeft > 0 ? 'settled' : 'turnOver';
   }
