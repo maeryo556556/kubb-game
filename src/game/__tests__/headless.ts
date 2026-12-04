@@ -14,8 +14,11 @@ export function seeded(seed: number): () => number {
 }
 
 const DT = 1 / 60;
-/** Longer than any throw can take to settle (KubbWorld gives up on a baton after 6 s). */
-const MAX_STEPS_PER_THROW = 60 * 10;
+/**
+ * Longer than any throw can take to settle. KubbWorld gives up 6 s of simulated time after the throw
+ * lands; a slow device that manages one 1/240 s substep per frame needs 240 frames per simulated second.
+ */
+const MAX_STEPS_PER_THROW = 60 * 60;
 
 /** Steps the physics until the throw in flight comes to rest, as the UI's frame loop does. */
 export function runToRest(match: Match): void {

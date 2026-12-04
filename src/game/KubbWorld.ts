@@ -19,9 +19,12 @@ import { DEFAULT_STAGE, GROUNDS, Ground, STAGES } from './stages';
 
 const FIXED_STEP = 1 / 240; // Small step so a 12 m/s baton cannot tunnel through a 7 cm kubb.
 const MAX_SUBSTEPS = 10;
+/** Below these speeds (m/s, rad/s) a body counts as at rest. */
 const SETTLE_SPEED = 0.15;
 const SETTLE_SPIN = 0.6;
+/** Seconds of simulated time the baton and every piece must stay at rest before the throw is judged. */
 const SETTLE_HOLD = 0.4;
+/** Simulated seconds after landing (at once for a baton) after which a throw is judged even if something still moves. */
 const FLIGHT_TIMEOUT = 6;
 /** A piece counts as knocked down once its up axis tilts past ~60°. */
 const KNOCKED_UP_Y = 0.5;
@@ -73,6 +76,11 @@ export class KubbWorld {
   private held: CANNON.Body;
   private inkast: InkastFlight | null = null;
   private throwState: ThrowState = 'holding';
+  /**
+   * Simulated seconds, not frame seconds: on a slow device cannon-es drops substeps, so the physics
+   * runs slower than the frames. Timing the throw in frames would judge it before the pieces stop.
+   */
+  private simTime = 0;
   private flightTime = 0;
   private stillTime = 0;
   private standX = 0;
@@ -126,6 +134,7 @@ export class KubbWorld {
     this.setGround(this.groundKind);
     // After the contacts are solved and before the bodies move.
     this.world.addEventListener('preStep', () => this.resistGround());
+    this.world.addEventListener('postStep', () => (this.simTime += FIXED_STEP));
 
     this.resetAll();
   }
@@ -274,20 +283,27 @@ export class KubbWorld {
 
   /** Advances the simulation. Returns true on the frame the thrown baton or kubb comes to rest. */
   step(dt: number): boolean {
+    const before = this.simTime;
     this.world.step(FIXED_STEP, dt, MAX_SUBSTEPS);
     if (this.throwState !== 'flying') return false;
 
-    this.flightTime += dt;
+    const simulated = this.simTime - before;
+    this.flightTime += simulated;
+    // When the thrown thing stops moving by itself; a kubb thrown in stops at the end of its path.
+    let landedAt = 0;
+    let thrownStill: boolean;
     if (this.inkast) {
       const { times } = this.inkast;
       this.moveInkast(this.flightTime);
-      return this.settleIf(this.flightTime >= times[times.length - 1] + SETTLE_HOLD);
+      landedAt = times[times.length - 1];
+      thrownStill = this.flightTime >= landedAt;
+    } else {
+      thrownStill = atRest(this.baton);
     }
-    const still =
-      this.baton.velocity.length() < SETTLE_SPEED &&
-      this.baton.angularVelocity.length() < SETTLE_SPIN;
-    this.stillTime = still ? this.stillTime + dt : 0;
-    return this.settleIf(this.stillTime >= SETTLE_HOLD || this.flightTime >= FLIGHT_TIMEOUT);
+    // A kubb hit, or left leaning, may still be toppling after the throw stops: wait for it to stand or lie.
+    const still = thrownStill && this.onField().every((p) => atRest(p.body));
+    this.stillTime = still ? this.stillTime + simulated : 0;
+    return this.settleIf(this.stillTime >= SETTLE_HOLD || this.flightTime >= landedAt + FLIGHT_TIMEOUT);
   }
 
   private settleIf(done: boolean): boolean {
@@ -405,4 +421,8 @@ function placeAt(body: CANNON.Body, x: number, y: number, z: number): void {
   body.angularVelocity.setZero();
   body.force.setZero();
   body.torque.setZero();
+}
+
+function atRest(body: CANNON.Body): boolean {
+  return body.velocity.length() < SETTLE_SPEED && body.angularVelocity.length() < SETTLE_SPIN;
 }
