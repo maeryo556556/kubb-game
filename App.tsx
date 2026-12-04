@@ -1,5 +1,5 @@
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { CharacterSelect } from './src/components/CharacterSelect';
@@ -85,13 +85,17 @@ export default function App() {
   }, [world, setup.x, cpuTurn]);
 
   // The fan left open closes with the throw, so it does not block the next one.
-  useEffect(() => {
+  const [prevCanThrow, setPrevCanThrow] = useState(canThrow);
+  if (canThrow !== prevCanThrow) {
+    setPrevCanThrow(canThrow);
     if (!canThrow) setPitchOpen(false);
-  }, [canThrow]);
+  }
 
   // The 3D scene reads the view every frame; this ref hands it the latest state without re-rendering it.
   const live = useRef({ setup, canThrow, cpuAim, standing });
-  live.current = { setup, canThrow, cpuAim, standing };
+  useLayoutEffect(() => {
+    live.current = { setup, canThrow, cpuAim, standing };
+  });
   // Until a pull starts only a straight-ahead arrow shows; the arc appears once a pull chooses a power
   // and direction, and the camera narrows onto it. The arc is what the player aims for: batons stray
   // from it by up to PLAYER_SPREAD.

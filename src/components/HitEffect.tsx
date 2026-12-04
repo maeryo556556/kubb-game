@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { Animated, Easing, Platform, StyleSheet, Text, TextStyle } from 'react-native';
 
 import { Hit } from '../game/rules';
@@ -73,9 +73,9 @@ function lookOf(hit: Hit): Look {
 /** HUD text that pops in over the scene when a throw knocks something down. Remount (via `key`) to replay. */
 export function HitEffect({ hit }: { hit: Hit }) {
   const look = lookOf(hit);
-  const pop = useRef(new Animated.Value(0)).current;
-  const opacity = useRef(new Animated.Value(0)).current;
-  const shake = useRef(new Animated.Value(0)).current;
+  const [pop] = useState(() => new Animated.Value(0));
+  const [opacity] = useState(() => new Animated.Value(0));
+  const [shake] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
     const shakeSeq = Animated.sequence(
