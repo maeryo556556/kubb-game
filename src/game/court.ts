@@ -52,9 +52,9 @@ export const THROW = {
   /** Max left/right aim, radians. */
   maxYaw: (25 * Math.PI) / 180,
   /** Launch elevation, radians. */
-  pitch: (32 * Math.PI) / 180,
+  pitch: (14 * Math.PI) / 180,
   minSpeed: 4,
-  maxSpeed: 10,
+  maxSpeed: 12,
   /** End-over-end spin, rad/s. */
   spin: 12,
 } as const;
