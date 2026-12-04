@@ -1,0 +1,288 @@
+import { describe, expect, test } from '@jest/globals';
+
+import { BATON, BATONS_PER_TURN, COURT, KUBB_SIZE, PLAYER_BASELINE_Z } from '../court';
+import {
+  MatchState,
+  OUT_MARGIN,
+  countIn,
+  endTurn,
+  inTargetHalf,
+  judgeInkast,
+  landInkast,
+  newMatch,
+  other,
+  resolveBaton,
+  standingIn,
+  throwLine,
+} from '../rules';
+
+const A = ['a0', 'a1', 'a2', 'a3', 'a4'];
+const B = ['b0', 'b1', 'b2', 'b3', 'b4'];
+
+/** Team 0 fells `felled` with its first baton and passes the turn: team 1 must throw them in. */
+function afterTurnFelling(felled: string[]): MatchState {
+  let s = resolveBaton(newMatch(), felled, false).state;
+  for (let i = 1; i < BATONS_PER_TURN; i++) s = resolveBaton(s, [], false).state;
+  return endTurn(s);
+}
+
+/** Lands every kubb waiting to be thrown in. */
+function landAll(s: MatchState): MatchState {
+  while (s.inkast.length > 0) s = landInkast(s);
+  return s;
+}
+
+describe('newMatch', () => {
+  test('starts with team 0 to throw six batons at five base kubbs a side', () => {
+    const s = newMatch();
+    expect(s).toMatchObject({ turn: 0, turnNumber: 1, inkast: [], down: [], batonsLeft: BATONS_PER_TURN, winner: null });
+    expect(standingIn(s, 0).sort()).toEqual(A);
+    expect(standingIn(s, 1).sort()).toEqual(B);
+    expect(countIn(s, 0)).toEqual({ base: 5, field: 0 });
+    expect(countIn(s, 1)).toEqual({ base: 5, field: 0 });
+  });
+
+  test('other swaps the teams', () => {
+    expect(other(0)).toBe(1);
+    expect(other(1)).toBe(0);
+  });
+});
+
+describe('resolveBaton', () => {
+  test('counts a felled base kubb in the opponent half and uses up a baton', () => {
+    const { state, restand } = resolveBaton(newMatch(), ['b2'], false);
+    expect(state.down).toEqual(['b2']);
+    expect(state.batonsLeft).toBe(BATONS_PER_TURN - 1);
+    expect(restand).toEqual([]);
+    expect(standingIn(state, 1)).not.toContain('b2');
+    expect(countIn(state, 1)).toEqual({ base: 4, field: 0 });
+  });
+
+  test('a kubb of the thrower’s own half does not count and is stood back up', () => {
+    const { state, restand } = resolveBaton(newMatch(), ['a0'], false);
+    expect(state.down).toEqual([]);
+    expect(restand).toEqual(['a0']);
+  });
+
+  test('a kubb already felled earlier this turn is not counted twice', () => {
+    const first = resolveBaton(newMatch(), ['b0'], false).state;
+    const { state, restand } = resolveBaton(first, ['b0'], false);
+    expect(state.down).toEqual(['b0']);
+    expect(restand).toEqual(['b0']);
+  });
+
+  test('does not mutate the state it was given', () => {
+    const s = newMatch();
+    const before = JSON.stringify(s);
+    resolveBaton(s, ['b0', 'b1'], false);
+    expect(JSON.stringify(s)).toBe(before);
+  });
+
+  describe('field kubbs first', () => {
+    // Team 0 felled b0 and b1; team 1 threw them into team 0's half, where they are now field kubbs.
+    const withField = landAll(afterTurnFelling(['b0', 'b1']));
+
+    test('felled kubbs become field kubbs of the team that felled them', () => {
+      expect(withField.turn).toBe(1);
+      expect(withField.kubbs.b0).toEqual({ half: 0, role: 'field' });
+      expect(withField.kubbs.b1).toEqual({ half: 0, role: 'field' });
+      expect(countIn(withField, 0)).toEqual({ base: 5, field: 2 });
+      expect(countIn(withField, 1)).toEqual({ base: 3, field: 0 });
+    });
+
+    test('a base kubb felled while a field kubb stands is stood back up', () => {
+      const { state, restand, hit } = resolveBaton(withField, ['a0'], false);
+      expect(state.down).toEqual([]);
+      expect(restand).toEqual(['a0']);
+      expect(hit).toEqual({ kind: 'restand' });
+    });
+
+    test('felling a field and a base kubb with one baton counts only the field kubb', () => {
+      const { state, restand } = resolveBaton(withField, ['b0', 'a0'], false);
+      expect(state.down).toEqual(['b0']);
+      expect(restand).toEqual(['a0']);
+    });
+
+    test('the throw is judged against the field before it: field and base kubbs together still restand the base', () => {
+      const { state, restand } = resolveBaton(withField, ['b0', 'b1', 'a0'], false);
+      expect(state.down).toEqual(['b0', 'b1']);
+      expect(restand).toEqual(['a0']);
+    });
+
+    test('once every field kubb is down, base kubbs count again', () => {
+      const cleared = resolveBaton(withField, ['b0', 'b1'], false).state;
+      const { state, restand } = resolveBaton(cleared, ['a3'], false);
+      expect(state.down).toEqual(['b0', 'b1', 'a3']);
+      expect(restand).toEqual([]);
+    });
+  });
+
+  describe('the king', () => {
+    test('felled before the opponent half is cleared: the thrower loses by foul', () => {
+      const { state, hit } = resolveBaton(newMatch(), [], true);
+      expect(state.winner).toEqual({ team: 1, by: 'foul' });
+      expect(hit).toEqual({ kind: 'king', legal: false });
+    });
+
+    test('felled together with the last kubb: still a foul', () => {
+      const s = resolveBaton(newMatch(), ['b0', 'b1', 'b2', 'b3'], false).state;
+      const { state, hit } = resolveBaton(s, ['b4'], true);
+      expect(state.winner).toEqual({ team: 1, by: 'foul' });
+      expect(hit).toEqual({ kind: 'king', legal: false });
+    });
+
+    test('felled after every kubb in the opponent half is down: the thrower wins', () => {
+      const s = resolveBaton(newMatch(), B, false).state;
+      expect(standingIn(s, 1)).toEqual([]);
+      const { state, hit } = resolveBaton(s, [], true);
+      expect(state.winner).toEqual({ team: 0, by: 'king' });
+      expect(hit).toEqual({ kind: 'king', legal: true });
+    });
+
+    test('team 1 wins or fouls the same way', () => {
+      const t1 = endTurn(resolveBaton(newMatch(), [], false).state);
+      expect(resolveBaton(t1, [], true).state.winner).toEqual({ team: 0, by: 'foul' });
+      const cleared = resolveBaton(t1, A, false).state;
+      expect(resolveBaton(cleared, [], true).state.winner).toEqual({ team: 1, by: 'king' });
+    });
+  });
+});
+
+describe('endTurn and landInkast', () => {
+  test('hands the turn over with fresh batons and the felled kubbs to throw in, in order', () => {
+    const s = endTurn(resolveBaton(resolveBaton(newMatch(), ['b3'], false).state, ['b1'], false).state);
+    expect(s).toMatchObject({ turn: 1, turnNumber: 2, inkast: ['b3', 'b1'], down: [], batonsLeft: BATONS_PER_TURN, winner: null });
+    // Kubbs waiting to be thrown in stand nowhere.
+    expect(standingIn(s, 0)).not.toContain('b3');
+    expect(standingIn(s, 1)).not.toContain('b3');
+    const one = landInkast(s);
+    expect(one.inkast).toEqual(['b1']);
+    expect(standingIn(one, 0)).toContain('b3');
+    expect(landInkast(one).inkast).toEqual([]);
+  });
+
+  test('a turn with nothing felled leaves nothing to throw in', () => {
+    const s = endTurn(newMatch());
+    expect(s.turn).toBe(1);
+    expect(s.inkast).toEqual([]);
+    expect(endTurn(s).turn).toBe(0);
+    expect(endTurn(s).turnNumber).toBe(3);
+  });
+
+  test('field kubbs felled again go back to the other half', () => {
+    // b0 ends up a field kubb in team 0's half; team 1 fells it, so it is thrown into team 1's half.
+    const t1 = landAll(afterTurnFelling(['b0']));
+    const t2 = endTurn(resolveBaton(t1, ['b0'], false).state);
+    expect(t2.turn).toBe(0);
+    expect(t2.kubbs.b0).toEqual({ half: 1, role: 'field' });
+    expect(t2.inkast).toEqual(['b0']);
+  });
+
+  test('ten kubbs are always accounted for', () => {
+    const s = afterTurnFelling(['b0', 'b2']);
+    const placed = standingIn(s, 0).length + standingIn(s, 1).length + s.inkast.length + s.down.length;
+    expect(placed).toBe(10);
+  });
+});
+
+describe('inTargetHalf', () => {
+  const W = COURT.width / 2;
+  const L = COURT.length / 2;
+
+  test.each([
+    [{ x: 0, z: -2 }, true],
+    [{ x: W, z: 0 }, true], // corner of side and centre line: lines count as in
+    [{ x: -W, z: -L }, true],
+    [{ x: W + 0.01, z: -1 }, false],
+    [{ x: 0, z: 0.01 }, false], // across the centre line, in the thrower's own half
+    [{ x: 0, z: -L - 0.01 }, false],
+  ])('%o without margin -> %s', (spot, inside) => {
+    expect(inTargetHalf(spot)).toBe(inside);
+  });
+
+  test('a margin widens every side by that much', () => {
+    expect(OUT_MARGIN).toBe(BATON.length);
+    expect(inTargetHalf({ x: W + OUT_MARGIN, z: -1 }, OUT_MARGIN)).toBe(true);
+    expect(inTargetHalf({ x: -W - OUT_MARGIN, z: -1 }, OUT_MARGIN)).toBe(true);
+    expect(inTargetHalf({ x: 0, z: OUT_MARGIN }, OUT_MARGIN)).toBe(true);
+    expect(inTargetHalf({ x: 0, z: -L - OUT_MARGIN }, OUT_MARGIN)).toBe(true);
+    expect(inTargetHalf({ x: W + OUT_MARGIN + 0.01, z: -1 }, OUT_MARGIN)).toBe(false);
+    expect(inTargetHalf({ x: 0, z: -L - OUT_MARGIN - 0.01 }, OUT_MARGIN)).toBe(false);
+    expect(inTargetHalf({ x: 0, z: OUT_MARGIN + 0.01 }, OUT_MARGIN)).toBe(false);
+  });
+
+  test('a base kubb nudged just behind its baseline is still in play with the baton margin', () => {
+    const nudged = { x: 2, z: -L - 0.1 };
+    expect(inTargetHalf(nudged)).toBe(false);
+    expect(inTargetHalf(nudged, OUT_MARGIN)).toBe(true);
+  });
+});
+
+describe('judgeInkast', () => {
+  test('in: stood up where it came to rest', () => {
+    expect(judgeInkast({ x: 1, z: -1.5 }, 1, [])).toEqual({ kind: 'in', at: { x: 1, z: -1.5 } });
+    expect(judgeInkast({ x: -1, z: -2 }, 2, [])).toEqual({ kind: 'in', at: { x: -1, z: -2 } });
+  });
+
+  test('in on a line: the kubb’s footprint is pulled onto the court', () => {
+    const v = judgeInkast({ x: COURT.width / 2, z: 0 }, 1, []);
+    expect(v).toEqual({ kind: 'in', at: { x: COURT.width / 2 - KUBB_SIZE.w / 2, z: -KUBB_SIZE.d / 2 } });
+    const back = judgeInkast({ x: 0, z: -COURT.length / 2 }, 1, []);
+    expect(back).toEqual({ kind: 'in', at: { x: 0, z: -COURT.length / 2 + KUBB_SIZE.d / 2 } });
+  });
+
+  test('in on top of another piece: nudged sideways until clear', () => {
+    const occupied = [{ x: 1, z: -1.5 }];
+    const v = judgeInkast({ x: 1, z: -1.5 }, 1, occupied);
+    expect(v.kind).toBe('in');
+    if (v.kind !== 'in') return;
+    expect(v.at.z).toBe(-1.5);
+    expect(Math.hypot(v.at.x - 1, v.at.z + 1.5)).toBeGreaterThanOrEqual(0.15 - 1e-9);
+  });
+
+  test('nudged clear of several pieces in a row', () => {
+    const occupied = [-0.15, 0, 0.15].map((x) => ({ x: 1 + x, z: -2 }));
+    const v = judgeInkast({ x: 1, z: -2 }, 1, occupied);
+    if (v.kind !== 'in') throw new Error(v.kind);
+    for (const o of occupied) expect(Math.hypot(o.x - v.at.x, o.z - v.at.z)).toBeGreaterThanOrEqual(0.15 - 1e-9);
+  });
+
+  test.each([
+    { x: 0, z: 0.5 }, // fell short, in the thrower's own half
+    { x: 0, z: -4.5 }, // past the far baseline
+    { x: 2.7, z: -2 }, // over a sideline
+  ])('out on the first try (%o): throw it again', (rest) => {
+    expect(judgeInkast(rest, 1, [])).toEqual({ kind: 'retry' });
+  });
+
+  test('out twice: placed one baton length from the centre line', () => {
+    expect(judgeInkast({ x: 1.2, z: -4.6 }, 2, [])).toEqual({ kind: 'penalty', at: { x: 1.2, z: -BATON.length } });
+  });
+
+  test('out twice over a sideline: placed on the court', () => {
+    const v = judgeInkast({ x: -3.5, z: -2 }, 2, []);
+    expect(v).toEqual({ kind: 'penalty', at: { x: -(COURT.width / 2 - KUBB_SIZE.w / 2), z: -BATON.length } });
+  });
+
+  test('penalty spot already taken: nudged sideways', () => {
+    const v = judgeInkast({ x: 0.5, z: 1 }, 2, [{ x: 0.5, z: -BATON.length }]);
+    if (v.kind !== 'penalty') throw new Error(v.kind);
+    expect(v.at.z).toBe(-BATON.length);
+    expect(Math.abs(v.at.x - 0.5)).toBeGreaterThanOrEqual(0.15 - 1e-9);
+  });
+});
+
+describe('throwLine (advantage line)', () => {
+  test('no field kubbs left in the own half: throw from the baseline', () => {
+    expect(throwLine([])).toBe(PLAYER_BASELINE_Z);
+  });
+
+  test('throws from the field kubb nearest the centre line', () => {
+    expect(throwLine([2.5, 1.2, 3.4])).toBe(1.2);
+  });
+
+  test('never in front of the centre line nor behind the baseline', () => {
+    expect(throwLine([-0.2])).toBe(0);
+    expect(throwLine([PLAYER_BASELINE_Z + 0.2])).toBe(PLAYER_BASELINE_Z);
+  });
+});
