@@ -6,10 +6,10 @@ import { Group, Object3D, Vector3 } from 'three';
 import { Aim, BATON, COURT, HOLD, KING_SIZE, KUBB_SIZE, PLAYER_BASELINE_Z, previewTrajectory } from '../game/court';
 import { Character } from '../game/characters';
 import { KubbWorld } from '../game/KubbWorld';
+import { GROUNDS, LOCATIONS, RollModel, Stage } from '../game/stages';
+import { Scenery } from './Scenery';
 import { ThrowerModel, armAngle, handOffset } from './ThrowerModel';
 
-const GRASS = '#4f9a3a';
-const OUTFIELD = '#3c7a2c';
 const WOOD = '#d8b27a';
 const KING_WOOD = '#c48a45';
 const BATON_WOOD = '#8a5a2b';
@@ -34,15 +34,17 @@ interface Props {
   onSettled: () => void;
   /** Who is throwing, or null for nobody on the line. */
   thrower: Character | null;
+  stage: Stage;
 }
 
 export function KubbScene(props: Props) {
   return (
     <Canvas camera={{ position: START_CAMERA.toArray(), fov: 50, near: 0.05, far: 100 }}>
-      <color attach="background" args={['#9fd3f5']} />
+      <color attach="background" args={[LOCATIONS[props.stage.location].sky]} />
       <ambientLight intensity={0.6} />
       <directionalLight position={[4, 8, 5]} intensity={1.4} />
-      <Court />
+      <Court stage={props.stage} />
+      <Scenery location={props.stage.location} />
       <Simulation {...props} />
     </Canvas>
   );
@@ -78,7 +80,7 @@ function Simulation({ world, preview, onSettled, thrower }: Props) {
     const line = world.throwLine;
     const handZ = line + HOLD.behind;
     const aim = world.state === 'holding' ? preview() : null;
-    showPreview(aim, line, flightDots.current, rollDots.current, landing.current);
+    showPreview(aim, line, world.ground.roll, flightDots.current, rollDots.current, landing.current);
     stand.current?.position.set(world.standingAt, 0.003, handZ);
     if (world.state === 'holding') thrownAt.current = null;
     else thrownAt.current ??= clock.elapsedTime;
@@ -167,11 +169,12 @@ function copyTransform(body: Body, object: Object3D | null) {
 function showPreview(
   aim: Aim | null,
   line: number,
+  ground: RollModel,
   flight: (Object3D | null)[],
   roll: (Object3D | null)[],
   landing: Object3D | null,
 ) {
-  const path = aim ? previewTrajectory(aim, line, FLIGHT_POINTS, ROLL_POINTS) : null;
+  const path = aim ? previewTrajectory(aim, line, ground, FLIGHT_POINTS, ROLL_POINTS) : null;
   const place = (objects: (Object3D | null)[], points: { x: number; y: number; z: number }[] | undefined) =>
     objects.forEach((o, i) => {
       if (!o) return;
@@ -188,17 +191,18 @@ function showPreview(
   }
 }
 
-function Court() {
+function Court({ stage }: { stage: Stage }) {
   const halfL = COURT.length / 2;
+  const { colors } = GROUNDS[stage.ground];
   return (
     <>
       <mesh rotation-x={-Math.PI / 2} position-y={-0.002}>
         <planeGeometry args={[40, 40]} />
-        <meshStandardMaterial color={OUTFIELD} />
+        <meshStandardMaterial color={colors.outfield} />
       </mesh>
       <mesh rotation-x={-Math.PI / 2}>
         <planeGeometry args={[COURT.width, COURT.length]} />
-        <meshStandardMaterial color={GRASS} />
+        <meshStandardMaterial color={colors.court} />
       </mesh>
       {[-halfL, 0, halfL].map((z) => (
         <Line key={`h${z}`} x={0} z={z} w={COURT.width} d={LINE_WIDTH} />

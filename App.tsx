@@ -7,10 +7,12 @@ import { CharacterSelect } from './src/components/CharacterSelect';
 import { HitEffect } from './src/components/HitEffect';
 import { KubbScene } from './src/components/KubbScene';
 import { PullToThrow } from './src/components/PullToThrow';
+import { StageSelect } from './src/components/StageSelect';
 import { CHARACTERS, CharacterId } from './src/game/characters';
 import { Aim, BATONS_PER_TURN, INITIAL_AIM, PLAYER_BASELINE_Z } from './src/game/court';
 import { Match } from './src/game/Match';
 import { MatchState, Team, TEAM_NAME, countIn, other } from './src/game/rules';
+import { DEFAULT_STAGE, GROUNDS, LOCATIONS, Stage } from './src/game/stages';
 import { useCpuPlayer } from './src/hooks/useCpuPlayer';
 
 const TEAM_COLOR: Record<Team, string> = { 0: '#e0662f', 1: '#2f7fe0' };
@@ -38,6 +40,9 @@ export default function App() {
   const { world, rules, phase } = match;
   /** null while choosing how to play. */
   const [mode, setMode] = useState<Mode | null>(null);
+  /** Kept between matches; the scene shows it while it is being picked. */
+  const [stage, setStage] = useState<Stage>(DEFAULT_STAGE);
+  const [stageChosen, setStageChosen] = useState(false);
   /** Each team's thrower; null while they are being chosen. */
   const [cast, setCast] = useState<Record<Team, CharacterId> | null>(null);
   const label = LABELS[mode ?? 'versus'];
@@ -78,12 +83,18 @@ export default function App() {
   const choose = (next: Mode) => {
     match.restart();
     setMode(next);
+    setStageChosen(false);
     setCast(null);
   };
   const toMenu = () => {
     match.restart();
     setMode(null);
+    setStageChosen(false);
     setCast(null);
+  };
+  const pickStage = (next: Stage) => {
+    setStage(next);
+    match.world.setGround(GROUNDS[next.ground]);
   };
 
   const turn = rules.turn;
@@ -97,6 +108,7 @@ export default function App() {
         preview={preview}
         onSettled={() => match.settle()}
         thrower={cast && CHARACTERS[cast[rules.turn]]}
+        stage={stage}
       />
       {/* Pulling anywhere off the HUD sets the power; letting go throws. */}
       {canThrow && <PullToThrow onPull={(p) => void (pullPower.current = p)} onRelease={throwWith} />}
@@ -114,6 +126,9 @@ export default function App() {
           </Text>
           <Kubbs rules={rules} team={0} label={label} />
           <Kubbs rules={rules} team={1} label={label} />
+          <Text style={styles.badgeLine}>
+            {LOCATIONS[stage.location].name}・{GROUNDS[stage.ground].name}
+          </Text>
         </View>
         <Pressable style={styles.button} onPress={toMenu}>
           <Text style={styles.buttonText}>メニュー</Text>
@@ -182,14 +197,25 @@ export default function App() {
         </View>
       )}
 
-      {mode !== null && cast === null && (
+      {mode !== null && !stageChosen && (
+        <View style={styles.resultLayer}>
+          <StageSelect
+            stage={stage}
+            onChange={pickStage}
+            onDone={() => setStageChosen(true)}
+            onBack={() => setMode(null)}
+          />
+        </View>
+      )}
+
+      {mode !== null && stageChosen && cast === null && (
         <View style={styles.resultLayer}>
           <CharacterSelect
             pickers={PICKERS[mode]}
             teamName={label.team}
             teamColor={TEAM_COLOR}
             onDone={setCast}
-            onBack={() => setMode(null)}
+            onBack={() => setStageChosen(false)}
           />
         </View>
       )}

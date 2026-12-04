@@ -1,5 +1,7 @@
 // Court layout in meters. The thrower stands behind the +Z baseline and throws toward -Z.
 
+import type { RollModel } from './stages';
+
 export const COURT = {
   width: 5,
   length: 8,
@@ -94,12 +96,6 @@ export function launchVelocity(aim: Aim): Vec3 {
 
 export const GRAVITY = 9.81;
 
-/**
- * Rough after-landing slide, fitted to the physics: the baton keeps a share of its horizontal
- * speed that shrinks the steeper it comes down, then decelerates like sliding friction.
- */
-const ROLL = { keep: 0.6, decel: 3.5 } as const;
-
 export interface Trajectory {
   /** Drag-free flight from the hand until the baton's tip can reach the ground. */
   flight: Vec3[];
@@ -110,8 +106,18 @@ export interface Trajectory {
   rollTime: number;
 }
 
-/** Predicted path for the aim preview: the flight arc and a rough guide to the roll after it. */
-export function previewTrajectory(aim: Aim, lineZ: number, flightPoints = 24, rollPoints = 8): Trajectory {
+/**
+ * Predicted path for the aim preview: the flight arc and a rough guide to the roll after it. After
+ * landing the baton keeps a share of its horizontal speed that shrinks the steeper it comes down,
+ * then decelerates like sliding friction; `roll` says how much for the ground it lands on.
+ */
+export function previewTrajectory(
+  aim: Aim,
+  lineZ: number,
+  roll: RollModel,
+  flightPoints = 24,
+  rollPoints = 8,
+): Trajectory {
   const v = launchVelocity(aim);
   const o = throwOrigin(aim.x, lineZ);
   const drop = o.y - BATON.length / 2;
@@ -125,12 +131,12 @@ export function previewTrajectory(aim: Aim, lineZ: number, flightPoints = 24, ro
   const horizontal = Math.hypot(v.x, v.z);
   const impactVy = v.y - GRAVITY * flightTime;
   const steepness = Math.abs(impactVy) / Math.hypot(horizontal, impactVy);
-  const slideSpeed = horizontal * ROLL.keep * (1 - steepness);
-  const distance = (slideSpeed * slideSpeed) / (2 * ROLL.decel);
+  const slideSpeed = horizontal * roll.keep * (1 - steepness);
+  const distance = (slideSpeed * slideSpeed) / (2 * roll.decel);
   const dir = { x: Math.sin(aim.yaw), z: -Math.cos(aim.yaw) };
-  const roll = Array.from({ length: rollPoints + 1 }, (_, i) => {
+  const slide = Array.from({ length: rollPoints + 1 }, (_, i) => {
     const d = (distance * i) / rollPoints;
     return { x: land.x + dir.x * d, y: 0, z: land.z + dir.z * d };
   });
-  return { flight, roll, flightTime, rollTime: slideSpeed / ROLL.decel };
+  return { flight, roll: slide, flightTime, rollTime: slideSpeed / roll.decel };
 }
