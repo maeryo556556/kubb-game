@@ -32,6 +32,8 @@ npx expo export --platform web   # dist/ に静的ファイルを出力
 - `src/hooks/useCpuPlayer.ts` — CPU のターンでインカスト・投擲・ターン交代を間を置きながら自動で進めるフック
 - `src/components/KubbScene.tsx` — @react-three/fiber/native による3D描画とカメラ
 - `src/components/ThrowerModel.tsx` — プリミティブで組んだ投擲者の3Dモデル（4種の体型・10種のかぶり物）と、投げる腕のアニメーション
+- `src/components/thrower/` — 投擲者モデルのパーツ。`rig.ts`（共通の寸法と胴体表面の位置）、`Face.tsx`（目・眉・鼻・口・ほお、ひげや髪）、`Headwear.tsx`（かぶり物）、`Outfit.tsx`（キャラごとの服・背中の小物・腕や脚の装備）
+- `src/components/RulesTutorial.tsx` — メニューの「ルールを学ぶ」。目的・駒・ターンの流れ・インカストとフィールドクッブ・キングと反則・勝ち方・操作をページ送りで説明（コートの図つき）
 - `src/components/StageSelect.tsx` — 試合開始前のステージ選択画面（選ぶと背景の3Dシーンがそのステージに変わる）
 - `src/components/Scenery.tsx` — ステージごとの背景（立川公園の木々とベンチ、ゴットランド島の海・ラウク・石垣、雪原の雪山・針葉樹・雪だるま、庭園の石灯籠・庭石・池・紅葉）
 - `src/components/groundTexture.ts` — 地面の材質ごとに手続き生成する繰り返しテクスチャ（芝の目、砂の粒と風紋、雪の吹きだまりと輝き、土の塊・ひび・小石）
@@ -41,7 +43,7 @@ npx expo export --platform web   # dist/ に静的ファイルを出力
 - `src/components/AimControls.tsx` — 画面右端の立ち位置・射角の丸ボタン（押すとその項目のシークバーが開く）
 - `src/components/SeekBar.tsx` — ネイティブと Web で同じように動く自作のシークバー
 - `src/components/PullToThrow.tsx` — 画面を上へ引っ張る距離でパワー、左右の傾きで向きを決め、離すと投げる全画面のタッチ領域
-- `App.tsx` — モード選択、HUD（手番、投げる人とチームの並び、残りバトン／インカスト数、両陣の残りクッブ数）、ターン交代、結果表示
+- `App.tsx` — モード選択（とルール説明への入口）、HUD（手番、投げる人とチームの並び、残りバトン／インカスト数、両陣の残りクッブ数）、ターン交代、結果表示
 
 ## 操作
 
