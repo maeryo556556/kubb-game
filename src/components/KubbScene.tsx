@@ -1,5 +1,5 @@
 import { Canvas, useFrame } from '@react-three/fiber/native';
-import { MutableRefObject, useEffect, useMemo, useRef } from 'react';
+import { MutableRefObject, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { Body } from 'cannon-es';
 import { Camera, Group, MeshBasicMaterial, Object3D, PerspectiveCamera, PlaneGeometry, Vector3 } from 'three';
 
@@ -96,7 +96,7 @@ export function KubbScene(props: Props) {
   );
 }
 
-function Simulation({ world, view, onSettled, thrower, throwerOnScreen }: Props) {
+function Simulation({ world, view, onSettled, thrower, throwerOnScreen: throwerOnScreenRef }: Props) {
   const objects = useRef<(Object3D | null)[]>([]);
   const batonObject = useRef<Object3D>(null);
   const flightDots = useRef<(Object3D | null)[]>([]);
@@ -128,7 +128,9 @@ function Simulation({ world, view, onSettled, thrower, throwerOnScreen }: Props)
   const markMaterial = useMemo(() => new MeshBasicMaterial({ transparent: true, opacity: 0.85 }), []);
   useEffect(() => () => markMaterial.dispose(), [markMaterial]);
   const settledRef = useRef(onSettled);
-  settledRef.current = onSettled;
+  useLayoutEffect(() => {
+    settledRef.current = onSettled;
+  });
 
   useFrame(({ camera, clock, size }, delta) => {
     const dt = Math.min(delta, MAX_FRAME_DT);
@@ -157,11 +159,11 @@ function Simulation({ world, view, onSettled, thrower, throwerOnScreen }: Props)
     stand.current?.position.set(world.standingAt, 0.003, handZ);
     if (world.state === 'holding') thrownAt.current = null;
     else thrownAt.current ??= clock.elapsedTime;
-    throwerOnScreen.current = null;
+    throwerOnScreenRef.current = null;
     if (thrower && throwerBody.current) {
       const offset = handOffset(thrower);
       const body = throwerBody.current.position.set(world.standingAt + offset.x, 0, handZ + offset.z);
-      if (holding) throwerOnScreen.current = screenBox(body, camera, size, scratch.a, scratch.b);
+      if (holding) throwerOnScreenRef.current = screenBox(body, camera, size, scratch.a, scratch.b);
     }
     throwerArm.current?.rotation.set(
       armAngle(thrownAt.current === null ? null : clock.elapsedTime - thrownAt.current),

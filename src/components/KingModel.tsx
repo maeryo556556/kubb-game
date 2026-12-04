@@ -17,18 +17,19 @@ const BANDS: readonly [number, number][] = [
 const BANDS_HEIGHT = BANDS.reduce((sum, [, bh]) => sum + bh, 0);
 /** The crown's points stand on the four corners of the head; the notches between them are cut away. */
 const POINT = { size: w * 0.3, height: h - BANDS_HEIGHT };
+/** Each band stacked on the one below it, from the base up. */
+const bands: { bw: number; bh: number; centre: number }[] = [];
+let y = BOTTOM;
+for (const [bw, bh] of BANDS) {
+  bands.push({ bw, bh, centre: y + bh / 2 });
+  y += bh;
+}
 
 /**
  * A Kubb king: a square post with a plinth, a waist below the head and a crown of four corner points.
  * Drawn about its centre to fit the KING_SIZE box the physics uses.
  */
 export function KingModel({ color }: { color: string }) {
-  let y = BOTTOM;
-  const bands = BANDS.map(([bw, bh]) => {
-    const centre = y + bh / 2;
-    y += bh;
-    return { bw, bh, centre };
-  });
   const corner = (w - POINT.size) / 2;
   return (
     <>
