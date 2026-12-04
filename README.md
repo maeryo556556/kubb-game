@@ -9,6 +9,17 @@ npx expo start      # Expo Go / 開発ビルドで起動
 npm run typecheck   # npx tsc --noEmit
 ```
 
+## Web デモ（GitHub Pages）
+
+main へ push すると `.github/workflows/deploy-web.yml` が Web 版を export し、GitHub Pages（`https://maeryo556556.github.io/kubb-game/`）へデプロイします。初回はリポジトリの Settings → Pages → Source を「GitHub Actions」にしてください。
+
+```bash
+npx expo start --web             # ローカルでブラウザ起動
+npx expo export --platform web   # dist/ に静的ファイルを出力
+```
+
+`app.json` の `experiments.baseUrl`（`/kubb-game`）でサブパス配信に合わせています。Web 版は試遊用のデモで、描画性能や操作感はネイティブ版と異なる場合があります。
+
 ## 構成
 
 - `src/game/court.ts` — コート寸法、駒の配置、投擲パラメータ、軌道プレビュー計算
