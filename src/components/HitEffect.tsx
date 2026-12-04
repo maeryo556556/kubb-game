@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Animated, Easing, Platform, StyleSheet, Text, TextStyle } from 'react-native';
 
-import { Hit, TARGET_KUBBS } from '../game/hit';
+import { Hit } from '../game/rules';
 
 // The web build has no native animation driver and warns if asked for one.
 const useNativeDriver = Platform.OS !== 'web';
@@ -37,7 +37,7 @@ function lookOf(hit: Hit): Look {
       return {
         title: MULTI_TITLE[hit.count] ?? MULTI_TITLE[5],
         sub: `${hit.count}枚抜き！`,
-        note: hit.count >= TARGET_KUBBS ? 'PERFEKT!（パーフェクト！）' : MULTI_NOTE[hit.count],
+        note: hit.cleared ? 'PERFEKT!（パーフェクト！）' : MULTI_NOTE[hit.count],
         color: '#ffd23f',
         size: 44 + 8 * Math.min(hit.count - 2, 3),
         top: '32%',
@@ -46,16 +46,27 @@ function lookOf(hit: Hit): Look {
       };
     case 'king':
       return hit.legal
-        ? { title: 'SEGER!', sub: 'キング撃破！ 勝利！', color: '#7dffb0', size: 52, top: '30%', holdMs: 2200, shake: false }
+        ? { title: 'SEGER!', sub: 'キング撃破！', color: '#7dffb0', size: 52, top: '30%', holdMs: 2200, shake: false }
         : {
             title: 'KUNGEN FALLER!',
-            sub: 'キングを倒してしまった…反則負け',
+            sub: 'キングを先に倒してしまった…反則負け',
             color: '#ff4d4d',
             size: 44,
             top: '30%',
             holdMs: 2200,
             shake: true,
           };
+    case 'restand':
+      return {
+        title: 'OGILTIGT!',
+        sub: 'フィールドクッブが先！',
+        note: 'ベースクッブは立て直し',
+        color: '#ffb36b',
+        size: 34,
+        top: '38%',
+        holdMs: 1100,
+        shake: true,
+      };
   }
 }
 

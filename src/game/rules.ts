@@ -1,0 +1,173 @@
+// Match rules, free of physics and rendering. Positions are in the frame of the team to throw:
+// its own half is +Z, the half it throws at is -Z.
+
+import { BATON, BATONS_PER_TURN, COURT, KUBB_SIZE, PIECES, PLAYER_BASELINE_Z, Team } from './court';
+
+export type { Team };
+export const other = (t: Team): Team => (t === 0 ? 1 : 0);
+export const TEAM_NAME: Record<Team, string> = { 0: '先手', 1: '後手' };
+
+export interface Kubb {
+  /** The team whose half the kubb stands in, i.e. the team defending it. */
+  half: Team;
+  role: 'base' | 'field';
+}
+
+export interface Winner {
+  team: Team;
+  /** `foul`: the other team felled the king before clearing every kubb in front of it. */
+  by: 'king' | 'foul';
+}
+
+export interface MatchState {
+  turn: Team;
+  /** Counts from 1. */
+  turnNumber: number;
+  kubbs: Readonly<Record<string, Kubb>>;
+  /** Kubbs the team to move must still throw into the opponent half before its batons, in order. */
+  inkast: readonly string[];
+  /** Target kubbs felled this turn. They stay on the grass until the turn ends. */
+  down: readonly string[];
+  batonsLeft: number;
+  winner: Winner | null;
+}
+
+/** What one baton achieved, for the hit effect. */
+export type Hit =
+  | { kind: 'single' }
+  | { kind: 'multi'; count: number; cleared: boolean }
+  | { kind: 'king'; legal: boolean }
+  /** Only baseline kubbs fell, and they were raised again because field kubbs still stood. */
+  | { kind: 'restand' };
+
+export function newMatch(): MatchState {
+  const kubbs: Record<string, Kubb> = {};
+  for (const p of PIECES) if (p.kind === 'kubb' && p.team !== null) kubbs[p.id] = { half: p.team, role: 'base' };
+  return { turn: 0, turnNumber: 1, kubbs, inkast: [], down: [], batonsLeft: BATONS_PER_TURN, winner: null };
+}
+
+/** Kubbs standing in `team`'s half: not felled this turn and not waiting to be thrown in. */
+export function standingIn(s: MatchState, team: Team): string[] {
+  return Object.keys(s.kubbs).filter(
+    (id) => s.kubbs[id].half === team && !s.inkast.includes(id) && !s.down.includes(id),
+  );
+}
+
+export function countIn(s: MatchState, team: Team): { base: number; field: number } {
+  const ids = standingIn(s, team);
+  const field = ids.filter((id) => s.kubbs[id].role === 'field').length;
+  return { base: ids.length - field, field };
+}
+
+export interface BatonResult {
+  state: MatchState;
+  /** Kubbs that fell but do not count and must be stood back up where they were. */
+  restand: string[];
+  hit: Hit | null;
+}
+
+/**
+ * Applies one settled baton. `felled` are the kubbs that went down on this throw.
+ * A throw is judged against the field as it stood before it: baseline kubbs count only if no field
+ * kubb was standing, and the king only if every kubb in the opponent half was already down.
+ */
+export function resolveBaton(s: MatchState, felled: readonly string[], kingFelled: boolean): BatonResult {
+  const targets = standingIn(s, other(s.turn));
+  const fieldStanding = targets.some((id) => s.kubbs[id].role === 'field');
+  const counted: string[] = [];
+  const restand: string[] = [];
+  for (const id of felled) {
+    const ok = targets.includes(id) && !(fieldStanding && s.kubbs[id].role === 'base');
+    (ok ? counted : restand).push(id);
+  }
+  const next: MatchState = { ...s, down: [...s.down, ...counted], batonsLeft: s.batonsLeft - 1 };
+
+  if (kingFelled) {
+    const legal = targets.length === 0;
+    next.winner = legal ? { team: s.turn, by: 'king' } : { team: other(s.turn), by: 'foul' };
+    return { state: next, restand, hit: { kind: 'king', legal } };
+  }
+  const cleared = counted.length > 0 && counted.length === targets.length;
+  const hit: Hit | null =
+    counted.length >= 2
+      ? { kind: 'multi', count: counted.length, cleared }
+      : counted.length === 1
+        ? { kind: 'single' }
+        : restand.length > 0
+          ? { kind: 'restand' }
+          : null;
+  return { state: next, restand, hit };
+}
+
+/**
+ * Hands the turn over. Every kubb felled this turn becomes a field kubb that its defenders,
+ * who move next, throw into the half of the team that felled it.
+ */
+export function endTurn(s: MatchState): MatchState {
+  const kubbs = { ...s.kubbs };
+  for (const id of s.down) kubbs[id] = { half: s.turn, role: 'field' };
+  return {
+    turn: other(s.turn),
+    turnNumber: s.turnNumber + 1,
+    kubbs,
+    inkast: s.down,
+    down: [],
+    batonsLeft: BATONS_PER_TURN,
+    winner: null,
+  };
+}
+
+/** The first kubb waiting to be thrown in has been placed. */
+export function landInkast(s: MatchState): MatchState {
+  return { ...s, inkast: s.inkast.slice(1) };
+}
+
+export interface Spot {
+  x: number;
+  z: number;
+}
+
+export type InkastVerdict =
+  | { kind: 'in'; at: Spot }
+  /** Out on the first try: throw it again. */
+  | { kind: 'retry' }
+  /** Out twice: placed one baton length from the centre line, the easiest spot for the opponent. */
+  | { kind: 'penalty'; at: Spot };
+
+const HALF_W = COURT.width / 2;
+const HALF_L = COURT.length / 2;
+/** Closest two pieces' centres may be when a kubb is stood up, so they never start overlapping. */
+const MIN_GAP = 0.15;
+
+/**
+ * Judges where an inkast kubb came to rest. It is in when its centre lies inside the opponent half
+ * (-Z, the centre line included); it is then stood up there, nudged sideways off any piece it landed on.
+ */
+export function judgeInkast(rest: Spot, attempt: 1 | 2, occupied: readonly Spot[]): InkastVerdict {
+  const inside = Math.abs(rest.x) <= HALF_W && rest.z <= 0 && rest.z >= -HALF_L;
+  if (inside) return { kind: 'in', at: clearOf(rest, occupied) };
+  if (attempt === 1) return { kind: 'retry' };
+  return { kind: 'penalty', at: clearOf({ x: rest.x, z: -BATON.length }, occupied) };
+}
+
+/** Keeps the kubb's footprint on the court, then steps sideways until nothing is within MIN_GAP. */
+function clearOf(spot: Spot, occupied: readonly Spot[]): Spot {
+  const maxX = HALF_W - KUBB_SIZE.w / 2;
+  const z = Math.min(-KUBB_SIZE.d / 2, Math.max(-HALF_L + KUBB_SIZE.d / 2, spot.z));
+  const base = Math.min(maxX, Math.max(-maxX, spot.x));
+  for (let i = 0; i < 40; i++) {
+    const step = Math.ceil(i / 2) * MIN_GAP * (i % 2 === 0 ? 1 : -1);
+    const x = base + step;
+    if (Math.abs(x) > maxX) continue;
+    if (occupied.every((o) => Math.hypot(o.x - x, o.z - z) >= MIN_GAP)) return { x, z };
+  }
+  return { x: base, z };
+}
+
+/**
+ * Advantage line: when the opponent left field kubbs standing in this team's half, it throws its batons
+ * from the one nearest the centre line instead of from its baseline. `ownFieldZ` are their positions.
+ */
+export function throwLine(ownFieldZ: readonly number[]): number {
+  return Math.max(0, Math.min(PLAYER_BASELINE_Z, ...ownFieldZ));
+}

@@ -17,32 +17,26 @@ export const TARGET_BASELINE_Z = -COURT.length / 2;
 const BASELINE_XS = [-2, -1, 0, 1, 2];
 
 export type PieceKind = 'kubb' | 'king';
-export type Side = 'player' | 'target';
+/** 0 throws first (先手), 1 second (後手). */
+export type Team = 0 | 1;
 
 export interface PieceSpec {
   id: string;
   kind: PieceKind;
-  side: Side | null;
+  /** Whose baseline the piece starts on; null for the king. */
+  team: Team | null;
   x: number;
   z: number;
 }
 
+/**
+ * Starting layout, seen from team 0. The world is always kept in the frame of the team to throw,
+ * so the thrower's own half is +Z and the half they throw at is -Z.
+ */
 export const PIECES: readonly PieceSpec[] = [
-  ...BASELINE_XS.map((x, i) => ({
-    id: `target-${i}`,
-    kind: 'kubb' as const,
-    side: 'target' as const,
-    x,
-    z: TARGET_BASELINE_Z,
-  })),
-  ...BASELINE_XS.map((x, i) => ({
-    id: `player-${i}`,
-    kind: 'kubb' as const,
-    side: 'player' as const,
-    x,
-    z: PLAYER_BASELINE_Z,
-  })),
-  { id: 'king', kind: 'king', side: null, x: 0, z: 0 },
+  ...BASELINE_XS.map((x, i) => ({ id: `a${i}`, kind: 'kubb' as const, team: 0 as const, x, z: PLAYER_BASELINE_Z })),
+  ...BASELINE_XS.map((x, i) => ({ id: `b${i}`, kind: 'kubb' as const, team: 1 as const, x, z: TARGET_BASELINE_Z })),
+  { id: 'king', kind: 'king', team: null, x: 0, z: 0 },
 ];
 
 /** Hand height and how far behind the player's baseline the baton is held before a throw. */
@@ -57,7 +51,7 @@ export const THROW = {
   minPitch: (0 * Math.PI) / 180,
   maxPitch: (45 * Math.PI) / 180,
   defaultPitch: (14 * Math.PI) / 180,
-  minSpeed: 4,
+  minSpeed: 2,
   maxSpeed: 12,
   /** End-over-end spin, rad/s. */
   spin: 12,
@@ -74,7 +68,8 @@ export interface Aim {
   power: number;
 }
 
-export const INITIAL_AIM: Aim = { x: 0, yaw: 0, pitch: THROW.defaultPitch, power: 0.6 };
+/** Starts in line with a kubb rather than the king, so a first throw straight ahead is not a foul. */
+export const INITIAL_AIM: Aim = { x: 1, yaw: 0, pitch: THROW.defaultPitch, power: 0.6 };
 
 export interface Vec3 {
   x: number;
@@ -82,9 +77,9 @@ export interface Vec3 {
   z: number;
 }
 
-/** Where the baton is held before a throw from stand position `x`. */
-export function throwOrigin(x: number): Vec3 {
-  return { x, y: HOLD.y, z: PLAYER_BASELINE_Z + HOLD.behind };
+/** Where the baton is held before a throw from stand position `x` on the throwing line at `lineZ`. */
+export function throwOrigin(x: number, lineZ: number): Vec3 {
+  return { x, y: HOLD.y, z: lineZ + HOLD.behind };
 }
 
 export function launchVelocity(aim: Aim): Vec3 {
@@ -110,12 +105,15 @@ export interface Trajectory {
   flight: Vec3[];
   /** Estimated slide along the ground after landing, starting at the landing point. */
   roll: Vec3[];
+  /** Seconds in the air, and sliding after landing. */
+  flightTime: number;
+  rollTime: number;
 }
 
 /** Predicted path for the aim preview: the flight arc and a rough guide to the roll after it. */
-export function previewTrajectory(aim: Aim, flightPoints = 24, rollPoints = 8): Trajectory {
+export function previewTrajectory(aim: Aim, lineZ: number, flightPoints = 24, rollPoints = 8): Trajectory {
   const v = launchVelocity(aim);
-  const o = throwOrigin(aim.x);
+  const o = throwOrigin(aim.x, lineZ);
   const drop = o.y - BATON.length / 2;
   const flightTime = (v.y + Math.sqrt(v.y * v.y + 2 * GRAVITY * drop)) / GRAVITY;
   const flight = Array.from({ length: flightPoints }, (_, i) => {
@@ -134,5 +132,5 @@ export function previewTrajectory(aim: Aim, flightPoints = 24, rollPoints = 8): 
     const d = (distance * i) / rollPoints;
     return { x: land.x + dir.x * d, y: 0, z: land.z + dir.z * d };
   });
-  return { flight, roll };
+  return { flight, roll, flightTime, rollTime: slideSpeed / ROLL.decel };
 }
