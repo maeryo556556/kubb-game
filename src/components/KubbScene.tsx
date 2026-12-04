@@ -1,11 +1,12 @@
 import { Canvas, useFrame } from '@react-three/fiber/native';
-import { useEffect, useMemo, useRef } from 'react';
+import { MutableRefObject, useEffect, useMemo, useRef } from 'react';
 import type { Body } from 'cannon-es';
-import { Group, MeshBasicMaterial, Object3D, Vector3 } from 'three';
+import { Camera, Group, MeshBasicMaterial, Object3D, PerspectiveCamera, PlaneGeometry, Vector3 } from 'three';
 
 import { Aim, BATON, COURT, HOLD, KUBB_SIZE, PLAYER_BASELINE_Z, previewTrajectory } from '../game/court';
 import { Character } from '../game/characters';
 import { KubbWorld } from '../game/KubbWorld';
+import type { Spot } from '../game/rules';
 import { GROUNDS, RollModel, STAGES, StageId } from '../game/stages';
 import { makeGroundTexture, TILE_METRES } from './groundTexture';
 import { KingModel } from './KingModel';
@@ -32,6 +33,15 @@ const ROLL_POINTS = 8;
 const FOLLOW_OFFSET = new Vector3(0, 1.6, 3.2);
 const MAX_FRAME_DT = 0.1;
 const ARROW = { length: 2.4, width: 0.05, head: 0.14 } as const;
+const FOV = 50;
+/** Field of view while pulling: the view narrows onto where the throw is headed. */
+const ZOOM_FOV = 34;
+/** How far the view turns from straight ahead toward the landing spot while pulling, 0–1. */
+const ZOOM_LOOK = 0.6;
+/** The dotted guides down the columns of the opponent's baseline kubbs, m. */
+const DASH = { length: 0.16, gap: 0.14, width: 0.025 } as const;
+/** Thrower's height and half width for the screen box a drag can grab, m. */
+const THROWER_BOX = { height: 1.6, halfWidth: 0.32 } as const;
 
 /**
  * What to draw on a held throw: only the direction while the throw is being set up, or the full arc,
@@ -39,30 +49,54 @@ const ARROW = { length: 2.4, width: 0.05, head: 0.14 } as const;
  */
 export type Preview = { kind: 'direction'; yaw: number } | { kind: 'arc'; aim: Aim };
 
+/** What the scene shows of the throw being set up; read every frame. */
+export interface SceneView {
+  /** What to preview, or null to hide the preview. */
+  preview: Preview | null;
+  /** A pull is under way: the camera narrows onto the arc's landing spot. */
+  zoom: boolean;
+  /** The thrower is being dragged along the line: the camera holds still so they move under the finger. */
+  holdCamera: boolean;
+}
+
+/** Where the thrower is on screen, in pixels from the canvas' top-left corner. */
+export interface ThrowerOnScreen {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  /** Metres along the throwing line per pixel moved sideways, at the thrower. */
+  metresPerPixel: number;
+}
+
 interface Props {
   world: KubbWorld;
-  /** Read every frame: what to preview, or null to hide the preview. */
-  preview: () => Preview | null;
+  view: () => SceneView;
   onSettled: () => void;
   /** Who is throwing, or null for nobody on the line. */
   thrower: Character | null;
   stage: StageId;
+  /** The opponent's standing baseline kubbs: a dotted line runs down each one's column. */
+  columns: readonly Spot[];
+  /** Filled every frame with where the thrower is on screen, or null while they cannot be moved. */
+  throwerOnScreen: MutableRefObject<ThrowerOnScreen | null>;
 }
 
 export function KubbScene(props: Props) {
   return (
-    <Canvas camera={{ position: START_CAMERA.toArray(), fov: 50, near: 0.05, far: 100 }}>
+    <Canvas camera={{ position: START_CAMERA.toArray(), fov: FOV, near: 0.05, far: 100 }}>
       <color attach="background" args={[STAGES[props.stage].sky]} />
       <ambientLight intensity={0.6} />
       <directionalLight position={[4, 8, 5]} intensity={1.4} />
       <Court stage={props.stage} />
       <Scenery stage={props.stage} />
       <Simulation {...props} />
+      <ColumnGuides columns={props.columns} fromZ={props.world.throwLine} />
     </Canvas>
   );
 }
 
-function Simulation({ world, preview, onSettled, thrower }: Props) {
+function Simulation({ world, view, onSettled, thrower, throwerOnScreen }: Props) {
   const objects = useRef<(Object3D | null)[]>([]);
   const batonObject = useRef<Object3D>(null);
   const flightDots = useRef<(Object3D | null)[]>([]);
@@ -77,8 +111,17 @@ function Simulation({ world, preview, onSettled, thrower }: Props) {
   /** Clock time the projectile last left the hand, or null while it is held. */
   const thrownAt = useRef<number | null>(null);
   const look = useRef(HOME_LOOK.clone());
+  /** Where along the line the aiming camera sits; lags the thrower only while they are dragged. */
+  const cameraX = useRef(0);
   const scratch = useMemo(
-    () => ({ goal: new Vector3(), look: new Vector3(), home: new Vector3(), homeLook: new Vector3() }),
+    () => ({
+      goal: new Vector3(),
+      look: new Vector3(),
+      home: new Vector3(),
+      homeLook: new Vector3(),
+      a: new Vector3(),
+      b: new Vector3(),
+    }),
     [],
   );
   // The aim arrow and landing ring take the colour of the throw in hand: a baton or a kubb to throw in.
@@ -87,7 +130,7 @@ function Simulation({ world, preview, onSettled, thrower }: Props) {
   const settledRef = useRef(onSettled);
   settledRef.current = onSettled;
 
-  useFrame(({ camera, clock }, delta) => {
+  useFrame(({ camera, clock, size }, delta) => {
     const dt = Math.min(delta, MAX_FRAME_DT);
     if (world.step(dt)) settledRef.current();
 
@@ -99,9 +142,11 @@ function Simulation({ world, preview, onSettled, thrower }: Props) {
     const throwingKubb = world.projectile !== world.baton;
     markMaterial.color.set(THROW_KIND[throwingKubb ? 'inkast' : 'baton'].color);
     if (inkastZone.current) inkastZone.current.visible = throwingKubb && world.state === 'holding';
-    const shown = world.state === 'holding' ? preview() : null;
+    const holding = world.state === 'holding';
+    const { preview, zoom, holdCamera } = view();
+    const shown = holding ? preview : null;
     const aim = shown?.kind === 'arc' ? shown.aim : null;
-    showPreview(aim, line, world.ground.roll, flightDots.current, rollDots.current, landing.current);
+    const land = showPreview(aim, line, world.ground.roll, flightDots.current, rollDots.current, landing.current);
     if (arrow.current) {
       arrow.current.visible = shown?.kind === 'direction';
       if (shown?.kind === 'direction') {
@@ -112,9 +157,11 @@ function Simulation({ world, preview, onSettled, thrower }: Props) {
     stand.current?.position.set(world.standingAt, 0.003, handZ);
     if (world.state === 'holding') thrownAt.current = null;
     else thrownAt.current ??= clock.elapsedTime;
+    throwerOnScreen.current = null;
     if (thrower && throwerBody.current) {
       const offset = handOffset(thrower);
-      throwerBody.current.position.set(world.standingAt + offset.x, 0, handZ + offset.z);
+      const body = throwerBody.current.position.set(world.standingAt + offset.x, 0, handZ + offset.z);
+      if (holding) throwerOnScreen.current = screenBox(body, camera, size, scratch.a, scratch.b);
     }
     throwerArm.current?.rotation.set(
       armAngle(thrownAt.current === null ? null : clock.elapsedTime - thrownAt.current),
@@ -129,14 +176,25 @@ function Simulation({ world, preview, onSettled, thrower }: Props) {
     // Stay behind the thrower while aiming; follow the baton or kubb once it is in the air.
     const following = world.state !== 'holding';
     const b = world.projectile.position;
-    const home = scratch.home.copy(HOME_CAMERA).setX(world.standingAt + OVER_SHOULDER).setZ(handZ + HOME_CAMERA.z);
-    const homeLook = scratch.homeLook.copy(HOME_LOOK).setX(world.standingAt * 0.5 + OVER_SHOULDER);
+    if (!holdCamera) cameraX.current = world.standingAt;
+    const home = scratch.home.copy(HOME_CAMERA).setX(cameraX.current + OVER_SHOULDER).setZ(handZ + HOME_CAMERA.z);
+    const homeLook = scratch.homeLook.copy(HOME_LOOK).setX(cameraX.current * 0.5 + OVER_SHOULDER);
+    // While pulling, turn toward where the throw would land.
+    const zooming = zoom && !following && land !== null;
+    if (zooming) homeLook.lerp(scratch.look.set(land.x, 0, land.z), ZOOM_LOOK);
     const goal = following ? scratch.goal.set(b.x, 0, b.z).add(FOLLOW_OFFSET) : home;
     const goalLook = following ? scratch.look.set(b.x, b.y * 0.5, b.z - 1) : homeLook;
     const t = 1 - Math.exp(-3 * dt);
     camera.position.lerp(goal, t);
     look.current.lerp(goalLook, t);
     camera.lookAt(look.current);
+    if (camera instanceof PerspectiveCamera) {
+      const fov = camera.fov + ((zooming ? ZOOM_FOV : FOV) - camera.fov) * t;
+      if (Math.abs(fov - camera.fov) > 1e-3) {
+        camera.fov = fov;
+        camera.updateProjectionMatrix();
+      }
+    }
   });
 
   return (
@@ -209,7 +267,40 @@ function copyTransform(body: Body, object: Object3D | null) {
   object.quaternion.set(body.quaternion.x, body.quaternion.y, body.quaternion.z, body.quaternion.w);
 }
 
-/** Moves the preview dots onto the predicted path, or hides them when there is nothing to show. */
+/**
+ * The screen box around a thrower standing at `feet`, and how far a sideways drag moves them per pixel.
+ * `a` and `b` are scratch vectors.
+ */
+function screenBox(
+  feet: Vector3,
+  camera: Camera,
+  size: { width: number; height: number },
+  a: Vector3,
+  b: Vector3,
+): ThrowerOnScreen | null {
+  const toScreen = (v: Vector3) => {
+    v.project(camera);
+    return { x: ((v.x + 1) / 2) * size.width, y: ((1 - v.y) / 2) * size.height, ahead: v.z < 1 };
+  };
+  const { height, halfWidth } = THROWER_BOX;
+  const left = toScreen(a.copy(feet).setX(feet.x - halfWidth).setY(height / 2));
+  const right = toScreen(b.copy(feet).setX(feet.x + halfWidth).setY(height / 2));
+  const top = toScreen(a.copy(feet).setY(height));
+  const bottom = toScreen(b.copy(feet));
+  if (!left.ahead || !right.ahead || right.x - left.x < 1) return null;
+  return {
+    left: left.x,
+    right: right.x,
+    top: top.y,
+    bottom: bottom.y,
+    metresPerPixel: (2 * halfWidth) / (right.x - left.x),
+  };
+}
+
+/**
+ * Moves the preview dots onto the predicted path, or hides them when there is nothing to show.
+ * Returns where the throw would land, or null.
+ */
 function showPreview(
   aim: Aim | null,
   line: number,
@@ -228,11 +319,42 @@ function showPreview(
     });
   place(flight, path?.flight);
   place(roll, path?.roll);
+  const land = path?.roll[0] ?? null;
   if (landing) {
-    const land = path?.roll[0];
     landing.visible = !!land;
     if (land) landing.position.set(land.x, 0.004, land.z);
   }
+  return land;
+}
+
+/** A dotted line from the throwing line down the column of each of the opponent's baseline kubbs. */
+function ColumnGuides({ columns, fromZ }: { columns: readonly Spot[]; fromZ: number }) {
+  const geometry = useMemo(() => new PlaneGeometry(DASH.width, DASH.length), []);
+  const material = useMemo(() => new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.55 }), []);
+  useEffect(
+    () => () => {
+      geometry.dispose();
+      material.dispose();
+    },
+    [geometry, material],
+  );
+  return (
+    <>
+      {columns.flatMap(({ x, z }) => {
+        const stop = z + KUBB_SIZE.d;
+        const count = Math.max(0, Math.floor((fromZ - stop) / (DASH.length + DASH.gap)));
+        return Array.from({ length: count }, (_, i) => (
+          <mesh
+            key={`${x.toFixed(3)}:${i}`}
+            geometry={geometry}
+            material={material}
+            rotation-x={-Math.PI / 2}
+            position={[x, 0.0025, fromZ - (i + 0.5) * (DASH.length + DASH.gap)]}
+          />
+        ));
+      })}
+    </>
+  );
 }
 
 function Court({ stage }: { stage: StageId }) {

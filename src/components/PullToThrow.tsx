@@ -46,22 +46,32 @@ interface Pull {
   dy: number;
 }
 
+/** A drag of the thrower along the throwing line, begun by pressing on them. */
+export interface StandDrag {
+  /** The pointer is `dx` pixels right of where the press started. */
+  move: (dx: number) => void;
+  end: () => void;
+}
+
 interface Props {
   /** Called on every move with the aim the throw would have now, or null when it would cancel. */
   onPull: (aim: PullAim | null) => void;
   /** Called on release when the pull would throw. */
   onRelease: (aim: PullAim) => void;
+  /** Called when a press starts at `x`, `y` on the layer: a drag if it landed on the thrower, else null. */
+  grab: (x: number, y: number) => StandDrag | null;
 }
 
 /**
  * A full-screen layer: press anywhere and pull up to throw. How far sets the power, the lean to either
  * side the left/right aim. Letting go inside the dead zone, or below the start, cancels. Upward, because in-app browsers on phones take a downward swipe as the gesture
- * that closes the page.
+ * that closes the page. A press on the thrower instead drags them left or right along the line.
  */
-export function PullToThrow({ onPull, onRelease }: Props) {
+export function PullToThrow({ onPull, onRelease, grab }: Props) {
   const [pull, setPull] = useState<Pull | null>(null);
   const { width } = useWindowDimensions();
   const start = useRef({ pageX: 0, pageY: 0 });
+  const stand = useRef<StandDrag | null>(null);
   const travel = (e: GestureResponderEvent) => ({
     dx: e.nativeEvent.pageX - start.current.pageX,
     dy: start.current.pageY - e.nativeEvent.pageY,
@@ -70,15 +80,19 @@ export function PullToThrow({ onPull, onRelease }: Props) {
   const grant = (e: GestureResponderEvent) => {
     // Children ignore touches, so locationX/Y are relative to this full-screen layer.
     start.current = { pageX: e.nativeEvent.pageX, pageY: e.nativeEvent.pageY };
+    stand.current = grab(e.nativeEvent.locationX, e.nativeEvent.locationY);
+    if (stand.current) return;
     setPull({ x: e.nativeEvent.locationX, y: e.nativeEvent.locationY, dx: 0, dy: 0 });
     onPull(null);
   };
   const move = (e: GestureResponderEvent) => {
     const { dx, dy } = travel(e);
+    if (stand.current) return stand.current.move(dx);
     setPull((p) => (p ? { ...p, dx, dy } : p));
     onPull(pullAim(dx, dy));
   };
   const release = (e: GestureResponderEvent) => {
+    if (stand.current) return cancel();
     const { dx, dy } = travel(e);
     const aim = pullAim(dx, dy);
     setPull(null);
@@ -86,6 +100,8 @@ export function PullToThrow({ onPull, onRelease }: Props) {
     if (aim !== null) onRelease(aim);
   };
   const cancel = () => {
+    stand.current?.end();
+    stand.current = null;
     setPull(null);
     onPull(null);
   };

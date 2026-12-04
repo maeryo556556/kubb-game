@@ -2,22 +2,34 @@ import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { AimControls, Setup, SetupKey } from './src/components/AimControls';
 import { CharacterSelect } from './src/components/CharacterSelect';
 import { HitEffect } from './src/components/HitEffect';
 import { BatonIcons, InkastIcons, KubbIcons, SquadIcons } from './src/components/HudIcons';
-import { KubbScene, Preview } from './src/components/KubbScene';
-import { PullAim, PullToThrow } from './src/components/PullToThrow';
+import { KubbScene, SceneView, ThrowerOnScreen } from './src/components/KubbScene';
+import { PitchControl } from './src/components/PitchControl';
+import { PullAim, PullToThrow, StandDrag } from './src/components/PullToThrow';
 import { StageSelect } from './src/components/StageSelect';
 import { ThrowKindBanner } from './src/components/ThrowKindBanner';
 import { CHARACTERS, Squad } from './src/game/characters';
-import { BATONS_PER_TURN, INITIAL_AIM, PLAYER_BASELINE_Z, PLAYER_SPREAD, scatter } from './src/game/court';
+import { BATONS_PER_TURN, INITIAL_AIM, PLAYER_BASELINE_Z, PLAYER_SPREAD, THROW, scatter } from './src/game/court';
 import { Match } from './src/game/Match';
-import { Team, TEAM_NAME, other } from './src/game/rules';
+import { Team, TEAM_NAME, other, standingIn } from './src/game/rules';
 import { DEFAULT_STAGE, GROUNDS, STAGES, StageId } from './src/game/stages';
 import { useCpuPlayer } from './src/hooks/useCpuPlayer';
 
 const TEAM_COLOR: Record<Team, string> = { 0: '#e0662f', 1: '#2f7fe0' };
+
+/** The part of the aim the player sets before pulling back to throw. */
+interface Setup {
+  /** Where the thrower stands along the line, m. */
+  x: number;
+  pitch: number;
+}
+/** Extra pixels around the thrower that still grab them. */
+const GRAB_SLOP = 12;
+
+const describeStand = (x: number) =>
+  Math.abs(x) < 0.05 ? '中央' : `${x < 0 ? '左' : '右'} ${Math.abs(x).toFixed(1)}m`;
 
 /** cpu: the player throws first and the computer plays 後手. versus: two people pass one device. */
 type Mode = 'cpu' | 'versus';
@@ -51,15 +63,17 @@ export default function App() {
   const cpuTurn = mode === 'cpu' && rules.turn === CPU_TEAM;
   const cpuAim = useCpuPlayer(match, mode === 'cpu' && cast ? CPU_TEAM : null);
   const [setup, setSetup] = useState<Setup>({ x: INITIAL_AIM.x, pitch: INITIAL_AIM.pitch });
-  /** The gauge being adjusted; no throw can be made while one is open. */
-  const [gauge, setGauge] = useState<SetupKey | null>(null);
+  /** Whether the pitch fan is out; no throw can be made while it is. */
+  const [pitchOpen, setPitchOpen] = useState(false);
+  /** Whether the thrower is being dragged along the line. */
+  const [standing, setStanding] = useState(false);
   /** The power of the throw just made, shown until the next one. */
   const [thrownPower, setThrownPower] = useState<number | null>(null);
   // Updated on every pointer move; a ref, so pulling does not re-render the app or the 3D scene.
   const pull = useRef<PullAim | null>(null);
 
   const canThrow = cast !== null && phase === 'aiming' && !cpuTurn;
-  const canPull = canThrow && gauge === null;
+  const canPull = canThrow && !pitchOpen;
   const inkast = match.throwing === 'inkast';
 
   // The computer moves the thrower while it aims; put them back where the player left them.
@@ -67,22 +81,49 @@ export default function App() {
     if (!cpuTurn) world.standAt(setup.x);
   }, [world, setup.x, cpuTurn]);
 
-  // A gauge left open closes with the throw, so it does not block the next one.
+  // The fan left open closes with the throw, so it does not block the next one.
   useEffect(() => {
-    if (!canThrow) setGauge(null);
+    if (!canThrow) setPitchOpen(false);
   }, [canThrow]);
 
-  // The 3D scene reads the preview every frame; this ref hands it the latest state without re-rendering it.
-  const live = useRef({ setup, canThrow, cpuAim });
-  live.current = { setup, canThrow, cpuAim };
+  // The 3D scene reads the view every frame; this ref hands it the latest state without re-rendering it.
+  const live = useRef({ setup, canThrow, cpuAim, standing });
+  live.current = { setup, canThrow, cpuAim, standing };
   // Until a pull starts only a straight-ahead arrow shows; the arc appears once a pull chooses a power
-  // and direction. The arc is what the player aims for: batons stray from it by up to PLAYER_SPREAD.
-  const preview = useCallback((): Preview | null => {
-    const { setup, canThrow, cpuAim } = live.current;
-    if (cpuAim) return { kind: 'arc', aim: cpuAim };
-    if (!canThrow) return null;
-    return pull.current === null ? { kind: 'direction', yaw: 0 } : { kind: 'arc', aim: { ...setup, ...pull.current } };
+  // and direction, and the camera narrows onto it. The arc is what the player aims for: batons stray
+  // from it by up to PLAYER_SPREAD.
+  const view = useCallback((): SceneView => {
+    const { setup, canThrow, cpuAim, standing } = live.current;
+    if (cpuAim) return { preview: { kind: 'arc', aim: cpuAim }, zoom: false, holdCamera: false };
+    if (!canThrow) return { preview: null, zoom: false, holdCamera: false };
+    if (pull.current === null) return { preview: { kind: 'direction', yaw: 0 }, zoom: false, holdCamera: standing };
+    return { preview: { kind: 'arc', aim: { ...setup, ...pull.current } }, zoom: true, holdCamera: false };
   }, []);
+
+  // The scene writes where the thrower is on screen every frame; a press inside that box drags them.
+  const throwerOnScreen = useRef<ThrowerOnScreen | null>(null);
+  const grabThrower = (x: number, y: number): StandDrag | null => {
+    const box = throwerOnScreen.current;
+    if (
+      !box ||
+      x < box.left - GRAB_SLOP ||
+      x > box.right + GRAB_SLOP ||
+      y < box.top - GRAB_SLOP ||
+      y > box.bottom + GRAB_SLOP
+    ) {
+      return null;
+    }
+    const from = setup.x;
+    const { metresPerPixel } = box;
+    setStanding(true);
+    return {
+      move: (dx) => {
+        const x = Math.min(THROW.maxStandX, Math.max(-THROW.maxStandX, from + dx * metresPerPixel));
+        setSetup((s) => ({ ...s, x: Math.round(x * 20) / 20 }));
+      },
+      end: () => setStanding(false),
+    };
+  };
 
   const throwWith = (aim: PullAim) => {
     setThrownPower(aim.power);
@@ -110,26 +151,39 @@ export default function App() {
   const turn = rules.turn;
   const thrower = cast && CHARACTERS[cast[turn][match.thrower]];
   const advanced = !inkast && world.throwLine < PLAYER_BASELINE_Z - 1e-3;
+  // Baton throws only: a dotted line down the column of each baseline kubb still standing across the court.
+  const opponent = other(turn);
+  const columns =
+    phase === 'aiming' && !inkast
+      ? standingIn(rules, opponent)
+          .filter((id) => rules.kubbs[id].role === 'base')
+          .map((id) => world.positionOf(id))
+      : [];
 
   return (
     <View style={styles.root}>
       <StatusBar style="dark" />
       <KubbScene
         world={world}
-        preview={preview}
+        view={view}
         onSettled={() => match.settle()}
         thrower={thrower}
         stage={stage}
+        columns={columns}
+        throwerOnScreen={throwerOnScreen}
       />
-      {/* Pulling anywhere off the HUD sets the power and direction; letting go throws. */}
-      {canPull && <PullToThrow onPull={(p) => void (pull.current = p)} onRelease={throwWith} />}
+      {/* Pulling anywhere off the HUD sets the power and direction; letting go throws. Pressing on the
+          thrower drags them along the line instead. */}
+      {canPull && (
+        <PullToThrow onPull={(p) => void (pull.current = p)} onRelease={throwWith} grab={grabThrower} />
+      )}
       {match.hit && <HitEffect key={version} hit={match.hit} />}
       {canThrow && (
-        <AimControls
-          setup={setup}
-          onChange={setSetup}
-          open={gauge}
-          onToggle={(key) => setGauge((g) => (g === key ? null : key))}
+        <PitchControl
+          pitch={setup.pitch}
+          onChange={(pitch) => setSetup((s) => ({ ...s, pitch }))}
+          open={pitchOpen}
+          onToggle={() => setPitchOpen((o) => !o)}
         />
       )}
 
@@ -180,13 +234,15 @@ export default function App() {
         )}
         {canThrow && (
           <Text style={styles.hint}>
-            {gauge !== null
-              ? 'ゲージを閉じると投げられます'
+            {standing
+              ? `立ち位置 ${describeStand(setup.x)}`
+              : pitchOpen
+              ? '扇形を閉じると投げられます'
               : inkast
                 ? 'クッブを上へ引っ張って、相手陣地（センターラインの向こう）へ投げ入れる'
                 : advanced
                   ? 'アドバンテージライン（黄線）からバトンを投げられます'
-                  : 'バトンを上へ引っ張って投げる（距離＝パワー、左右の傾き＝向き）'}
+                  : 'バトンを上へ引っ張って投げる（距離＝パワー、左右の傾き＝向き）\nキャラクターを左右にドラッグして立ち位置を変える'}
           </Text>
         )}
         {cpuTurn && phase === 'aiming' && (
