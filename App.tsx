@@ -3,9 +3,11 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AimControls, Setup } from './src/components/AimControls';
+import { CharacterSelect } from './src/components/CharacterSelect';
 import { HitEffect } from './src/components/HitEffect';
 import { KubbScene } from './src/components/KubbScene';
 import { PullToThrow } from './src/components/PullToThrow';
+import { CHARACTERS, CharacterId } from './src/game/characters';
 import { Aim, BATONS_PER_TURN, INITIAL_AIM, PLAYER_BASELINE_Z } from './src/game/court';
 import { Match } from './src/game/Match';
 import { MatchState, Team, TEAM_NAME, countIn, other } from './src/game/rules';
@@ -16,6 +18,8 @@ const TEAM_COLOR: Record<Team, string> = { 0: '#e0662f', 1: '#2f7fe0' };
 /** cpu: the player throws first and the computer plays 後手. versus: two people pass one device. */
 type Mode = 'cpu' | 'versus';
 const CPU_TEAM: Team = 1;
+/** Who picks a character in each mode; the computer's is picked for it. */
+const PICKERS: Record<Mode, readonly Team[]> = { cpu: [0], versus: [0, 1] };
 
 interface Labels {
   team: Record<Team, string>;
@@ -34,9 +38,11 @@ export default function App() {
   const { world, rules, phase } = match;
   /** null while choosing how to play. */
   const [mode, setMode] = useState<Mode | null>(null);
+  /** Each team's thrower; null while they are being chosen. */
+  const [cast, setCast] = useState<Record<Team, CharacterId> | null>(null);
   const label = LABELS[mode ?? 'versus'];
   const cpuTurn = mode === 'cpu' && rules.turn === CPU_TEAM;
-  const cpuAim = useCpuPlayer(match, mode === 'cpu' ? CPU_TEAM : null);
+  const cpuAim = useCpuPlayer(match, mode === 'cpu' && cast ? CPU_TEAM : null);
   const [setup, setSetup] = useState<Setup>({ x: INITIAL_AIM.x, yaw: INITIAL_AIM.yaw, pitch: INITIAL_AIM.pitch });
   /** The power the preview assumes before a pull: the last throw's, so the arc shows what to expect. */
   const [expectedPower, setExpectedPower] = useState(INITIAL_AIM.power);
@@ -45,7 +51,7 @@ export default function App() {
   // Updated on every pointer move; a ref, so pulling does not re-render the app or the 3D scene.
   const pullPower = useRef<number | null>(null);
 
-  const canThrow = mode !== null && phase === 'aiming' && !cpuTurn;
+  const canThrow = cast !== null && phase === 'aiming' && !cpuTurn;
   const inkast = match.throwing === 'inkast';
 
   // The computer moves the thrower while it aims; put them back where the player left them.
@@ -72,10 +78,12 @@ export default function App() {
   const choose = (next: Mode) => {
     match.restart();
     setMode(next);
+    setCast(null);
   };
   const toMenu = () => {
     match.restart();
     setMode(null);
+    setCast(null);
   };
 
   const turn = rules.turn;
@@ -84,7 +92,12 @@ export default function App() {
   return (
     <View style={styles.root}>
       <StatusBar style="dark" />
-      <KubbScene world={world} preview={preview} onSettled={() => match.settle()} />
+      <KubbScene
+        world={world}
+        preview={preview}
+        onSettled={() => match.settle()}
+        thrower={cast && CHARACTERS[cast[rules.turn]]}
+      />
       {/* Pulling anywhere off the HUD sets the power; letting go throws. */}
       {canThrow && <PullToThrow onPull={(p) => void (pullPower.current = p)} onRelease={throwWith} />}
       {match.hit && <HitEffect key={version} hit={match.hit} />}
@@ -166,6 +179,18 @@ export default function App() {
               </Pressable>
             </View>
           </View>
+        </View>
+      )}
+
+      {mode !== null && cast === null && (
+        <View style={styles.resultLayer}>
+          <CharacterSelect
+            pickers={PICKERS[mode]}
+            teamName={label.team}
+            teamColor={TEAM_COLOR}
+            onDone={setCast}
+            onBack={() => setMode(null)}
+          />
         </View>
       )}
 
