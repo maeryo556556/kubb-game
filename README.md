@@ -7,7 +7,14 @@ Kubb（クッブ）の3Dゲームアプリ（Expo / React Native）
 npm install
 npx expo start      # Expo Go / 開発ビルドで起動
 npm run typecheck   # npx tsc --noEmit
+npm test            # ゲームロジックの単体テスト（jest）
 ```
+
+### テスト
+
+`src/game/__tests__/` に `src/game` の純粋ロジック（`rules.ts`・`Match.ts`・`cpu.ts`・`court.ts`、命中分類）の単体テストと、CPU 同士の通し対戦（実際の cannon-es 物理）のテストがあります。jest は `jest-expo/node` プリセットで動かしています。PR と main への push で `.github/workflows/test.yml` が `npm ci` → `npx tsc --noEmit` → `npm test` を実行します。
+
+通し対戦は `performance.now()` を固定して物理を決定的にしています（cannon-es は 1 フレームが遅いとサブステップを打ち切るため、そのままでは実行環境の速さで結果が変わります）。
 
 ## Web デモ（GitHub Pages）
 

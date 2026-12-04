@@ -1,0 +1,283 @@
+import { describe, expect, jest, test } from '@jest/globals';
+import * as CANNON from 'cannon-es';
+
+import { Aim, BATONS_PER_TURN, BATON, INITIAL_AIM, PIECES, PLAYER_BASELINE_Z } from '../court';
+import { Match } from '../Match';
+
+/** Lays a piece on its side, so the world reports it as knocked down. */
+function tip(match: Match, id: string): void {
+  match.world.piece(id).body.quaternion.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), Math.PI / 2);
+}
+
+/** Moves a piece, upright, to `x`, `z` in the frame of the team to throw. */
+function moveTo(match: Match, id: string, x: number, z: number): void {
+  match.world.piece(id).body.position.set(x, 0.075, z);
+}
+
+/**
+ * Throws, lets `effect` say what the throw did to the field, and settles without stepping the physics:
+ * the state machine is tested on its own, against a field set up by hand.
+ */
+function throwWith(match: Match, effect: () => void = () => {}, aim: Aim = INITIAL_AIM): void {
+  match.throw(aim);
+  expect(match.phase).toBe('flying');
+  effect();
+  match.settle();
+}
+
+/** Throws the rest of the turn's batons without felling anything. */
+function missOut(match: Match): void {
+  while (match.phase === 'aiming' || match.phase === 'settled') {
+    if (match.phase === 'settled') match.nextThrow();
+    throwWith(match);
+  }
+}
+
+describe('a turn of batons', () => {
+  test('starts aiming a baton from the baseline', () => {
+    const m = new Match();
+    expect(m.phase).toBe('aiming');
+    expect(m.throwing).toBe('baton');
+    expect(m.thrower).toBe(0);
+    expect(m.world.throwLine).toBe(PLAYER_BASELINE_Z);
+    expect(m.world.projectile).toBe(m.world.baton);
+  });
+
+  test('aiming → flying → settled → aiming, one member per baton, then turnOver after six', () => {
+    const m = new Match();
+    for (let i = 0; i < BATONS_PER_TURN; i++) {
+      expect(m.phase).toBe('aiming');
+      expect(m.thrower).toBe(i);
+      m.throw(INITIAL_AIM);
+      expect(m.phase).toBe('flying');
+      expect(m.thrower).toBe(i);
+      m.settle();
+      expect(m.thrower).toBe(i);
+      expect(m.rules.batonsLeft).toBe(BATONS_PER_TURN - 1 - i);
+      if (i < BATONS_PER_TURN - 1) {
+        expect(m.phase).toBe('settled');
+        m.nextThrow();
+      }
+    }
+    expect(m.phase).toBe('turnOver');
+  });
+
+  test('ignores calls out of order', () => {
+    const m = new Match();
+    m.settle();
+    m.nextThrow();
+    m.nextTurn();
+    expect(m.phase).toBe('aiming');
+    m.throw(INITIAL_AIM);
+    m.throw(INITIAL_AIM);
+    expect(m.rules.batonsLeft).toBe(BATONS_PER_TURN);
+    m.nextThrow();
+    expect(m.phase).toBe('flying');
+  });
+
+  test('notifies subscribers and bumps the version on every change', () => {
+    const m = new Match();
+    const listener = jest.fn();
+    const unsubscribe = m.subscribe(listener);
+    const v = m.version;
+    throwWith(m);
+    expect(listener).toHaveBeenCalledTimes(2);
+    expect(m.version).toBe(v + 2);
+    unsubscribe();
+    m.nextThrow();
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
+
+  test('a felled opponent kubb counts and is reported as a hit', () => {
+    const m = new Match();
+    throwWith(m, () => tip(m, 'b1'));
+    expect(m.rules.down).toEqual(['b1']);
+    expect(m.hit).toEqual({ kind: 'single' });
+    expect(m.notice).toBeNull();
+    // It stays down: the next baton does not count it again.
+    m.nextThrow();
+    expect(m.hit).toBeNull();
+    throwWith(m);
+    expect(m.rules.down).toEqual(['b1']);
+    expect(m.hit).toBeNull();
+  });
+
+  test('a felled own kubb is stood back up where it stood', () => {
+    const m = new Match();
+    const before = m.world.positionOf('a2');
+    throwWith(m, () => {
+      tip(m, 'a2');
+      moveTo(m, 'a2', before.x + 0.2, before.z - 0.1);
+    });
+    expect(m.rules.down).toEqual([]);
+    expect(m.world.knockedKubbs()).not.toContain('a2');
+    expect(m.world.positionOf('a2')).toEqual(before);
+    expect(m.hit).toEqual({ kind: 'restand' });
+  });
+
+  test('a standing kubb pushed out of the half counts as felled', () => {
+    const m = new Match();
+    throwWith(m, () => moveTo(m, 'b0', -2, -4 - BATON.length - 0.5));
+    expect(m.rules.down).toEqual(['b0']);
+    expect(m.notice).toBe('エリア外に出たクッブは倒れた扱い');
+  });
+
+  test('a kubb nudged just behind its baseline stays in play', () => {
+    const m = new Match();
+    throwWith(m, () => moveTo(m, 'b0', -2, -4 - BATON.length / 2));
+    expect(m.rules.down).toEqual([]);
+    expect(m.notice).toBeNull();
+  });
+});
+
+describe('the king', () => {
+  test('felled first: the thrower loses by foul and the match is over', () => {
+    const m = new Match();
+    throwWith(m, () => tip(m, 'king'));
+    expect(m.phase).toBe('over');
+    expect(m.rules.winner).toEqual({ team: 1, by: 'foul' });
+    expect(m.hit).toEqual({ kind: 'king', legal: false });
+  });
+
+  test('felled after every opponent kubb: the thrower wins', () => {
+    const m = new Match();
+    throwWith(m, () => ['b0', 'b1', 'b2', 'b3', 'b4'].forEach((id) => tip(m, id)));
+    expect(m.hit).toEqual({ kind: 'multi', count: 5, cleared: true });
+    m.nextThrow();
+    throwWith(m, () => tip(m, 'king'));
+    expect(m.phase).toBe('over');
+    expect(m.rules.winner).toEqual({ team: 0, by: 'king' });
+  });
+
+  test('restart sets up a new match', () => {
+    const m = new Match();
+    throwWith(m, () => tip(m, 'king'));
+    m.restart();
+    expect(m.phase).toBe('aiming');
+    expect(m.rules.winner).toBeNull();
+    expect(m.rules.turn).toBe(0);
+    expect(m.world.kingKnocked()).toBe(false);
+    for (const p of PIECES) expect(m.world.positionOf(p.id)).toEqual({ x: p.x, z: p.z });
+  });
+});
+
+describe('handing the turn over', () => {
+  test('turns the field round into the other team’s frame', () => {
+    const m = new Match();
+    missOut(m);
+    m.nextTurn();
+    expect(m.rules.turn).toBe(1);
+    expect(m.rules.turnNumber).toBe(2);
+    expect(m.phase).toBe('aiming');
+    for (const p of PIECES) {
+      const at = m.world.positionOf(p.id);
+      expect(at.x).toBeCloseTo(-p.x);
+      expect(at.z).toBeCloseTo(-p.z);
+    }
+    // Team 1's own kubbs are now on the near baseline, team 0's on the far one.
+    expect(m.world.positionOf('b0').z).toBeCloseTo(PLAYER_BASELINE_Z);
+    expect(m.world.positionOf('a0').z).toBeCloseTo(-PLAYER_BASELINE_Z);
+    missOut(m);
+    m.nextTurn();
+    expect(m.rules.turn).toBe(0);
+    for (const p of PIECES) {
+      expect(m.world.positionOf(p.id).x).toBeCloseTo(p.x);
+      expect(m.world.positionOf(p.id).z).toBeCloseTo(p.z);
+    }
+  });
+
+  test('team 1 throws at team 0’s kubbs: they count for it', () => {
+    const m = new Match();
+    missOut(m);
+    m.nextTurn();
+    throwWith(m, () => tip(m, 'a4'));
+    expect(m.rules.down).toEqual(['a4']);
+    expect(m.hit).toEqual({ kind: 'single' });
+  });
+
+  describe('inkast', () => {
+    /** Team 0 fells b0 and b3, then hands over: team 1 has them to throw in. */
+    function toInkast(): Match {
+      const m = new Match();
+      throwWith(m, () => {
+        tip(m, 'b0');
+        tip(m, 'b3');
+      });
+      m.nextThrow();
+      missOut(m);
+      m.nextTurn();
+      return m;
+    }
+
+    test('the felled kubbs come off the field and are thrown in first, from the baseline', () => {
+      const m = toInkast();
+      expect(m.rules.turn).toBe(1);
+      expect(m.throwing).toBe('inkast');
+      expect(m.rules.inkast).toEqual(['b0', 'b3']);
+      expect(m.world.projectile).toBe(m.world.piece('b0').body);
+      expect(m.world.throwLine).toBe(PLAYER_BASELINE_Z);
+      expect(m.world.knockedKubbs()).not.toContain('b3');
+      expect(m.thrower).toBe(0);
+    });
+
+    test('in: stood where it landed, then the next kubb; then the batons', () => {
+      const m = toInkast();
+      throwWith(m, () => moveTo(m, 'b0', 1, -1.5));
+      expect(m.world.positionOf('b0')).toEqual({ x: 1, z: -1.5 });
+      expect(m.world.knockedKubbs()).not.toContain('b0');
+      expect(m.rules.inkast).toEqual(['b3']);
+      expect(m.phase).toBe('aiming');
+      expect(m.thrower).toBe(1);
+      expect(m.world.projectile).toBe(m.world.piece('b3').body);
+      throwWith(m, () => moveTo(m, 'b3', -1, -2));
+      expect(m.throwing).toBe('baton');
+      expect(m.thrower).toBe(0);
+      expect(m.rules.kubbs.b0).toEqual({ half: 0, role: 'field' });
+      expect(m.rules.batonsLeft).toBe(BATONS_PER_TURN);
+    });
+
+    test('out once: thrown again; out twice: placed near the centre line', () => {
+      const m = toInkast();
+      // Not moved: the kubb is still in hand behind the baseline, well out of the opponent half.
+      throwWith(m);
+      expect(m.inkastTry).toBe(2);
+      expect(m.notice).toBe('場外！ もう一度投げ直し');
+      expect(m.rules.inkast).toEqual(['b0', 'b3']);
+      expect(m.phase).toBe('aiming');
+      expect(m.thrower).toBe(0);
+      throwWith(m, () => moveTo(m, 'b0', 0.5, 3));
+      expect(m.notice).toBe('2回続けて場外：センターライン寄りに置きます');
+      expect(m.world.positionOf('b0')).toEqual({ x: 0.5, z: -BATON.length });
+      expect(m.rules.inkast).toEqual(['b3']);
+      expect(m.inkastTry).toBe(1);
+    });
+
+    test('a field kubb left standing: base kubbs felled behind it are stood back up', () => {
+      const m = toInkast();
+      throwWith(m, () => moveTo(m, 'b0', 1, -1.5));
+      throwWith(m, () => moveTo(m, 'b3', -1, -2));
+      const before = m.world.positionOf('a2');
+      throwWith(m, () => tip(m, 'a2'));
+      expect(m.rules.down).toEqual([]);
+      expect(m.world.positionOf('a2')).toEqual(before);
+      expect(m.world.knockedKubbs()).toEqual([]);
+      expect(m.notice).toBe('フィールドクッブが残っているので、倒れたベースクッブは立て直し');
+      m.nextThrow();
+      throwWith(m, () => tip(m, 'b0'));
+      expect(m.rules.down).toEqual(['b0']);
+    });
+
+    test('advantage line: the team throws its batons from its field kubb nearest the centre line', () => {
+      const m = toInkast();
+      // Team 1 throws b0 and b3 into team 0's half and leaves them standing.
+      throwWith(m, () => moveTo(m, 'b0', 1, -1.5));
+      throwWith(m, () => moveTo(m, 'b3', -1, -2.5));
+      missOut(m);
+      m.nextTurn();
+      expect(m.rules.turn).toBe(0);
+      expect(m.throwing).toBe('baton');
+      // In team 0's frame those kubbs are now at z = 1.5 and 2.5.
+      expect(m.world.throwLine).toBeCloseTo(1.5);
+    });
+  });
+});
