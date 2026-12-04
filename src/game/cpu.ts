@@ -1,0 +1,144 @@
+// The computer opponent: decides each throw from the field as it stands, then throws it with the same
+// Aim a person would set, so it plays by the same physics and rules.
+
+import { Aim, THROW, previewTrajectory, throwOrigin } from './court';
+import type { Match } from './Match';
+import { Spot, other, standingIn } from './rules';
+
+/** How far a CPU's throw strays from what it meant. Each value is the largest error either way. */
+export interface CpuSkill {
+  /** Left/right aim error, radians. */
+  yaw: number;
+  /** Power error, as a share of full power. */
+  power: number;
+  /** Launch angle error, radians. */
+  pitch: number;
+}
+
+const DEG = Math.PI / 180;
+
+export const CPU_NORMAL: CpuSkill = { yaw: 1.2 * DEG, power: 0.02, pitch: 1 * DEG };
+
+/** The game's default launch angle; in simulation it hits kubbs at every distance on the court. */
+const BATON_PITCH = 14 * DEG;
+/** Where a baton should first touch the grass: just short of the target, so it strikes on landing. */
+const BATON_SHORT = 0.05;
+/** Keeps a baton's line this far from the king until the king is the target. */
+const KING_CLEARANCE = 0.45;
+/** Inkast kubbs go this deep into the opponent half: inside it, close to the centre line. */
+const INKAST_Z = { min: -1.6, max: -0.7 };
+const INKAST_MAX_X = 1.8;
+/** Inkast kubbs stay clear of the king's file so batons aimed at them need not pass close to it. */
+const INKAST_KING_GAP = 0.6;
+const INKAST_PITCH = 25 * DEG;
+const STAND_STEP = 0.1;
+
+type Random = () => number;
+
+/** The throw the side to move makes next: an inkast kubb or a baton, as `match.throwing` says. */
+export function planThrow(match: Match, skill: CpuSkill = CPU_NORMAL, random: Random = Math.random): Aim {
+  const lineZ = match.world.throwLine;
+  const intended = match.throwing === 'inkast' ? planInkast(lineZ, random) : planBaton(match, lineZ);
+  const spread = (max: number) => (random() * 2 - 1) * max;
+  return {
+    x: intended.x,
+    yaw: clamp(intended.yaw + spread(skill.yaw), -THROW.maxYaw, THROW.maxYaw),
+    pitch: clamp(intended.pitch + spread(skill.pitch), THROW.minPitch, THROW.maxPitch),
+    power: clamp(intended.power + spread(skill.power), 0, 1),
+  };
+}
+
+interface Stand {
+  x: number;
+  yaw: number;
+  /** How far the baton's line passes from the king; Infinity when the king is the target. */
+  clearance: number;
+}
+
+/**
+ * Field kubbs come first, since base kubbs do not count while one stands, and the king once every kubb
+ * is down. Of those, the nearest one whose line keeps clear of the king; failing that, the safest line.
+ */
+function planBaton(match: Match, lineZ: number): Aim {
+  const { rules, world } = match;
+  const king = world.positionOf('king');
+  const ids = standingIn(rules, other(rules.turn));
+  const field = ids.filter((id) => rules.kubbs[id].role === 'field');
+  const pick = field.length > 0 ? field : ids;
+  const choices = (pick.length > 0 ? pick.map((id) => world.positionOf(id)) : [king]).map((spot) => ({
+    spot,
+    stand: standFor(spot, lineZ, pick.length > 0 ? king : null),
+  }));
+  const safe = choices.filter((c) => c.stand.clearance >= KING_CLEARANCE);
+  const { spot, stand } =
+    safe.length > 0
+      ? safe.reduce((a, b) => (b.spot.z > a.spot.z ? b : a))
+      : choices.reduce((a, b) => (b.stand.clearance > a.stand.clearance ? b : a));
+  const o = throwOrigin(stand.x, lineZ);
+  const distance = Math.hypot(spot.x - o.x, spot.z - o.z) - BATON_SHORT;
+  const aim = { x: stand.x, yaw: stand.yaw, pitch: BATON_PITCH };
+  return { ...aim, power: powerFor(aim, lineZ, distance, 'landing') };
+}
+
+/**
+ * Where to stand to hit `target`: as square-on as possible while the line keeps KING_CLEARANCE from
+ * the king, or the line furthest from it when none does. `king` is null when the king is the target.
+ */
+function standFor(target: Spot, lineZ: number, king: Spot | null): Stand {
+  let best: Stand = { x: 0, yaw: 0, clearance: -Infinity };
+  const rank = (s: Stand) => [Math.min(s.clearance, KING_CLEARANCE), -Math.abs(s.x - target.x)];
+  for (let x = -THROW.maxStandX; x <= THROW.maxStandX + 1e-9; x += STAND_STEP) {
+    const o = throwOrigin(x, lineZ);
+    const yaw = Math.atan2(target.x - o.x, o.z - target.z);
+    if (Math.abs(yaw) > THROW.maxYaw) continue;
+    const stand = { x, yaw, clearance: king ? distanceToSegment(king, o, target) : Infinity };
+    const [c, near] = rank(stand);
+    const [bestC, bestNear] = rank(best);
+    if (c > bestC || (c === bestC && near > bestNear)) best = stand;
+  }
+  return best;
+}
+
+function planInkast(lineZ: number, random: Random): Aim {
+  const side = random() < 0.5 ? -1 : 1;
+  const target: Spot = {
+    x: side * (INKAST_KING_GAP + random() * (INKAST_MAX_X - INKAST_KING_GAP)),
+    z: INKAST_Z.min + random() * (INKAST_Z.max - INKAST_Z.min),
+  };
+  const x = clamp(target.x, -THROW.maxStandX, THROW.maxStandX);
+  const o = throwOrigin(x, lineZ);
+  const aim = { x, yaw: Math.atan2(target.x - o.x, o.z - target.z), pitch: INKAST_PITCH };
+  return { ...aim, power: powerFor(aim, lineZ, Math.hypot(target.x - o.x, target.z - o.z), 'rest') };
+}
+
+/**
+ * The power at which the predicted path reaches `distance` from the hand, measured to where it first
+ * touches the grass or to where it comes to rest. Both grow with power, so a bisection finds it.
+ */
+function powerFor(aim: Omit<Aim, 'power'>, lineZ: number, distance: number, to: 'landing' | 'rest'): number {
+  const o = throwOrigin(aim.x, lineZ);
+  const reach = (power: number) => {
+    const { roll } = previewTrajectory({ ...aim, power }, lineZ, 2, 1);
+    const p = to === 'landing' ? roll[0] : roll[roll.length - 1];
+    return Math.hypot(p.x - o.x, p.z - o.z);
+  };
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 30; i++) {
+    const mid = (lo + hi) / 2;
+    if (reach(mid) < distance) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+
+function distanceToSegment(p: Spot, a: { x: number; z: number }, b: Spot): number {
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  const t = clamp(((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz), 0, 1);
+  return Math.hypot(p.x - (a.x + dx * t), p.z - (a.z + dz * t));
+}
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, v));
+}
