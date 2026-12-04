@@ -108,7 +108,8 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#9fd3f5' },
+  // userSelect: stops a mouse drag on web from selecting the HUD text.
+  root: { flex: 1, backgroundColor: '#9fd3f5', userSelect: 'none' },
   topBar: {
     position: 'absolute',
     top: 56,
@@ -123,6 +124,8 @@ const styles = StyleSheet.create({
   badgeSub: { color: '#fff', fontSize: 13, marginTop: 2 },
   bottom: { position: 'absolute', bottom: 48, left: 16, right: 16, alignItems: 'center' },
   hint: {
+    // The hint sits over the drag area; let touches pass through to the throw handler.
+    pointerEvents: 'none',
     color: '#fff',
     fontSize: 15,
     backgroundColor: 'rgba(0,0,0,0.45)',
