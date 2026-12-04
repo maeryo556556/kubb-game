@@ -5,11 +5,11 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { AimControls, Setup, SetupKey } from './src/components/AimControls';
 import { CharacterSelect } from './src/components/CharacterSelect';
 import { HitEffect } from './src/components/HitEffect';
-import { BatonIcons, InkastIcons, KubbIcons } from './src/components/HudIcons';
+import { BatonIcons, InkastIcons, KubbIcons, SquadIcons } from './src/components/HudIcons';
 import { KubbScene, Preview } from './src/components/KubbScene';
 import { PullAim, PullToThrow } from './src/components/PullToThrow';
 import { StageSelect } from './src/components/StageSelect';
-import { CHARACTERS, CharacterId } from './src/game/characters';
+import { CHARACTERS, Squad } from './src/game/characters';
 import { BATONS_PER_TURN, INITIAL_AIM, PLAYER_BASELINE_Z, PLAYER_SPREAD, scatter } from './src/game/court';
 import { Match } from './src/game/Match';
 import { Team, TEAM_NAME, other } from './src/game/rules';
@@ -21,7 +21,7 @@ const TEAM_COLOR: Record<Team, string> = { 0: '#e0662f', 1: '#2f7fe0' };
 /** cpu: the player throws first and the computer plays 後手. versus: two people pass one device. */
 type Mode = 'cpu' | 'versus';
 const CPU_TEAM: Team = 1;
-/** Who picks a character in each mode; the computer's is picked for it. */
+/** Who picks a team in each mode; the computer's is picked for it. */
 const PICKERS: Record<Mode, readonly Team[]> = { cpu: [0], versus: [0, 1] };
 
 interface Labels {
@@ -44,8 +44,8 @@ export default function App() {
   /** Kept between matches; the scene shows it while it is being picked. */
   const [stage, setStage] = useState<StageId>(DEFAULT_STAGE);
   const [stageChosen, setStageChosen] = useState(false);
-  /** Each team's thrower; null while they are being chosen. */
-  const [cast, setCast] = useState<Record<Team, CharacterId> | null>(null);
+  /** Each team's members in throwing order; null while they are being chosen. Kept for もう一試合. */
+  const [cast, setCast] = useState<Record<Team, Squad> | null>(null);
   const label = LABELS[mode ?? 'versus'];
   const cpuTurn = mode === 'cpu' && rules.turn === CPU_TEAM;
   const cpuAim = useCpuPlayer(match, mode === 'cpu' && cast ? CPU_TEAM : null);
@@ -107,6 +107,7 @@ export default function App() {
   };
 
   const turn = rules.turn;
+  const thrower = cast && CHARACTERS[cast[turn][match.thrower]];
   const advanced = !inkast && world.throwLine < PLAYER_BASELINE_Z - 1e-3;
 
   return (
@@ -116,7 +117,7 @@ export default function App() {
         world={world}
         preview={preview}
         onSettled={() => match.settle()}
-        thrower={cast && CHARACTERS[cast[rules.turn]]}
+        thrower={thrower}
         stage={stage}
       />
       {/* Pulling anywhere off the HUD sets the power and direction; letting go throws. */}
@@ -136,6 +137,14 @@ export default function App() {
           <Text style={styles.badgeText}>
             {label.team[turn]}の番 <Text style={styles.badgeSub}>（ターン {rules.turnNumber}）</Text>
           </Text>
+          {cast && thrower && (
+            <>
+              <Text style={styles.badgeLine}>
+                投げる人：<Text style={styles.thrower}>{thrower.name}</Text>（{match.thrower + 1}番手）
+              </Text>
+              <SquadIcons squad={cast[turn]} current={match.thrower} color={TEAM_COLOR[turn]} />
+            </>
+          )}
           {inkast ? (
             <>
               <Text style={styles.badgeLine}>インカスト{match.inkastTry === 2 ? '（投げ直し）' : ''}</Text>
@@ -286,6 +295,7 @@ const styles = StyleSheet.create({
   badgeText: { color: '#fff', fontSize: 18, fontWeight: '700' },
   badgeSub: { color: '#fff', fontSize: 13, fontWeight: '400' },
   badgeLine: { color: '#fff', fontSize: 13, marginTop: 2 },
+  thrower: { fontWeight: '800' },
   bottom: { position: 'absolute', bottom: 40, left: 16, right: 16, alignItems: 'center', gap: 10 },
   hint: {
     // Hints sit over the pull area; let touches through.

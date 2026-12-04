@@ -12,7 +12,7 @@ const REACH = ARM.length + ARM.hand / 2;
 const HEAD = { radius: 0.17, y: TORSO.bottom + TORSO.height + 0.17 } as const;
 
 /** Half the torso's width at the shoulders, per body shape. */
-const HALF_WIDTH = { barrel: 0.22, block: 0.21, slim: 0.16 } as const;
+const HALF_WIDTH = { barrel: 0.22, block: 0.21, slim: 0.16, round: 0.24 } as const;
 
 /** Arm angle (rad, forward from hanging straight down) that puts the hand at holding height. */
 const HOLD_ANGLE = Math.acos((SHOULDER_Y - HOLD.y) / REACH);
@@ -100,6 +100,13 @@ function Torso({ character }: { character: Character }) {
       return (
         <mesh>
           <cylinderGeometry args={[half, half * 0.8, TORSO.height, 14]} />
+          <meshStandardMaterial color={color} />
+        </mesh>
+      );
+    case 'round':
+      return (
+        <mesh scale={[1, TORSO.height / (2 * half), 0.85]}>
+          <sphereGeometry args={[half, 18, 14]} />
           <meshStandardMaterial color={color} />
         </mesh>
       );
@@ -213,6 +220,124 @@ function Headwear({ character }: { character: Character }) {
           </mesh>
           <mesh position-y={r * 0.68}>
             <cylinderGeometry args={[r * 0.97, r * 0.97, r * 0.16, 18]} />
+            <meshStandardMaterial color={trim} />
+          </mesh>
+        </>
+      );
+    case 'wizard':
+      return (
+        <>
+          <mesh position-y={r * 0.5}>
+            <cylinderGeometry args={[r * 1.9, r * 1.9, r * 0.08, 24]} />
+            <meshStandardMaterial color={headwear} />
+          </mesh>
+          <mesh position-y={r * 1.55} rotation-x={-0.15}>
+            <coneGeometry args={[r * 0.95, r * 2.2, 18]} />
+            <meshStandardMaterial color={headwear} />
+          </mesh>
+          <mesh position-y={r * 0.62}>
+            <cylinderGeometry args={[r * 0.98, r * 0.98, r * 0.18, 18]} />
+            <meshStandardMaterial color={trim} />
+          </mesh>
+        </>
+      );
+    case 'chef':
+      return (
+        <>
+          <mesh position-y={r * 1.05}>
+            <cylinderGeometry args={[r * 0.95, r * 0.9, r * 1.2, 18]} />
+            <meshStandardMaterial color={headwear} />
+          </mesh>
+          <mesh position-y={r * 1.75} scale={[1, 0.7, 1]}>
+            <sphereGeometry args={[r * 1.15, 18, 12]} />
+            <meshStandardMaterial color={headwear} />
+          </mesh>
+          <mesh position-y={r * 0.5}>
+            <cylinderGeometry args={[r * 0.97, r * 0.97, r * 0.16, 18]} />
+            <meshStandardMaterial color={trim} />
+          </mesh>
+        </>
+      );
+    case 'helmet':
+      return (
+        <>
+          <mesh position-y={r * 0.05}>
+            <sphereGeometry args={[r * 1.12, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2]} />
+            <meshStandardMaterial color={headwear} metalness={0.6} roughness={0.35} />
+          </mesh>
+          {[-1, 1].map((side) => (
+            <mesh key={side} position={[side * r * 0.95, -r * 0.3, 0]}>
+              <boxGeometry args={[r * 0.18, r * 0.8, r * 1.2]} />
+              <meshStandardMaterial color={headwear} metalness={0.6} roughness={0.35} />
+            </mesh>
+          ))}
+          <mesh position={[0, -r * 0.1, -r * 1.05]}>
+            <boxGeometry args={[r * 0.14, r * 0.7, r * 0.1]} />
+            <meshStandardMaterial color={headwear} metalness={0.6} roughness={0.35} />
+          </mesh>
+          <mesh position={[0, r * 1.25, r * 0.2]}>
+            <boxGeometry args={[r * 0.18, r * 0.5, r * 1.3]} />
+            <meshStandardMaterial color={trim} />
+          </mesh>
+        </>
+      );
+    case 'hood':
+      return (
+        <>
+          <mesh position-y={r * 0.05}>
+            <sphereGeometry args={[r * 1.06, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2]} />
+            <meshStandardMaterial color={headwear} />
+          </mesh>
+          <mesh>
+            <sphereGeometry args={[r * 1.05, 18, 10, 0, Math.PI * 2, Math.PI * 0.58, Math.PI * 0.42]} />
+            <meshStandardMaterial color={headwear} />
+          </mesh>
+          <mesh position-y={r * 0.38}>
+            <cylinderGeometry args={[r * 1.1, r * 1.1, r * 0.2, 18]} />
+            <meshStandardMaterial color={trim} />
+          </mesh>
+          {[-1, 1].map((side) => (
+            <mesh key={side} position={[side * r * 0.2, r * 0.05, r * 1.25]} rotation-x={0.5} rotation-z={side * 0.3}>
+              <boxGeometry args={[r * 0.16, r * 0.7, r * 0.04]} />
+              <meshStandardMaterial color={trim} />
+            </mesh>
+          ))}
+        </>
+      );
+    case 'ears':
+      return (
+        <>
+          {[-1, 1].map((side) => (
+            <group key={side} position={[side * r * 0.45, r * 1.45, 0]} rotation-z={-side * 0.15}>
+              <mesh scale={[1, 3, 0.6]}>
+                <sphereGeometry args={[r * 0.25, 12, 10]} />
+                <meshStandardMaterial color={headwear} />
+              </mesh>
+              <mesh position-z={-r * 0.1} scale={[1, 3, 0.3]}>
+                <sphereGeometry args={[r * 0.15, 10, 8]} />
+                <meshStandardMaterial color={trim} />
+              </mesh>
+            </group>
+          ))}
+          <mesh position={[0, -r * 0.15, -r * 0.98]}>
+            <sphereGeometry args={[r * 0.1, 8, 6]} />
+            <meshStandardMaterial color={trim} />
+          </mesh>
+        </>
+      );
+    case 'cap':
+      return (
+        <>
+          <mesh position-y={r * 0.1}>
+            <sphereGeometry args={[r * 1.07, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2]} />
+            <meshStandardMaterial color={headwear} />
+          </mesh>
+          <mesh position={[0, r * 0.15, -r * 1.05]}>
+            <boxGeometry args={[r * 1.4, r * 0.08, r * 0.9]} />
+            <meshStandardMaterial color={headwear} />
+          </mesh>
+          <mesh position-y={r * 1.17}>
+            <sphereGeometry args={[r * 0.12, 8, 6]} />
             <meshStandardMaterial color={trim} />
           </mesh>
         </>

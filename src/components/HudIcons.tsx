@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 
+import { CHARACTERS, Squad } from '../game/characters';
 import { MatchState, Team, countIn } from '../game/rules';
 
 const WOOD = '#d9b77a';
@@ -26,6 +27,27 @@ export function InkastIcons({ count, color }: { count: number; color: string }) 
         <View key={i} style={[styles.kubb, { backgroundColor: color }]} />
       ))}
       <Text style={styles.count}>{count}</Text>
+    </View>
+  );
+}
+
+/** The team in throwing order, with the member who throws now ringed and raised. */
+export function SquadIcons({ squad, current, color }: { squad: Squad; current: number; color: string }) {
+  return (
+    <View style={styles.row}>
+      {squad.map((id, i) => {
+        const c = CHARACTERS[id].colors;
+        return (
+          <View
+            key={i}
+            style={[
+              styles.member,
+              { backgroundColor: c.body, borderColor: c.headwear },
+              i === current && [styles.current, { outlineColor: color }],
+            ]}
+          />
+        );
+      })}
     </View>
   );
 }
@@ -62,6 +84,8 @@ const styles = StyleSheet.create({
   kubb: { width: 9, height: 15, borderRadius: 2 },
   field: { borderWidth: 1.5, borderColor: '#fff' },
   spent: { opacity: 0.25 },
+  member: { width: 14, height: 14, borderRadius: 7, borderWidth: 3, opacity: 0.6 },
+  current: { width: 20, height: 20, borderRadius: 10, opacity: 1, outlineWidth: 2, outlineStyle: 'solid' },
   half: { color: '#fff', fontSize: 12, width: 44 },
   count: { color: '#fff', fontSize: 12, fontWeight: '700', marginLeft: 4 },
 });
