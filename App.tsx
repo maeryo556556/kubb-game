@@ -2,8 +2,10 @@ import { StatusBar } from 'expo-status-bar';
 import { useMemo, useRef, useState } from 'react';
 import { PanResponder, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
+import { HitEffect } from './src/components/HitEffect';
 import { KubbScene } from './src/components/KubbScene';
 import { Aim, BATONS_PER_TURN, THROW } from './src/game/court';
+import { classifyHit, Hit, Knocked } from './src/game/hit';
 import { KubbWorld } from './src/game/KubbWorld';
 
 type Phase = 'aiming' | 'flying' | 'settled';
@@ -18,7 +20,9 @@ export default function App() {
   const [phase, setPhase] = useState<Phase>('aiming');
   const [batonsLeft, setBatonsLeft] = useState(BATONS_PER_TURN);
   const [aim, setAim] = useState<Aim | null>(null);
-  const [knocked, setKnocked] = useState({ kubbs: 0, king: false });
+  const [knocked, setKnocked] = useState<Knocked>({ kubbs: 0, king: false });
+  // `id` remounts HitEffect so back-to-back hits each replay the animation.
+  const [hit, setHit] = useState<{ id: number; hit: Hit } | null>(null);
   const { width, height } = useWindowDimensions();
 
   const canThrow = phase === 'aiming' && batonsLeft > 0;
@@ -48,11 +52,16 @@ export default function App() {
   }, [world]);
 
   const onBatonSettled = () => {
-    setKnocked(world.knockedTargets());
+    // `knocked` still holds the tally from before this throw, so the diff is what this throw felled.
+    const after = world.knockedTargets();
+    const result = classifyHit(knocked, after);
+    if (result) setHit((prev) => ({ id: (prev?.id ?? 0) + 1, hit: result }));
+    setKnocked(after);
     setPhase('settled');
   };
 
   const nextThrow = () => {
+    setHit(null);
     world.returnBaton();
     setPhase('aiming');
   };
@@ -61,6 +70,7 @@ export default function App() {
     world.resetAll();
     setBatonsLeft(BATONS_PER_TURN);
     setKnocked({ kubbs: 0, king: false });
+    setHit(null);
     setAim(null);
     setPhase('aiming');
   };
@@ -70,6 +80,7 @@ export default function App() {
       <StatusBar style="dark" />
       <KubbScene world={world} aim={aim} onBatonSettled={onBatonSettled} />
       <View style={StyleSheet.absoluteFill} {...pan.panHandlers} />
+      {hit && <HitEffect key={hit.id} hit={hit.hit} />}
 
       <View style={styles.topBar} pointerEvents="box-none">
         <View style={styles.badge}>

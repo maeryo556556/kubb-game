@@ -24,7 +24,9 @@ npx expo export --platform web   # dist/ に静的ファイルを出力
 
 - `src/game/court.ts` — コート寸法、駒の配置、投擲パラメータ、軌道プレビュー計算
 - `src/game/KubbWorld.ts` — cannon-es による物理ワールド（投擲・着地判定・転倒判定・リセット）
+- `src/game/hit.ts` — 1投ごとの結果判定（1本ヒット／○枚抜き／キング転倒）
 - `src/components/KubbScene.tsx` — @react-three/fiber/native による3D描画とカメラ
+- `src/components/HitEffect.tsx` — 投擲が静止したときに出す HUD テキスト演出
 - `App.tsx` — ドラッグ操作と HUD（残りバトン数、リセット、次の投擲）
 
 ## 操作
