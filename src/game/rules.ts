@@ -138,14 +138,26 @@ const HALF_W = COURT.width / 2;
 const HALF_L = COURT.length / 2;
 /** Closest two pieces' centres may be when a kubb is stood up, so they never start overlapping. */
 const MIN_GAP = 0.15;
+/**
+ * How far past the lines of its half a kubb pushed by a baton may end up and still be in play: one
+ * baton length. Baseline kubbs start on the line, so a nudge back must not put them out.
+ */
+export const OUT_MARGIN = BATON.length;
+
+/**
+ * Whether `spot` lies in the half the team to move throws at (-Z): within the sidelines, between the
+ * centre line and the far baseline, lines included, widened by `margin` on every side.
+ */
+export function inTargetHalf(spot: Spot, margin = 0): boolean {
+  return Math.abs(spot.x) <= HALF_W + margin && spot.z <= margin && spot.z >= -HALF_L - margin;
+}
 
 /**
  * Judges where an inkast kubb came to rest. It is in when its centre lies inside the opponent half
- * (-Z, the centre line included); it is then stood up there, nudged sideways off any piece it landed on.
+ * (-Z, every line included, no margin); it is then stood up there, nudged sideways off any piece it landed on.
  */
 export function judgeInkast(rest: Spot, attempt: 1 | 2, occupied: readonly Spot[]): InkastVerdict {
-  const inside = Math.abs(rest.x) <= HALF_W && rest.z <= 0 && rest.z >= -HALF_L;
-  if (inside) return { kind: 'in', at: clearOf(rest, occupied) };
+  if (inTargetHalf(rest)) return { kind: 'in', at: clearOf(rest, occupied) };
   if (attempt === 1) return { kind: 'retry' };
   return { kind: 'penalty', at: clearOf({ x: rest.x, z: -BATON.length }, occupied) };
 }

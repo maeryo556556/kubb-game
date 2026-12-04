@@ -9,6 +9,7 @@ import { BatonIcons, InkastIcons, KubbIcons, SquadIcons } from './src/components
 import { KubbScene, Preview } from './src/components/KubbScene';
 import { PullAim, PullToThrow } from './src/components/PullToThrow';
 import { StageSelect } from './src/components/StageSelect';
+import { ThrowKindBanner } from './src/components/ThrowKindBanner';
 import { CHARACTERS, Squad } from './src/game/characters';
 import { BATONS_PER_TURN, INITIAL_AIM, PLAYER_BASELINE_Z, PLAYER_SPREAD, scatter } from './src/game/court';
 import { Match } from './src/game/Match';
@@ -165,6 +166,14 @@ export default function App() {
       </View>
 
       <View style={styles.bottom} pointerEvents="box-none">
+        {cast && (phase === 'aiming' || phase === 'flying') && (
+          <ThrowKindBanner
+            kind={match.throwing}
+            count={inkast ? rules.inkast.length : BATONS_PER_TURN - rules.batonsLeft + 1}
+            total={BATONS_PER_TURN}
+            retry={inkast && match.inkastTry === 2}
+          />
+        )}
         {match.notice && <Text style={[styles.hint, styles.notice]}>{match.notice}</Text>}
         {thrownPower !== null && phase === 'flying' && !cpuTurn && (
           <Text style={styles.hint}>パワー {Math.round(thrownPower * 100)}%</Text>
@@ -174,14 +183,14 @@ export default function App() {
             {gauge !== null
               ? 'ゲージを閉じると投げられます'
               : inkast
-              ? '倒されたクッブを相手陣地へ投げ入れる（インカスト）'
-              : advanced
-                ? 'アドバンテージライン（黄線）から投げられます'
-                : '上へ引っ張って投げる（距離＝パワー、左右の傾き＝向き）'}
+                ? 'クッブを上へ引っ張って、相手陣地（センターラインの向こう）へ投げ入れる'
+                : advanced
+                  ? 'アドバンテージライン（黄線）からバトンを投げられます'
+                  : 'バトンを上へ引っ張って投げる（距離＝パワー、左右の傾き＝向き）'}
           </Text>
         )}
         {cpuTurn && phase === 'aiming' && (
-          <Text style={styles.hint}>{inkast ? 'CPUがインカストします…' : 'CPUが狙っています…'}</Text>
+          <Text style={styles.hint}>{inkast ? 'CPUがクッブを投げ入れます…' : 'CPUがバトンで狙っています…'}</Text>
         )}
         {cpuTurn && phase === 'turnOver' && <Text style={styles.hint}>CPUのターン終了</Text>}
         {phase === 'settled' && !cpuTurn && (

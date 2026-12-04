@@ -1,7 +1,7 @@
 import { Canvas, useFrame } from '@react-three/fiber/native';
 import { useEffect, useMemo, useRef } from 'react';
 import type { Body } from 'cannon-es';
-import { Group, Object3D, Vector3 } from 'three';
+import { Group, MeshBasicMaterial, Object3D, Vector3 } from 'three';
 
 import { Aim, BATON, COURT, HOLD, KUBB_SIZE, PLAYER_BASELINE_Z, previewTrajectory } from '../game/court';
 import { Character } from '../game/characters';
@@ -11,6 +11,7 @@ import { makeGroundTexture, TILE_METRES } from './groundTexture';
 import { KingModel } from './KingModel';
 import { Scenery } from './Scenery';
 import { ThrowerModel, armAngle, handOffset } from './ThrowerModel';
+import { THROW_KIND } from './ThrowKindBanner';
 
 const WOOD = '#d8b27a';
 const KING_WOOD = '#c48a45';
@@ -30,7 +31,7 @@ const FLIGHT_POINTS = 24;
 const ROLL_POINTS = 8;
 const FOLLOW_OFFSET = new Vector3(0, 1.6, 3.2);
 const MAX_FRAME_DT = 0.1;
-const ARROW = { length: 2.4, width: 0.05, head: 0.14, color: '#ffffff' } as const;
+const ARROW = { length: 2.4, width: 0.05, head: 0.14 } as const;
 
 /**
  * What to draw on a held throw: only the direction while the throw is being set up, or the full arc,
@@ -70,6 +71,7 @@ function Simulation({ world, preview, onSettled, thrower }: Props) {
   const arrow = useRef<Object3D>(null);
   const stand = useRef<Object3D>(null);
   const advantageLine = useRef<Object3D>(null);
+  const inkastZone = useRef<Object3D>(null);
   const throwerBody = useRef<Group>(null);
   const throwerArm = useRef<Group>(null);
   /** Clock time the projectile last left the hand, or null while it is held. */
@@ -79,6 +81,9 @@ function Simulation({ world, preview, onSettled, thrower }: Props) {
     () => ({ goal: new Vector3(), look: new Vector3(), home: new Vector3(), homeLook: new Vector3() }),
     [],
   );
+  // The aim arrow and landing ring take the colour of the throw in hand: a baton or a kubb to throw in.
+  const markMaterial = useMemo(() => new MeshBasicMaterial({ transparent: true, opacity: 0.85 }), []);
+  useEffect(() => () => markMaterial.dispose(), [markMaterial]);
   const settledRef = useRef(onSettled);
   settledRef.current = onSettled;
 
@@ -91,6 +96,9 @@ function Simulation({ world, preview, onSettled, thrower }: Props) {
 
     const line = world.throwLine;
     const handZ = line + HOLD.behind;
+    const throwingKubb = world.projectile !== world.baton;
+    markMaterial.color.set(THROW_KIND[throwingKubb ? 'inkast' : 'baton'].color);
+    if (inkastZone.current) inkastZone.current.visible = throwingKubb && world.state === 'holding';
     const shown = world.state === 'holding' ? preview() : null;
     const aim = shown?.kind === 'arc' ? shown.aim : null;
     showPreview(aim, line, world.ground.roll, flightDots.current, rollDots.current, landing.current);
@@ -158,6 +166,11 @@ function Simulation({ world, preview, onSettled, thrower }: Props) {
         <circleGeometry args={[0.18, 24]} />
         <meshBasicMaterial color="#ffffff" transparent opacity={0.35} />
       </mesh>
+      {/* While a kubb is in hand: the opponent half it must land in. */}
+      <mesh ref={inkastZone} rotation-x={-Math.PI / 2} position={[0, 0.0015, -COURT.length / 4]} visible={false}>
+        <planeGeometry args={[COURT.width, COURT.length / 2]} />
+        <meshBasicMaterial color={THROW_KIND.inkast.color} transparent opacity={0.22} />
+      </mesh>
       <mesh ref={advantageLine} rotation-x={-Math.PI / 2} position-y={0.002} visible={false}>
         <planeGeometry args={[COURT.width, LINE_WIDTH * 1.5]} />
         <meshBasicMaterial color={ADVANTAGE_COLOR} />
@@ -176,18 +189,15 @@ function Simulation({ world, preview, onSettled, thrower }: Props) {
       ))}
       {/* Points along -Z before it is turned by the yaw. */}
       <group ref={arrow} visible={false}>
-        <mesh rotation-x={-Math.PI / 2} position-z={-ARROW.length / 2}>
+        <mesh rotation-x={-Math.PI / 2} position-z={-ARROW.length / 2} material={markMaterial}>
           <planeGeometry args={[ARROW.width, ARROW.length]} />
-          <meshBasicMaterial color={ARROW.color} transparent opacity={0.8} />
         </mesh>
-        <mesh rotation-x={-Math.PI / 2} position-z={-ARROW.length - ARROW.head / 2}>
+        <mesh rotation-x={-Math.PI / 2} position-z={-ARROW.length - ARROW.head / 2} material={markMaterial}>
           <circleGeometry args={[ARROW.head, 3, Math.PI / 2]} />
-          <meshBasicMaterial color={ARROW.color} transparent opacity={0.8} />
         </mesh>
       </group>
-      <mesh ref={landing} rotation-x={-Math.PI / 2} visible={false}>
+      <mesh ref={landing} rotation-x={-Math.PI / 2} visible={false} material={markMaterial}>
         <ringGeometry args={[0.12, 0.17, 24]} />
-        <meshBasicMaterial color="#ffffff" />
       </mesh>
     </>
   );
