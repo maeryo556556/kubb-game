@@ -8,6 +8,7 @@ import { BatonIcons, InkastIcons, KubbIcons, SquadIcons } from './src/components
 import { KubbScene, SceneView, ThrowerOnScreen } from './src/components/KubbScene';
 import { PitchControl } from './src/components/PitchControl';
 import { PullAim, PullToThrow, StandDrag } from './src/components/PullToThrow';
+import { RulesTutorial } from './src/components/RulesTutorial';
 import { StageSelect } from './src/components/StageSelect';
 import { ThrowKindBanner } from './src/components/ThrowKindBanner';
 import { CHARACTERS, Squad } from './src/game/characters';
@@ -54,6 +55,8 @@ export default function App() {
   const { world, rules, phase } = match;
   /** null while choosing how to play. */
   const [mode, setMode] = useState<Mode | null>(null);
+  /** Whether the rules tutorial is open over the menu. */
+  const [learning, setLearning] = useState(false);
   /** Kept between matches; the scene shows it while it is being picked. */
   const [stage, setStage] = useState<StageId>(DEFAULT_STAGE);
   const [stageChosen, setStageChosen] = useState(false);
@@ -315,7 +318,7 @@ export default function App() {
         </View>
       )}
 
-      {mode === null && (
+      {mode === null && !learning && (
         <View style={styles.resultLayer}>
           <View style={styles.resultCard}>
             <Text style={styles.resultTitle}>Kubb</Text>
@@ -331,7 +334,17 @@ export default function App() {
               <Text style={styles.buttonText}>2人対戦</Text>
               <Text style={styles.menuSub}>1台の端末を交互に渡して遊ぶ</Text>
             </Pressable>
+            <Pressable style={[styles.button, styles.menuButton]} onPress={() => setLearning(true)}>
+              <Text style={styles.buttonText}>ルールを学ぶ</Text>
+              <Text style={styles.menuSub}>Kubb の遊び方を順番に説明します</Text>
+            </Pressable>
           </View>
+        </View>
+      )}
+
+      {mode === null && learning && (
+        <View style={styles.resultLayer}>
+          <RulesTutorial onClose={() => setLearning(false)} />
         </View>
       )}
     </View>

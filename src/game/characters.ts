@@ -10,7 +10,7 @@ export type Headwear =
   | 'beanie'
   | 'antenna'
   | 'straw'
-  | 'wizard'
+  | 'witch'
   | 'chef'
   | 'helmet'
   | 'hood'
@@ -29,6 +29,9 @@ export interface Character {
     headwear: string;
     /** Second headwear color: horns, a pom-pom, the antenna tip, a hat band, a plume, inner ears. */
     trim: string;
+    /** Eyebrows, hair, beards and moustaches. */
+    hair: string;
+    shoes: string;
   };
 }
 
@@ -37,7 +40,7 @@ export const CHARACTER_IDS = [
   'lumberjack',
   'robot',
   'farmer',
-  'wizard',
+  'witch',
   'chef',
   'knight',
   'ninja',
@@ -52,70 +55,150 @@ export const CHARACTERS: Record<CharacterId, Character> = {
     name: 'ヴァイキング',
     body: 'barrel',
     headwear: 'horns',
-    colors: { body: '#3f6fb5', legs: '#5a4632', skin: '#f2c9a0', headwear: '#a7adb4', trim: '#f4ecd6' },
+    colors: {
+      body: '#3f6fb5',
+      legs: '#5a4632',
+      skin: '#f2c9a0',
+      headwear: '#a7adb4',
+      trim: '#f4ecd6',
+      hair: '#c9692b',
+      shoes: '#4a3626',
+    },
   },
   lumberjack: {
     id: 'lumberjack',
     name: 'きこり',
     body: 'block',
     headwear: 'beanie',
-    colors: { body: '#c23b30', legs: '#2f4a6b', skin: '#e0ac7e', headwear: '#2e7d4f', trim: '#f4f4f4' },
+    colors: {
+      body: '#c23b30',
+      legs: '#2f4a6b',
+      skin: '#e0ac7e',
+      headwear: '#2e7d4f',
+      trim: '#f4f4f4',
+      hair: '#5a3a22',
+      shoes: '#3b2a1c',
+    },
   },
   robot: {
     id: 'robot',
     name: 'ロボ',
     body: 'block',
     headwear: 'antenna',
-    colors: { body: '#9aa6b2', legs: '#5d6873', skin: '#c8d2dc', headwear: '#5d6873', trim: '#ff4d4d' },
+    colors: {
+      body: '#9aa6b2',
+      legs: '#5d6873',
+      skin: '#c8d2dc',
+      headwear: '#5d6873',
+      trim: '#ff4d4d',
+      hair: '#5d6873',
+      shoes: '#4a545e',
+    },
   },
   farmer: {
     id: 'farmer',
     name: 'のうか',
     body: 'slim',
     headwear: 'straw',
-    colors: { body: '#7cb342', legs: '#3d5afe', skin: '#c68a5c', headwear: '#e8c766', trim: '#b8432f' },
+    colors: {
+      body: '#7cb342',
+      legs: '#3d5afe',
+      skin: '#c68a5c',
+      headwear: '#e8c766',
+      trim: '#b8432f',
+      hair: '#3a2a1c',
+      shoes: '#7a5232',
+    },
   },
-  wizard: {
-    id: 'wizard',
-    name: 'まほうつかい',
+  witch: {
+    id: 'witch',
+    name: 'うぃっち',
     body: 'slim',
-    headwear: 'wizard',
-    colors: { body: '#5b3f9e', legs: '#2d2350', skin: '#f0d0b0', headwear: '#3b2a75', trim: '#ffd54a' },
+    headwear: 'witch',
+    colors: {
+      body: '#6a3fb0',
+      legs: '#2d2350',
+      skin: '#f3d6bd',
+      headwear: '#2a2140',
+      trim: '#ffcf40',
+      hair: '#d2552b',
+      shoes: '#1f1a2e',
+    },
   },
   chef: {
     id: 'chef',
     name: 'コック',
     body: 'barrel',
     headwear: 'chef',
-    colors: { body: '#f5f5f0', legs: '#333333', skin: '#f2c9a0', headwear: '#ffffff', trim: '#d64541' },
+    colors: {
+      body: '#f5f5f0',
+      legs: '#333333',
+      skin: '#f2c9a0',
+      headwear: '#ffffff',
+      trim: '#d64541',
+      hair: '#3a2a1c',
+      shoes: '#222222',
+    },
   },
   knight: {
     id: 'knight',
     name: 'きし',
     body: 'block',
     headwear: 'helmet',
-    colors: { body: '#b8c0c8', legs: '#6b7480', skin: '#e8bf98', headwear: '#d0d6dc', trim: '#c0392b' },
+    colors: {
+      body: '#b8c0c8',
+      legs: '#6b7480',
+      skin: '#e8bf98',
+      headwear: '#d0d6dc',
+      trim: '#c0392b',
+      hair: '#6b4a2c',
+      shoes: '#6b7480',
+    },
   },
   ninja: {
     id: 'ninja',
     name: 'にんじゃ',
     body: 'slim',
     headwear: 'hood',
-    colors: { body: '#2b2b38', legs: '#1d1d26', skin: '#e6b48c', headwear: '#2b2b38', trim: '#c62828' },
+    colors: {
+      body: '#2b2b38',
+      legs: '#1d1d26',
+      skin: '#e6b48c',
+      headwear: '#2b2b38',
+      trim: '#c62828',
+      hair: '#1d1d26',
+      shoes: '#1d1d26',
+    },
   },
   rabbit: {
     id: 'rabbit',
     name: 'うさぎ',
     body: 'round',
     headwear: 'ears',
-    colors: { body: '#f7f2ec', legs: '#e9dfd4', skin: '#ffffff', headwear: '#f7f2ec', trim: '#f4a6b8' },
+    colors: {
+      body: '#f7f2ec',
+      legs: '#e9dfd4',
+      skin: '#ffffff',
+      headwear: '#f7f2ec',
+      trim: '#f4a6b8',
+      hair: '#f7f2ec',
+      shoes: '#f7f2ec',
+    },
   },
   slugger: {
     id: 'slugger',
     name: 'やきゅうせんしゅ',
     body: 'round',
     headwear: 'cap',
-    colors: { body: '#ffffff', legs: '#1f3a68', skin: '#d9a077', headwear: '#1f3a68', trim: '#e53935' },
+    colors: {
+      body: '#ffffff',
+      legs: '#1f3a68',
+      skin: '#d9a077',
+      headwear: '#1f3a68',
+      trim: '#e53935',
+      hair: '#2a1d14',
+      shoes: '#1a1a1a',
+    },
   },
 };
 
