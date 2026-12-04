@@ -3,82 +3,122 @@ import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Group } from 'three';
 
-import { CHARACTER_LIST, CHARACTERS, Character, CharacterId, pickOpponent } from '../game/characters';
+import { CHARACTER_LIST, CHARACTERS, Character, CharacterId, SQUAD_SIZE, Squad, fillSquad } from '../game/characters';
 import { Team } from '../game/rules';
 import { ThrowerModel, armAngle } from './ThrowerModel';
 
 /** A full preview loop: holding, then a throw and its follow-through. */
 const DEMO_PERIOD_S = 2.6;
 const DEMO_HOLD_S = 1.1;
-const PREVIEW_SIZE = 180;
+const PREVIEW_SIZE = 150;
 
 interface Props {
-  /** Teams that people pick for, in order; any other team gets a character picked for it. */
+  /** Teams that people pick for, in order; any other team gets a squad picked for it. */
   pickers: readonly Team[];
   /** What to call each team. */
   teamName: Record<Team, string>;
   teamColor: Record<Team, string>;
-  onDone: (cast: Record<Team, CharacterId>) => void;
+  onDone: (squads: Record<Team, Squad>) => void;
   onBack: () => void;
 }
 
-/** Each person in turn picks the character who throws for their team. */
+/** Each person in turn picks SQUAD_SIZE characters for their team; the order picked is the throwing order. */
 export function CharacterSelect({ pickers, teamName, teamColor, onDone, onBack }: Props) {
-  const [picked, setPicked] = useState<CharacterId[]>([]);
-  const [choice, setChoice] = useState<CharacterId>(CHARACTER_LIST[0].id);
-  const team = pickers[picked.length];
+  /** Squads of the teams that have finished picking, in `pickers` order. */
+  const [done, setDone] = useState<Squad[]>([]);
+  const [squad, setSquad] = useState<CharacterId[]>([]);
+  /** Shown in the preview: the character last tapped. */
+  const [shown, setShown] = useState<CharacterId>(CHARACTER_LIST[0].id);
+  const team = pickers[done.length];
+  const color = teamColor[team];
+  const full = squad.length === SQUAD_SIZE;
 
+  const toggle = (id: CharacterId) => {
+    setShown(id);
+    if (squad.includes(id)) setSquad(squad.filter((s) => s !== id));
+    else if (!full) setSquad([...squad, id]);
+  };
   const confirm = () => {
-    const next = [...picked, choice];
+    const next = [...done, squad];
     if (next.length < pickers.length) {
-      setPicked(next);
-      setChoice(pickOpponent(choice));
+      setDone(next);
+      setSquad([]);
       return;
     }
-    const cast = {} as Record<Team, CharacterId>;
-    pickers.forEach((t, i) => (cast[t] = next[i]));
-    for (const t of [0, 1] as const) cast[t] ??= pickOpponent(choice);
-    onDone(cast);
+    const squads = {} as Record<Team, Squad>;
+    pickers.forEach((t, i) => (squads[t] = next[i]));
+    for (const t of [0, 1] as const) squads[t] ??= fillSquad([], squad);
+    onDone(squads);
   };
   const back = () => {
-    if (picked.length === 0) return onBack();
-    setChoice(picked[picked.length - 1]);
-    setPicked(picked.slice(0, -1));
+    if (done.length === 0) return onBack();
+    setSquad([...done[done.length - 1]]);
+    setDone(done.slice(0, -1));
   };
 
   return (
     <View style={styles.card}>
       <Text style={styles.title}>
-        <Text style={{ color: teamColor[team] }}>{teamName[team]}</Text>のキャラクター
+        <Text style={{ color }}>{teamName[team]}</Text>のチーム
       </Text>
-      <Text style={styles.sub}>見た目だけの違いで、投げる強さは同じです</Text>
-      <View style={styles.preview}>
-        <Canvas camera={{ position: [0.75, 1.1, -2.2], fov: 40 }}>
-          <ambientLight intensity={0.7} />
-          <directionalLight position={[2, 4, -4]} intensity={1.4} />
-          <Turntable character={CHARACTERS[choice]} />
-        </Canvas>
+      <Text style={styles.sub}>
+        {SQUAD_SIZE}人選んでください。選んだ順に1本ずつ投げます（見た目だけの違いで、投げる強さは同じです）
+      </Text>
+      <View style={styles.previewRow}>
+        <View style={styles.preview}>
+          <Canvas camera={{ position: [0.75, 1.1, -2.2], fov: 40 }}>
+            <ambientLight intensity={0.7} />
+            <directionalLight position={[2, 4, -4]} intensity={1.4} />
+            <Turntable character={CHARACTERS[shown]} />
+          </Canvas>
+        </View>
+        <View style={styles.order}>
+          {Array.from({ length: SQUAD_SIZE }, (_, i) => {
+            const id = squad[i];
+            return (
+              <View key={i} style={styles.slot}>
+                <Text style={[styles.slotNumber, { backgroundColor: id ? color : 'rgba(255,255,255,0.15)' }]}>
+                  {i + 1}
+                </Text>
+                <Text style={styles.slotName} numberOfLines={1}>
+                  {id ? CHARACTERS[id].name : '—'}
+                </Text>
+              </View>
+            );
+          })}
+        </View>
       </View>
-      <Text style={styles.name}>{CHARACTERS[choice].name}</Text>
       <View style={styles.choices}>
-        {CHARACTER_LIST.map((c) => (
-          <Pressable
-            key={c.id}
-            style={[styles.choice, c.id === choice && { borderColor: teamColor[team] }]}
-            onPress={() => setChoice(c.id)}
-          >
-            <View style={[styles.swatch, { backgroundColor: c.colors.body, borderColor: c.colors.headwear }]} />
-            <Text style={styles.choiceText}>{c.name}</Text>
-          </Pressable>
-        ))}
+        {CHARACTER_LIST.map((c) => {
+          const at = squad.indexOf(c.id);
+          return (
+            <Pressable
+              key={c.id}
+              style={[styles.choice, at >= 0 && { borderColor: color }, at < 0 && full && styles.unavailable]}
+              onPress={() => toggle(c.id)}
+            >
+              <View style={[styles.swatch, { backgroundColor: c.colors.body, borderColor: c.colors.headwear }]} />
+              <Text style={styles.choiceText} numberOfLines={1}>
+                {c.name}
+              </Text>
+              {at >= 0 && <Text style={[styles.badge, { backgroundColor: color }]}>{at + 1}</Text>}
+            </Pressable>
+          );
+        })}
       </View>
       <View style={styles.row}>
         <Pressable style={styles.button} onPress={back}>
           <Text style={styles.buttonText}>戻る</Text>
         </Pressable>
-        <Pressable style={[styles.button, { backgroundColor: teamColor[team] }]} onPress={confirm}>
-          <Text style={styles.buttonText}>{picked.length + 1 < pickers.length ? '決定' : '試合開始'}</Text>
-        </Pressable>
+        {full ? (
+          <Pressable style={[styles.button, { backgroundColor: color }]} onPress={confirm}>
+            <Text style={styles.buttonText}>{done.length + 1 < pickers.length ? '決定' : '試合開始'}</Text>
+          </Pressable>
+        ) : (
+          <Pressable style={styles.button} onPress={() => setSquad(fillSquad(squad))}>
+            <Text style={styles.buttonText}>おまかせ（あと{SQUAD_SIZE - squad.length}人）</Text>
+          </Pressable>
+        )}
       </View>
     </View>
   );
@@ -106,14 +146,29 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: 'rgba(20,20,20,0.85)',
     borderRadius: 16,
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
     paddingVertical: 18,
     alignItems: 'center',
     gap: 10,
     maxWidth: 360,
   },
   title: { color: '#fff', fontSize: 22, fontWeight: '900' },
-  sub: { color: '#fff', fontSize: 13 },
+  sub: { color: '#fff', fontSize: 13, textAlign: 'center' },
+  previewRow: { flexDirection: 'row', gap: 12, alignItems: 'center' },
+  order: { gap: 3, width: 140 },
+  slot: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  slotNumber: {
+    color: '#fff',
+    fontSize: 11,
+    fontWeight: '800',
+    width: 18,
+    height: 18,
+    lineHeight: 18,
+    borderRadius: 9,
+    overflow: 'hidden',
+    textAlign: 'center',
+  },
+  slotName: { color: '#fff', fontSize: 12, flexShrink: 1 },
   preview: {
     width: PREVIEW_SIZE,
     height: PREVIEW_SIZE,
@@ -121,20 +176,34 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: '#9fd3f5',
   },
-  name: { color: '#fff', fontSize: 18, fontWeight: '800' },
-  choices: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
+  choices: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6 },
   choice: {
     alignItems: 'center',
     gap: 4,
-    width: 74,
-    paddingVertical: 8,
+    width: 60,
+    paddingVertical: 6,
     borderRadius: 10,
     borderWidth: 2,
     borderColor: 'transparent',
     backgroundColor: 'rgba(255,255,255,0.08)',
   },
   swatch: { width: 26, height: 26, borderRadius: 13, borderWidth: 4 },
-  choiceText: { color: '#fff', fontSize: 11, fontWeight: '700' },
+  choiceText: { color: '#fff', fontSize: 9, fontWeight: '700' },
+  unavailable: { opacity: 0.4 },
+  badge: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    color: '#fff',
+    fontSize: 10,
+    fontWeight: '800',
+    width: 16,
+    height: 16,
+    lineHeight: 16,
+    borderRadius: 8,
+    overflow: 'hidden',
+    textAlign: 'center',
+  },
   row: { flexDirection: 'row', gap: 10 },
   button: { backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 12, paddingHorizontal: 18, paddingVertical: 10 },
   buttonText: { color: '#fff', fontSize: 16, fontWeight: '700' },

@@ -1,4 +1,4 @@
-import { Aim, PLAYER_BASELINE_Z } from './court';
+import { Aim, BATONS_PER_TURN, PLAYER_BASELINE_Z } from './court';
 import { KubbWorld, Spot } from './KubbWorld';
 import {
   Hit,
@@ -34,6 +34,9 @@ export class Match {
   /** Bumped on every change, for useSyncExternalStore. */
   version = 0;
 
+  /** Kubbs thrown in so far this turn, a re-thrown one counted once. */
+  private inkastLanded = 0;
+
   private downBefore = new Set<string>();
   private standingBefore = new Map<string, Spot>();
   private readonly listeners = new Set<() => void>();
@@ -45,6 +48,17 @@ export class Match {
   /** What the next throw is: a kubb into the opponent half, or a baton at it. */
   get throwing(): 'inkast' | 'baton' {
     return this.rules.inkast.length > 0 ? 'inkast' : 'baton';
+  }
+
+  /**
+   * Which member of the team to move throws (0 to BATONS_PER_TURN - 1): the one about to throw, or the
+   * one who just did until the next throw is up. Members throw one baton each in order; the kubbs to
+   * throw in go round the team the same way, and the batons then start again from the first member.
+   */
+  get thrower(): number {
+    if (this.throwing === 'inkast') return this.inkastLanded % BATONS_PER_TURN;
+    const thrown = BATONS_PER_TURN - this.rules.batonsLeft;
+    return this.phase === 'aiming' || this.phase === 'flying' ? thrown : thrown - 1;
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -92,6 +106,7 @@ export class Match {
     if (this.phase !== 'turnOver') return;
     for (const id of this.rules.down) this.world.park(id);
     this.rules = endTurn(this.rules);
+    this.inkastLanded = 0;
     this.world.flip();
     this.hit = null;
     this.notice = null;
@@ -102,6 +117,7 @@ export class Match {
   restart(): void {
     this.world.resetAll();
     this.rules = newMatch();
+    this.inkastLanded = 0;
     this.hit = null;
     this.notice = null;
     this.startThrowing();
@@ -134,6 +150,7 @@ export class Match {
     }
     this.world.standKubb(id, verdict.at);
     this.rules = landInkast(this.rules);
+    this.inkastLanded += 1;
     if (verdict.kind === 'penalty') this.notice = '2回続けて場外：センターライン寄りに置きます';
     this.startThrowing();
   }
