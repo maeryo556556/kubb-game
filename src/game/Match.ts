@@ -1,6 +1,7 @@
 import { Aim, BATONS_PER_TURN, PLAYER_BASELINE_Z } from './court';
 import { KubbWorld, Spot } from './KubbWorld';
 import {
+  Falls,
   Hit,
   MatchState,
   OUT_MARGIN,
@@ -156,8 +157,13 @@ export class Match {
     const pushedOut = standingIn(this.rules, other(this.rules.turn)).filter(
       (id) => !knocked.includes(id) && !inTargetHalf(this.world.positionOf(id), OUT_MARGIN),
     );
-    const felled = [...knocked, ...pushedOut];
-    const result = resolveBaton(this.rules, felled, this.world.kingKnocked());
+    // Knocked kubbs in the order the physics saw them go down. A kubb pushed out while upright never went
+    // down, so it is judged at the end of the throw, after everything that fell.
+    const order = this.world.fallOrder().map((group) => group.filter((id) => knocked.includes(id)));
+    const timed = new Set(order.flat());
+    const felled: Falls = [...order, knocked.filter((id) => !timed.has(id)), pushedOut].filter((g) => g.length > 0);
+    const before = this.rules;
+    const result = resolveBaton(before, felled, this.world.kingKnocked());
     for (const id of result.restand) {
       this.world.standKubb(id, this.standingBefore.get(id) ?? this.world.positionOf(id));
     }
@@ -165,10 +171,19 @@ export class Match {
     this.hit = result.hit;
     if (result.restand.length > 0 && result.hit?.kind !== 'king') {
       this.notice = 'フィールドクッブが残っているので、倒れたベースクッブは立て直し';
+    } else if (this.countedBaseBehindField(before, result.state) && result.hit?.kind !== 'king') {
+      this.notice = '最後のフィールドクッブを先に倒したので、ベースクッブも有効';
     } else if (pushedOut.length > 0 && result.hit?.kind !== 'king') {
       this.notice = 'エリア外に出たクッブは倒れた扱い';
     }
     this.phase = this.rules.winner ? 'over' : this.rules.batonsLeft > 0 ? 'settled' : 'turnOver';
+  }
+
+  /** Whether the throw from `before` to `after` counted a base kubb while field kubbs stood before it. */
+  private countedBaseBehindField(before: MatchState, after: MatchState): boolean {
+    const target = other(before.turn);
+    const fieldStood = standingIn(before, target).some((id) => before.kubbs[id].role === 'field');
+    return fieldStood && after.down.slice(before.down.length).some((id) => before.kubbs[id].role === 'base');
   }
 
   private settleInkast(): void {

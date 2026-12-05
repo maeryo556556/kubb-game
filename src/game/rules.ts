@@ -59,6 +59,12 @@ export function countIn(s: MatchState, team: Team): { base: number; field: numbe
   return { base: ids.length - field, field };
 }
 
+/**
+ * The kubbs a throw felled, in the order they fell. Each entry is one moment: a single kubb, or the
+ * kubbs that fell together at that moment.
+ */
+export type Falls = readonly (string | readonly string[])[];
+
 export interface BatonResult {
   state: MatchState;
   /** Kubbs that fell but do not count and must be stood back up where they were. */
@@ -67,18 +73,27 @@ export interface BatonResult {
 }
 
 /**
- * Applies one settled baton. `felled` are the kubbs that went down on this throw.
- * A throw is judged against the field as it stood before it: baseline kubbs count only if no field
- * kubb was standing, and the king only if every kubb in the opponent half was already down.
+ * Applies one settled baton. `felled` are the kubbs that went down on this throw, in the order they fell.
+ * Baseline kubbs count only once no field kubb is standing: either none stood before the throw, or the
+ * throw felled the last of them strictly before the baseline kubb fell. A baseline kubb that fell before
+ * or together with the last field kubb is stood back up. The king counts only if every kubb in the
+ * opponent half was already down before the throw.
  */
-export function resolveBaton(s: MatchState, felled: readonly string[], kingFelled: boolean): BatonResult {
+export function resolveBaton(s: MatchState, felled: Falls, kingFelled: boolean): BatonResult {
   const targets = standingIn(s, other(s.turn));
-  const fieldStanding = targets.some((id) => s.kubbs[id].role === 'field');
+  let fieldStanding = targets.filter((id) => s.kubbs[id].role === 'field').length;
   const counted: string[] = [];
   const restand: string[] = [];
-  for (const id of felled) {
-    const ok = targets.includes(id) && !(fieldStanding && s.kubbs[id].role === 'base');
-    (ok ? counted : restand).push(id);
+  for (const entry of felled) {
+    const moment = typeof entry === 'string' ? [entry] : entry;
+    // Judged against the field as it stood just before this moment.
+    const fieldClear = fieldStanding === 0;
+    for (const id of moment) {
+      if (counted.includes(id) || restand.includes(id)) continue;
+      const ok = targets.includes(id) && (fieldClear || s.kubbs[id].role === 'field');
+      (ok ? counted : restand).push(id);
+      if (ok && s.kubbs[id].role === 'field') fieldStanding -= 1;
+    }
   }
   const next: MatchState = { ...s, down: [...s.down, ...counted], batonsLeft: s.batonsLeft - 1 };
 
