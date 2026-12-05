@@ -72,13 +72,13 @@ export function KubbIcons({ rules, team, label, color }: { rules: MatchState; te
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 4, minHeight: 18 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 18 },
   baton: { width: 5, height: 18, borderRadius: 2.5, backgroundColor: WOOD },
   kubb: { width: 9, height: 15, borderRadius: 2 },
   base: { borderWidth: 1.5, borderColor: '#fff' },
   spent: { opacity: 0.25 },
   member: { width: 14, height: 14, borderRadius: 7, borderWidth: 3, opacity: 0.6 },
   current: { width: 20, height: 20, borderRadius: 10, opacity: 1, outlineWidth: 2, outlineStyle: 'solid' },
-  half: { color: '#fff', fontSize: 12, width: 44 },
-  count: { color: '#fff', fontSize: 12, fontWeight: '700', marginLeft: 4 },
+  half: { color: 'rgba(255,255,255,0.72)', fontSize: 12, width: 44 },
+  count: { color: '#fff', fontSize: 12, fontWeight: '700', marginLeft: 4, fontVariant: ['tabular-nums'] },
 });

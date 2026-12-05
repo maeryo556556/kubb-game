@@ -202,34 +202,40 @@ export default function App() {
       )}
 
       <View style={styles.topBar} pointerEvents="box-none">
-        <View style={[styles.badge, { borderLeftColor: TEAM_COLOR[turn] }]}>
-          <Text style={styles.badgeText}>
-            {label.team[turn]}の番 <Text style={styles.badgeSub}>（ターン {rules.turnNumber}）</Text>
-          </Text>
+        <View style={styles.hud}>
+          <View style={styles.hudHeader}>
+            <View style={[styles.teamDot, { backgroundColor: TEAM_COLOR[turn] }]} />
+            <Text style={styles.hudTitle}>{label.team[turn]}の番</Text>
+            <Text style={styles.turnChip}>ターン {rules.turnNumber}</Text>
+          </View>
           {cast && thrower && (
-            <>
-              <Text style={styles.badgeLine}>
-                投げる人：<Text style={styles.thrower}>{thrower.name}</Text>（{match.thrower + 1}番手）
+            <View style={styles.hudSection}>
+              <Text style={styles.hudLine}>
+                <Text style={styles.hudMuted}>投げる人：</Text>
+                <Text style={styles.thrower}>{thrower.name}</Text>
+                <Text style={styles.hudMuted}>（{match.thrower + 1}番手）</Text>
               </Text>
               <SquadIcons squad={cast[turn]} current={match.thrower} color={TEAM_COLOR[turn]} />
-            </>
+            </View>
           )}
-          {inkast ? (
-            <>
-              <Text style={styles.badgeLine}>インカスト{match.inkastTry === 2 ? '（投げ直し）' : ''}</Text>
-              <InkastIcons count={rules.inkast.length} color={TEAM_COLOR[other(turn)]} />
-            </>
-          ) : (
-            <BatonIcons left={rules.batonsLeft} total={BATONS_PER_TURN} />
-          )}
-          <KubbIcons rules={rules} team={0} label={label.half[0]} color={TEAM_COLOR[0]} />
-          <KubbIcons rules={rules} team={1} label={label.half[1]} color={TEAM_COLOR[1]} />
-          <Text style={styles.badgeLine}>
+          <View style={[styles.hudSection, styles.hudDivider]}>
+            {inkast ? (
+              <>
+                <Text style={styles.hudLine}>インカスト{match.inkastTry === 2 ? '（投げ直し）' : ''}</Text>
+                <InkastIcons count={rules.inkast.length} color={TEAM_COLOR[other(turn)]} />
+              </>
+            ) : (
+              <BatonIcons left={rules.batonsLeft} total={BATONS_PER_TURN} />
+            )}
+            <KubbIcons rules={rules} team={0} label={label.half[0]} color={TEAM_COLOR[0]} />
+            <KubbIcons rules={rules} team={1} label={label.half[1]} color={TEAM_COLOR[1]} />
+          </View>
+          <Text style={[styles.hudFooter, styles.hudDivider]}>
             {STAGES[stage].name}・{GROUNDS[STAGES[stage].ground].name}
           </Text>
         </View>
-        <Pressable style={styles.button} onPress={toMenu}>
-          <Text style={styles.buttonText}>メニュー</Text>
+        <Pressable style={styles.hudButton} onPress={toMenu}>
+          <Text style={styles.hudButtonText}>メニュー</Text>
         </Pressable>
       </View>
 
@@ -362,6 +368,10 @@ export default function App() {
   );
 }
 
+const HUD_BG = 'rgba(16,22,30,0.55)';
+const HUD_EDGE = 'rgba(255,255,255,0.18)';
+const HUD_MUTED = 'rgba(255,255,255,0.72)';
+
 const styles = StyleSheet.create({
   // userSelect: stops a mouse drag on web from selecting the HUD text.
   root: { flex: 1, backgroundColor: '#9fd3f5', userSelect: 'none' },
@@ -374,17 +384,44 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'flex-start',
   },
-  badge: {
-    backgroundColor: 'rgba(0,0,0,0.45)',
+  // One translucent panel over the pitch: small type on a fixed scale, hairline dividers between groups.
+  hud: {
+    backgroundColor: HUD_BG,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: HUD_EDGE,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    gap: 6,
+  },
+  hudHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  teamDot: { width: 10, height: 10, borderRadius: 5 },
+  hudTitle: { color: '#fff', fontSize: 16, fontWeight: '800', letterSpacing: 0.3 },
+  turnChip: {
+    color: HUD_MUTED,
+    fontSize: 11,
+    fontWeight: '700',
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderRadius: 8,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    overflow: 'hidden',
+  },
+  hudSection: { gap: 4 },
+  hudDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: HUD_EDGE, paddingTop: 6 },
+  hudLine: { color: '#fff', fontSize: 13, lineHeight: 18 },
+  hudMuted: { color: HUD_MUTED, fontSize: 12 },
+  thrower: { fontWeight: '800' },
+  hudFooter: { color: HUD_MUTED, fontSize: 11, lineHeight: 15 },
+  hudButton: {
+    backgroundColor: HUD_BG,
     borderRadius: 12,
-    borderLeftWidth: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: HUD_EDGE,
     paddingHorizontal: 14,
     paddingVertical: 8,
   },
-  badgeText: { color: '#fff', fontSize: 18, fontWeight: '700' },
-  badgeSub: { color: '#fff', fontSize: 13, fontWeight: '400' },
-  badgeLine: { color: '#fff', fontSize: 13, marginTop: 2 },
-  thrower: { fontWeight: '800' },
+  hudButtonText: { color: '#fff', fontSize: 14, fontWeight: '700' },
   bottom: { position: 'absolute', bottom: 40, left: 16, right: 16, alignItems: 'center', gap: 10 },
   hint: {
     // Hints sit over the pull area; let touches through.
