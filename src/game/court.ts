@@ -99,10 +99,11 @@ export interface ThrowSpread {
 }
 
 /**
- * A person's baton throws: enough that no two throws land alike, small enough that a good aim hits.
+ * A person's baton throws. Tuned in the headless physics (issue #65) so that a baton aimed exactly at
+ * one of the opponent's base kubbs fells it about 40% of the time; see accuracy.test.ts.
  * At full power a 1° yaw error puts the baton about 0.13 m to either side at the far baseline.
  */
-export const PLAYER_SPREAD: ThrowSpread = { yaw: Math.PI / 180, power: 0.015, pitch: Math.PI / 180 };
+export const PLAYER_SPREAD: ThrowSpread = { yaw: (1.03 * Math.PI) / 180, power: 0.0155, pitch: (1.03 * Math.PI) / 180 };
 
 /** How far into its spread each of yaw, pitch and power is thrown, each in [-1, 1]. */
 export interface SpreadShare {
