@@ -11,16 +11,18 @@ import {
   landInkast,
   newMatch,
   other,
+  placeInkast,
   resolveBaton,
   standingIn,
   throwLine,
 } from './rules';
 
 /**
- * aiming: something is in hand. flying: it is in the air. settled: a baton came to rest and batons remain.
+ * aiming: something is in hand. flying: it is in the air. placing: an inkast kubb went out twice in a row
+ * and the thrower picks where it stands with `place`. settled: a baton came to rest and batons remain.
  * turnOver: the last baton came to rest. over: the king fell.
  */
-export type Phase = 'aiming' | 'flying' | 'settled' | 'turnOver' | 'over';
+export type Phase = 'aiming' | 'flying' | 'placing' | 'settled' | 'turnOver' | 'over';
 
 /** A position to start play from instead of the opening one, as the guided practice sets them. */
 export interface Position {
@@ -34,18 +36,18 @@ export interface Position {
 /**
  * Runs a two-team match on a KubbWorld: applies the rules to what the physics did after each throw.
  * The UI and headless runs drive it the same way: `throw`, call `settle` when `world.step` reports
- * the throw has come to rest, then `nextThrow` or `nextTurn`.
+ * the throw has come to rest, then `place` (an inkast kubb out twice), `nextThrow` or `nextTurn`.
  */
 export class Match {
   readonly world = new KubbWorld();
   rules: MatchState = newMatch();
   phase: Phase = 'aiming';
-  /** 2 while re-throwing an inkast kubb that went out. */
+  /** 2 while re-throwing an inkast kubb that went out. Counts per kubb: the next kubb starts again at 1. */
   inkastTry: 1 | 2 = 1;
   hit: Hit | null = null;
   notice: string | null = null;
-  /** Kubbs this turn that went out twice and were placed by the centre line. */
-  inkastPenalties = 0;
+  /** Kubbs this turn that went out twice in a row, to be or already placed by hand. */
+  inkastPlacements = 0;
   /** Bumped on every change, for useSyncExternalStore. */
   version = 0;
 
@@ -123,7 +125,7 @@ export class Match {
     for (const id of this.rules.down) this.world.park(id);
     this.rules = endTurn(this.rules);
     this.inkastLanded = 0;
-    this.inkastPenalties = 0;
+    this.inkastPlacements = 0;
     this.world.flip();
     this.hit = null;
     this.notice = null;
@@ -142,7 +144,7 @@ export class Match {
     for (const id of position.off) this.world.park(id);
     this.rules = position.rules;
     this.inkastLanded = 0;
-    this.inkastPenalties = 0;
+    this.inkastPlacements = 0;
     this.hit = null;
     this.notice = null;
     this.startThrowing();
@@ -189,21 +191,41 @@ export class Match {
   private settleInkast(): void {
     const id = this.rules.inkast[0];
     const verdict = judgeInkast(this.world.positionOf(id), this.inkastTry, this.world.occupiedSpots(id));
-    if (verdict.kind === 'retry') {
-      this.inkastTry = 2;
-      this.notice = '場外！ もう一度投げ直し';
-      this.world.holdKubb(id);
-      this.phase = 'aiming';
-      return;
+    switch (verdict.kind) {
+      case 'retry':
+        this.inkastTry = 2;
+        this.notice = '場外！ もう一度投げ直し';
+        this.world.holdKubb(id);
+        this.phase = 'aiming';
+        return;
+      case 'place':
+        this.inkastPlacements += 1;
+        this.notice = '2回続けて場外：相手陣地の好きな場所に置けます';
+        this.world.park(id);
+        this.phase = 'placing';
+        return;
+      case 'in':
+        this.landKubb(id, verdict.at);
     }
-    this.world.standKubb(id, verdict.at);
+  }
+
+  /**
+   * Stands the inkast kubb that went out twice at `spot`, or the nearest spot inside the opponent half
+   * when `spot` lies outside it, then moves on to the next throw. Only while `phase` is 'placing'.
+   */
+  place(spot: Spot): void {
+    if (this.phase !== 'placing') return;
+    const id = this.rules.inkast[0];
+    this.notice = null;
+    this.landKubb(id, placeInkast(spot, this.world.occupiedSpots(id)).at);
+    this.changed();
+  }
+
+  private landKubb(id: string, at: Spot): void {
+    this.world.standKubb(id, at);
     this.restandFallen();
     this.rules = landInkast(this.rules);
     this.inkastLanded += 1;
-    if (verdict.kind === 'penalty') {
-      this.inkastPenalties += 1;
-      this.notice = '2回続けて場外：センターライン寄りに置きます';
-    }
     this.startThrowing();
   }
 

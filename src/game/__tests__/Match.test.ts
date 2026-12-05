@@ -248,7 +248,7 @@ describe('handing the turn over', () => {
       expect(m.rules.batonsLeft).toBe(BATONS_PER_TURN);
     });
 
-    test('out once: thrown again; out twice: placed near the centre line', () => {
+    test('out once: thrown again', () => {
       const m = toInkast();
       // Not moved: the kubb is still in hand behind the baseline, well out of the opponent half.
       throwWith(m);
@@ -257,10 +257,87 @@ describe('handing the turn over', () => {
       expect(m.rules.inkast).toEqual(['b0', 'b3']);
       expect(m.phase).toBe('aiming');
       expect(m.thrower).toBe(0);
+    });
+
+    test('out twice in a row: the thrower picks the spot, anywhere in the opponent half', () => {
+      const m = toInkast();
+      throwWith(m);
       throwWith(m, () => moveTo(m, 'b0', 0.5, 3));
-      expect(m.notice).toBe('2回続けて場外：センターライン寄りに置きます');
-      expect(m.world.positionOf('b0')).toEqual({ x: 0.5, z: -BATON.length });
+      expect(m.phase).toBe('placing');
+      expect(m.notice).toBe('2回続けて場外：相手陣地の好きな場所に置けます');
+      expect(m.inkastPlacements).toBe(1);
+      // Still to be placed: not stood anywhere yet, and no throw can be made meanwhile.
+      expect(m.rules.inkast).toEqual(['b0', 'b3']);
+      expect(m.world.occupiedSpots()).not.toContainEqual(m.world.positionOf('b0'));
+      m.throw(INITIAL_AIM);
+      expect(m.phase).toBe('placing');
+
+      m.place({ x: -1.7, z: -3.2 });
+      expect(m.world.positionOf('b0')).toEqual({ x: -1.7, z: -3.2 });
+      expect(m.world.knockedKubbs()).not.toContain('b0');
       expect(m.rules.inkast).toEqual(['b3']);
+      expect(m.notice).toBeNull();
+      expect(m.phase).toBe('aiming');
+      expect(m.inkastTry).toBe(1);
+      expect(m.thrower).toBe(1);
+      expect(m.world.projectile).toBe(m.world.piece('b3').body);
+    });
+
+    test('a spot picked outside the opponent half is pulled inside it', () => {
+      const m = toInkast();
+      throwWith(m);
+      throwWith(m);
+      m.place({ x: 0.4, z: 2 });
+      const at = m.world.positionOf('b0');
+      expect(at.x).toBeCloseTo(0.4);
+      expect(at.z).toBeLessThan(0);
+      expect(m.rules.inkast).toEqual(['b3']);
+    });
+
+    test('place does nothing unless a kubb is waiting to be placed', () => {
+      const m = toInkast();
+      const before = m.world.positionOf('b0');
+      m.place({ x: 1, z: -1 });
+      expect(m.phase).toBe('aiming');
+      expect(m.rules.inkast).toEqual(['b0', 'b3']);
+      expect(m.world.positionOf('b0')).toEqual(before);
+    });
+
+    test('the misses are counted per kubb: one landed in resets the count for the next', () => {
+      const m = toInkast();
+      throwWith(m);
+      throwWith(m, () => moveTo(m, 'b0', 1, -1.5));
+      expect(m.rules.inkast).toEqual(['b3']);
+      // b3's first miss is its first, not the second in a row.
+      throwWith(m);
+      expect(m.phase).toBe('aiming');
+      expect(m.inkastTry).toBe(2);
+      expect(m.inkastPlacements).toBe(0);
+    });
+
+    test('a kubb placed by hand does not carry its misses over to the next kubb', () => {
+      const m = toInkast();
+      throwWith(m);
+      throwWith(m);
+      m.place({ x: 1, z: -1.5 });
+      throwWith(m);
+      expect(m.phase).toBe('aiming');
+      expect(m.inkastTry).toBe(2);
+      throwWith(m, () => moveTo(m, 'b3', -1, -2));
+      expect(m.throwing).toBe('baton');
+      expect(m.inkastPlacements).toBe(1);
+    });
+
+    test('the count of kubbs placed by hand starts again each turn', () => {
+      const m = toInkast();
+      throwWith(m);
+      throwWith(m);
+      m.place({ x: 1, z: -1.5 });
+      throwWith(m, () => moveTo(m, 'b3', -1, -2));
+      expect(m.inkastPlacements).toBe(1);
+      missOut(m);
+      m.nextTurn();
+      expect(m.inkastPlacements).toBe(0);
       expect(m.inkastTry).toBe(1);
     });
 

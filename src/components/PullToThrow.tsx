@@ -175,7 +175,7 @@ const LABEL_ROOM = 200;
 
 // Web only, and missing from React Native's style types: keeps a pull on a mobile browser from
 // scrolling the page or triggering pull-to-refresh. Native ignores it.
-const NO_BROWSER_PAN = { touchAction: 'none' } as ViewStyle;
+export const NO_BROWSER_PAN = { touchAction: 'none' } as ViewStyle;
 
 const styles = StyleSheet.create({
   layer: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, ...NO_BROWSER_PAN },

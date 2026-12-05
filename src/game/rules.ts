@@ -146,8 +146,8 @@ export type InkastVerdict =
   | { kind: 'in'; at: Spot }
   /** Out on the first try: throw it again. */
   | { kind: 'retry' }
-  /** Out twice: placed one baton length from the centre line, the easiest spot for the opponent. */
-  | { kind: 'penalty'; at: Spot };
+  /** Out twice in a row: the thrower places it by hand anywhere in the opponent half (see `placeInkast`). */
+  | { kind: 'place' };
 
 const HALF_W = COURT.width / 2;
 const HALF_L = COURT.length / 2;
@@ -173,8 +173,15 @@ export function inTargetHalf(spot: Spot, margin = 0): boolean {
  */
 export function judgeInkast(rest: Spot, attempt: 1 | 2, occupied: readonly Spot[]): InkastVerdict {
   if (inTargetHalf(rest)) return { kind: 'in', at: clearOf(rest, occupied) };
-  if (attempt === 1) return { kind: 'retry' };
-  return { kind: 'penalty', at: clearOf({ x: rest.x, z: -BATON.length }, occupied) };
+  return attempt === 1 ? { kind: 'retry' } : { kind: 'place' };
+}
+
+/**
+ * Where an inkast kubb placed by hand at `spot` is stood: the nearest spot whose footprint lies inside the
+ * opponent half, nudged sideways off any piece in `occupied`. `clamped` says the chosen spot was outside it.
+ */
+export function placeInkast(spot: Spot, occupied: readonly Spot[]): { at: Spot; clamped: boolean } {
+  return { at: clearOf(spot, occupied), clamped: !inTargetHalf(spot) };
 }
 
 /** Keeps the kubb's footprint on the court, then steps sideways until nothing is within MIN_GAP. */

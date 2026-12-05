@@ -11,6 +11,7 @@ import {
   landInkast,
   newMatch,
   other,
+  placeInkast,
   resolveBaton,
   standingIn,
   throwLine,
@@ -287,20 +288,36 @@ describe('judgeInkast', () => {
     expect(judgeInkast(rest, 1, [])).toEqual({ kind: 'retry' });
   });
 
-  test('out twice: placed one baton length from the centre line', () => {
-    expect(judgeInkast({ x: 1.2, z: -4.6 }, 2, [])).toEqual({ kind: 'penalty', at: { x: 1.2, z: -BATON.length } });
+  test.each([
+    { x: 1.2, z: -4.6 },
+    { x: -3.5, z: -2 },
+    { x: 0.5, z: 1 },
+  ])('out twice in a row (%o): the thrower places it by hand', (rest) => {
+    expect(judgeInkast(rest, 2, [])).toEqual({ kind: 'place' });
+  });
+});
+
+describe('placeInkast', () => {
+  const HALF_W = COURT.width / 2;
+  const HALF_L = COURT.length / 2;
+
+  test('a spot inside the opponent half: stood exactly there', () => {
+    expect(placeInkast({ x: 1.3, z: -2.4 }, [])).toEqual({ at: { x: 1.3, z: -2.4 }, clamped: false });
   });
 
-  test('out twice over a sideline: placed on the court', () => {
-    const v = judgeInkast({ x: -3.5, z: -2 }, 2, []);
-    expect(v).toEqual({ kind: 'penalty', at: { x: -(COURT.width / 2 - KUBB_SIZE.w / 2), z: -BATON.length } });
+  test.each([
+    ['in the thrower’s own half', { x: 0.8, z: 1.5 }, { x: 0.8, z: -KUBB_SIZE.d / 2 }],
+    ['past the far baseline', { x: -1, z: -6 }, { x: -1, z: -HALF_L + KUBB_SIZE.d / 2 }],
+    ['over a sideline', { x: 4, z: -2 }, { x: HALF_W - KUBB_SIZE.w / 2, z: -2 }],
+    ['off a corner', { x: -9, z: 9 }, { x: -(HALF_W - KUBB_SIZE.w / 2), z: -KUBB_SIZE.d / 2 }],
+  ])('a spot %s: pulled to the nearest spot inside it', (_, spot, at) => {
+    expect(placeInkast(spot, [])).toEqual({ at, clamped: true });
   });
 
-  test('penalty spot already taken: nudged sideways', () => {
-    const v = judgeInkast({ x: 0.5, z: 1 }, 2, [{ x: 0.5, z: -BATON.length }]);
-    if (v.kind !== 'penalty') throw new Error(v.kind);
-    expect(v.at.z).toBe(-BATON.length);
-    expect(Math.abs(v.at.x - 0.5)).toBeGreaterThanOrEqual(0.15 - 1e-9);
+  test('a spot on top of another piece: nudged sideways until clear', () => {
+    const { at } = placeInkast({ x: 0.5, z: -1 }, [{ x: 0.5, z: -1 }]);
+    expect(at.z).toBe(-1);
+    expect(Math.abs(at.x - 0.5)).toBeGreaterThanOrEqual(0.15 - 1e-9);
   });
 });
 

@@ -56,7 +56,7 @@ export const LESSONS: readonly Lesson[] = [
     title: 'インカスト',
     lines: [
       '自分のクッブが倒されたら、次のターンのはじめに相手陣地（センターラインの向こう）へ投げ入れます。これが「インカスト」です。',
-      '入ったクッブはその場に立てられ「フィールドクッブ」になります。場外なら1回だけ投げ直せます。',
+      '入ったクッブはその場に立てられ「フィールドクッブ」になります。場外なら1回だけ投げ直せ、2回続けて場外なら相手陣地の好きな場所に置きます。',
     ],
     goal: '倒された2本を相手陣地に投げ入れる（2回続けて場外ならやり直し）',
     // Two of the player's kubbs were felled last turn: they wait to be thrown into the opponent half.
@@ -101,7 +101,7 @@ export const LESSONS: readonly Lesson[] = [
 export type Progress = { kind: 'playing' } | { kind: 'cleared' } | { kind: 'failed'; reason: string };
 
 /**
- * Judges `match`, set up from `lesson`, as it stands. A foul or an inkast placed after going out twice
+ * Judges `match`, set up from `lesson`, as it stands. A foul or an inkast kubb going out twice in a row
  * fails the lesson even if it reached the goal; otherwise reaching it clears the lesson, and running
  * out of batons without reaching it fails.
  */
@@ -109,7 +109,7 @@ export function progress(lesson: Lesson, match: Match): Progress {
   if (match.rules.winner?.by === 'foul') {
     return { kind: 'failed', reason: 'クッブが残っているのにキングを倒したので反則負けです' };
   }
-  if (match.inkastPenalties > 0) {
+  if (match.inkastPlacements > 0) {
     return { kind: 'failed', reason: '2回続けて場外になりました。センターラインの向こうを狙いましょう' };
   }
   if (lesson.reached(match)) return { kind: 'cleared' };

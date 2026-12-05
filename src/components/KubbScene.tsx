@@ -11,7 +11,10 @@ import {
   MeshBasicMaterial,
   Object3D,
   PerspectiveCamera,
+  Plane,
   PlaneGeometry,
+  Raycaster,
+  Vector2,
   Vector3,
 } from 'three';
 
@@ -70,6 +73,13 @@ const BAND_OPACITY = 0.45;
 const LANDING_FILL_OPACITY = 0.3;
 /** Smallest half-size of the landing area drawn, m, so a soft throw's area stays visible. */
 const MIN_LANDING_RADIUS = 0.05;
+/** While an inkast kubb is placed by hand: the view looks down on the opponent half from this direction. */
+const PLACE_LOOK = new Vector3(0, 0, -COURT.length / 4);
+const PLACE_FROM = new Vector3(0, 0.88, 0.47).normalize();
+/** Room kept around the opponent half in that view, m. */
+const PLACE_MARGIN = 0.5;
+/** The ground, for finding where on the court a point on screen lies. */
+const GROUND = new Plane(new Vector3(0, 1, 0), 0);
 
 /**
  * What to draw on a held throw: the full arc, landing and roll. An arc with a `spread` also shows the
@@ -87,7 +97,15 @@ export interface SceneView {
   dragging: boolean;
   /** The match is left for the menu: the physics stands still until it is resumed. */
   paused: boolean;
+  /**
+   * An inkast kubb that went out twice is being placed by hand: the camera looks down on the opponent
+   * half and the kubb is shown at `at`, once a spot is picked. Null otherwise.
+   */
+  placing: { at: Spot | null } | null;
 }
+
+/** The point on the ground under a point on screen, in pixels from the canvas' top-left corner; null off the ground. */
+export type GroundAt = (x: number, y: number) => Spot | null;
 
 /** Where the thrower is on screen, in pixels from the canvas' top-left corner. */
 export interface ThrowerOnScreen {
@@ -110,6 +128,8 @@ interface Props {
   columns: readonly Spot[];
   /** Filled every frame with where the thrower is on screen, or null while they cannot be moved. */
   throwerOnScreen: MutableRefObject<ThrowerOnScreen | null>;
+  /** Filled with a function that finds the point on the ground under a point on screen. */
+  groundAt: MutableRefObject<GroundAt | null>;
 }
 
 export function KubbScene(props: Props) {
@@ -126,7 +146,7 @@ export function KubbScene(props: Props) {
   );
 }
 
-function Simulation({ world, view, onSettled, thrower, throwerOnScreen: throwerOnScreenRef }: Props) {
+function Simulation({ world, view, onSettled, thrower, throwerOnScreen: throwerOnScreenRef, groundAt: groundAtRef }: Props) {
   const objects = useRef<(Object3D | null)[]>([]);
   const batonObject = useRef<Object3D>(null);
   const flightDots = useRef<(Object3D | null)[]>([]);
@@ -139,6 +159,9 @@ function Simulation({ world, view, onSettled, thrower, throwerOnScreen: throwerO
   const stand = useRef<Object3D>(null);
   const advantageLine = useRef<Object3D>(null);
   const inkastZone = useRef<Object3D>(null);
+  const placedKubb = useRef<Object3D>(null);
+  /** The camera and canvas size as of the last frame, for `groundAt`. */
+  const screen = useRef<{ camera: Camera; size: { width: number; height: number } } | null>(null);
   const throwerBody = useRef<Group>(null);
   const throwerArm = useRef<Group>(null);
   /** Clock time the projectile last left the hand, or null while it is held. */
@@ -164,9 +187,23 @@ function Simulation({ world, view, onSettled, thrower, throwerOnScreen: throwerO
   useLayoutEffect(() => {
     settledRef.current = onSettled;
   });
+  useEffect(() => {
+    const raycaster = new Raycaster();
+    const pointer = new Vector2();
+    const hit = new Vector3();
+    groundAtRef.current = (x, y) => {
+      if (!screen.current) return null;
+      const { camera, size } = screen.current;
+      pointer.set((x / size.width) * 2 - 1, 1 - (y / size.height) * 2);
+      raycaster.setFromCamera(pointer, camera);
+      return raycaster.ray.intersectPlane(GROUND, hit) ? { x: hit.x, z: hit.z } : null;
+    };
+    return () => void (groundAtRef.current = null);
+  }, [groundAtRef]);
 
   useFrame(({ camera, clock, size }, delta) => {
-    const { preview, zoom, dragging, paused } = view();
+    const { preview, zoom, dragging, paused, placing } = view();
+    screen.current = { camera, size };
     const dt = Math.min(delta, MAX_FRAME_DT);
     if (!paused && world.step(dt)) settledRef.current();
 
@@ -177,7 +214,11 @@ function Simulation({ world, view, onSettled, thrower, throwerOnScreen: throwerO
     const handZ = line + HOLD.behind;
     const throwingKubb = world.projectile !== world.baton;
     markMaterial.color.set(THROW_KIND[throwingKubb ? 'inkast' : 'baton'].color);
-    if (inkastZone.current) inkastZone.current.visible = throwingKubb && world.state === 'holding';
+    if (inkastZone.current) inkastZone.current.visible = (throwingKubb && world.state === 'holding') || placing !== null;
+    if (placedKubb.current) {
+      placedKubb.current.visible = placing?.at != null;
+      if (placing?.at) placedKubb.current.position.set(placing.at.x, 0, placing.at.z);
+    }
     const holding = world.state === 'holding';
     const shown = holding ? preview : null;
     const aim = shown?.aim ?? null;
@@ -212,8 +253,12 @@ function Simulation({ world, view, onSettled, thrower, throwerOnScreen: throwerO
     // While pulling, turn toward where the throw would land.
     const zooming = zoom && !following && land !== null;
     if (zooming) homeLook.lerp(scratch.look.set(land.x, 0, land.z), ZOOM_LOOK);
-    const goal = following ? scratch.goal.set(b.x, 0, b.z).add(FOLLOW_OFFSET) : home;
-    const goalLook = following ? scratch.look.set(b.x, b.y * 0.5, b.z - 1) : homeLook;
+    const goal = placing
+      ? placeCamera(size, scratch.goal)
+      : following
+        ? scratch.goal.set(b.x, 0, b.z).add(FOLLOW_OFFSET)
+        : home;
+    const goalLook = placing ? PLACE_LOOK : following ? scratch.look.set(b.x, b.y * 0.5, b.z - 1) : homeLook;
     const t = 1 - Math.exp(-3 * dt);
     camera.position.lerp(goal, t);
     look.current.lerp(goalLook, t);
@@ -264,6 +309,17 @@ function Simulation({ world, view, onSettled, thrower, throwerOnScreen: throwerO
         <planeGeometry args={[COURT.width, COURT.length / 2]} />
         <meshBasicMaterial color={THROW_KIND.inkast.color} transparent opacity={0.22} />
       </mesh>
+      {/* An inkast kubb being placed by hand, where the player picked, ringed so it stands out from above. */}
+      <group ref={placedKubb} visible={false}>
+        <mesh position-y={KUBB_SIZE.h / 2}>
+          <boxGeometry args={[KUBB_SIZE.w, KUBB_SIZE.h, KUBB_SIZE.d]} />
+          <meshStandardMaterial color={WOOD} transparent opacity={0.85} />
+        </mesh>
+        <mesh rotation-x={-Math.PI / 2} position-y={0.004}>
+          <ringGeometry args={[0.12, 0.17, 24]} />
+          <meshBasicMaterial color={THROW_KIND.inkast.color} />
+        </mesh>
+      </group>
       <mesh ref={advantageLine} rotation-x={-Math.PI / 2} position-y={0.002} visible={false}>
         <planeGeometry args={[COURT.width, LINE_WIDTH * 1.5]} />
         <meshBasicMaterial color={ADVANTAGE_COLOR} />
@@ -310,6 +366,19 @@ function Simulation({ world, view, onSettled, thrower, throwerOnScreen: throwerO
       </group>
     </>
   );
+}
+
+/**
+ * Into `out`: where the camera goes to look down on the whole opponent half, from PLACE_FROM, far
+ * enough back that the half and PLACE_MARGIN around it fit the screen both ways.
+ */
+function placeCamera(size: { width: number; height: number }, out: Vector3): Vector3 {
+  const halfV = Math.tan(((FOV / 2) * Math.PI) / 180);
+  const halfH = halfV * (size.width / Math.max(1, size.height));
+  const across = COURT.width / 2 + PLACE_MARGIN;
+  const along = COURT.length / 4 + PLACE_MARGIN;
+  const distance = Math.max(across / halfH, along / halfV);
+  return out.copy(PLACE_FROM).multiplyScalar(distance).add(PLACE_LOOK);
 }
 
 function copyTransform(body: Body, object: Object3D | null) {

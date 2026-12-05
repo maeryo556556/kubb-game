@@ -100,12 +100,17 @@ function standFor(target: Spot, lineZ: number, king: Spot | null): Stand {
   return best;
 }
 
-function planInkast(lineZ: number, roll: RollModel, random: Random): Aim {
+/** Where the CPU wants an inkast kubb: what it aims a throw at, and where it places one that went out twice. */
+export function planPlacement(random: Random = Math.random): Spot {
   const side = random() < 0.5 ? -1 : 1;
-  const target: Spot = {
+  return {
     x: side * (INKAST_KING_GAP + random() * (INKAST_MAX_X - INKAST_KING_GAP)),
     z: INKAST_Z.min + random() * (INKAST_Z.max - INKAST_Z.min),
   };
+}
+
+function planInkast(lineZ: number, roll: RollModel, random: Random): Aim {
+  const target = planPlacement(random);
   const x = clamp(target.x, -THROW.maxStandX, THROW.maxStandX);
   const o = throwOrigin(x, lineZ);
   const aim = { x, yaw: Math.atan2(target.x - o.x, o.z - target.z), pitch: INKAST_PITCH };
