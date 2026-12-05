@@ -1,9 +1,31 @@
 import { Canvas, useFrame } from '@react-three/fiber/native';
 import { MutableRefObject, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { Body } from 'cannon-es';
-import { Camera, Group, MeshBasicMaterial, Object3D, PerspectiveCamera, PlaneGeometry, Vector3 } from 'three';
+import {
+  BufferAttribute,
+  BufferGeometry,
+  Camera,
+  DoubleSide,
+  Group,
+  Mesh,
+  MeshBasicMaterial,
+  Object3D,
+  PerspectiveCamera,
+  PlaneGeometry,
+  Vector3,
+} from 'three';
 
-import { Aim, BATON, COURT, HOLD, KUBB_SIZE, PLAYER_BASELINE_Z, previewTrajectory } from '../game/court';
+import {
+  Aim,
+  BATON,
+  COURT,
+  HOLD,
+  KUBB_SIZE,
+  PLAYER_BASELINE_Z,
+  ThrowSpread,
+  previewTrajectory,
+  spreadPreview,
+} from '../game/court';
 import { Character } from '../game/characters';
 import { KubbWorld } from '../game/KubbWorld';
 import type { Spot } from '../game/rules';
@@ -42,12 +64,20 @@ const ZOOM_LOOK = 0.6;
 const DASH = { length: 0.16, gap: 0.14, width: 0.025 } as const;
 /** Thrower's height and half width for the screen box a drag can grab, m. */
 const THROWER_BOX = { height: 1.6, halfWidth: 0.32 } as const;
+/** Points along each edge of the spread band, after the hand. */
+const BAND_POINTS = 16;
+/** Opacity of the spread band and of the landing area's fill. */
+const BAND_OPACITY = 0.45;
+const LANDING_FILL_OPACITY = 0.3;
+/** Smallest half-size of the landing area drawn, m, so a soft throw's area stays visible. */
+const MIN_LANDING_RADIUS = 0.05;
 
 /**
  * What to draw on a held throw: only the direction while the throw is being set up, or the full arc,
- * landing and roll once a power is chosen.
+ * landing and roll once a power is chosen. An arc with a `spread` also shows the band the throw may
+ * stray within and the area it may land in; one without is drawn as exact.
  */
-export type Preview = { kind: 'direction'; yaw: number } | { kind: 'arc'; aim: Aim };
+export type Preview = { kind: 'direction'; yaw: number } | { kind: 'arc'; aim: Aim; spread: ThrowSpread | null };
 
 /** What the scene shows of the throw being set up; read every frame. */
 export interface SceneView {
@@ -102,6 +132,10 @@ function Simulation({ world, view, onSettled, thrower, throwerOnScreen: throwerO
   const flightDots = useRef<(Object3D | null)[]>([]);
   const rollDots = useRef<(Object3D | null)[]>([]);
   const landing = useRef<Object3D>(null);
+  const band = useRef<Mesh>(null);
+  const landingArea = useRef<Object3D>(null);
+  /** What the spread band and area were last laid out for, so they are redone only when the aim moves. */
+  const spreadFor = useRef<string | null>(null);
   const arrow = useRef<Object3D>(null);
   const stand = useRef<Object3D>(null);
   const advantageLine = useRef<Object3D>(null);
@@ -125,6 +159,8 @@ function Simulation({ world, view, onSettled, thrower, throwerOnScreen: throwerO
   // The aim arrow and landing ring take the colour of the throw in hand: a baton or a kubb to throw in.
   const markMaterial = useMemo(() => new MeshBasicMaterial({ transparent: true, opacity: 0.85 }), []);
   useEffect(() => () => markMaterial.dispose(), [markMaterial]);
+  const bandGeometry = useMemo(() => makeBandGeometry(BAND_POINTS + 1), []);
+  useEffect(() => () => bandGeometry.dispose(), [bandGeometry]);
   const settledRef = useRef(onSettled);
   useLayoutEffect(() => {
     settledRef.current = onSettled;
@@ -146,7 +182,9 @@ function Simulation({ world, view, onSettled, thrower, throwerOnScreen: throwerO
     const { preview, zoom, dragging } = view();
     const shown = holding ? preview : null;
     const aim = shown?.kind === 'arc' ? shown.aim : null;
+    const spread = shown?.kind === 'arc' ? shown.spread : null;
     const land = showPreview(aim, line, world.ground.roll, flightDots.current, rollDots.current, landing.current);
+    showSpread(spread, aim, line, spreadFor, band.current, landingArea.current, landing.current, flightDots.current);
     if (arrow.current) {
       arrow.current.visible = shown?.kind === 'direction';
       if (shown?.kind === 'direction') {
@@ -262,6 +300,31 @@ function Simulation({ world, view, onSettled, thrower, throwerOnScreen: throwerO
       <mesh ref={landing} rotation-x={-Math.PI / 2} visible={false} material={markMaterial}>
         <ringGeometry args={[0.12, 0.17, 24]} />
       </mesh>
+      {/* A baton's spread: the band its flight may take and the ellipse it may land in. */}
+      <mesh ref={band} geometry={bandGeometry} visible={false} frustumCulled={false} renderOrder={1}>
+        <meshBasicMaterial
+          color={THROW_KIND.baton.color}
+          transparent
+          opacity={BAND_OPACITY}
+          side={DoubleSide}
+          depthWrite={false}
+        />
+      </mesh>
+      {/* A unit circle, scaled to the area: x across the aim, y along it once laid flat. */}
+      <group ref={landingArea} visible={false}>
+        <mesh rotation-x={-Math.PI / 2} position-y={0.004} renderOrder={1}>
+          <circleGeometry args={[1, 40]} />
+          <meshBasicMaterial
+            color={THROW_KIND.baton.color}
+            transparent
+            opacity={LANDING_FILL_OPACITY}
+            depthWrite={false}
+          />
+        </mesh>
+        <mesh rotation-x={-Math.PI / 2} position-y={0.005} material={markMaterial}>
+          <ringGeometry args={[0.9, 1, 40]} />
+        </mesh>
+      </group>
     </>
   );
 }
@@ -330,6 +393,62 @@ function showPreview(
     if (land) landing.position.set(land.x, 0.004, land.z);
   }
   return land;
+}
+
+/** A strip of `points` pairs of vertices, each pair joined to the next by two triangles. */
+function makeBandGeometry(points: number): BufferGeometry {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(points * 2 * 3), 3));
+  const index: number[] = [];
+  for (let i = 0; i < points - 1; i++) {
+    const a = i * 2;
+    index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+  }
+  geometry.setIndex(index);
+  return geometry;
+}
+
+/**
+ * Shows the spread band and landing area for `aim` thrown with `spread`, in place of the flight dots and
+ * landing ring, or hides them for an exact throw or no throw. The spread is only worked out again when
+ * the aim moves.
+ */
+function showSpread(
+  spread: ThrowSpread | null,
+  aim: Aim | null,
+  line: number,
+  laidOutFor: MutableRefObject<string | null>,
+  band: Mesh | null,
+  area: Object3D | null,
+  ring: Object3D | null,
+  flightDots: (Object3D | null)[],
+) {
+  const on = !!(spread && aim);
+  if (band) band.visible = on;
+  if (area) area.visible = on;
+  if (!spread || !aim) return;
+  if (ring) ring.visible = false;
+  flightDots.forEach((dot) => dot && (dot.visible = false));
+
+  const key = [aim.x, aim.yaw, aim.pitch, aim.power, line, spread.yaw, spread.pitch, spread.power].join();
+  if (laidOutFor.current === key) return;
+  laidOutFor.current = key;
+  const { left, right, landing } = spreadPreview(aim, line, spread, BAND_POINTS);
+
+  if (band) {
+    const position = band.geometry.getAttribute('position') as BufferAttribute;
+    left.forEach((l, i) => {
+      const r = right[i];
+      position.setXYZ(i * 2, l.x, Math.max(l.y, 0.01), l.z);
+      position.setXYZ(i * 2 + 1, r.x, Math.max(r.y, 0.01), r.z);
+    });
+    position.needsUpdate = true;
+  }
+  if (area) {
+    area.position.set(landing.x, 0, landing.z);
+    area.rotation.y = -landing.yaw;
+    area.scale.set(Math.max(landing.across, MIN_LANDING_RADIUS), 1, Math.max(landing.along, MIN_LANDING_RADIUS));
+  }
 }
 
 /** A dotted line from the throwing line down the column of each of the opponent's baseline kubbs. */

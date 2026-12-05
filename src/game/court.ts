@@ -95,16 +95,28 @@ export interface ThrowSpread {
  */
 export const PLAYER_SPREAD: ThrowSpread = { yaw: Math.PI / 180, power: 0.015, pitch: Math.PI / 180 };
 
-/** `aim` as actually thrown: each of yaw, pitch and power off by up to `spread`, kept within range. */
-export function scatter(aim: Aim, spread: ThrowSpread, random: () => number = Math.random): Aim {
-  const off = (max: number) => (random() * 2 - 1) * max;
+/** How far into its spread each of yaw, pitch and power is thrown, each in [-1, 1]. */
+export interface SpreadShare {
+  yaw: number;
+  pitch: number;
+  power: number;
+}
+
+/** `aim` off by `share` of `spread` in each of yaw, pitch and power, kept within range. */
+export function offsetAim(aim: Aim, spread: ThrowSpread, share: SpreadShare): Aim {
   const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
   return {
     x: aim.x,
-    yaw: clamp(aim.yaw + off(spread.yaw), -THROW.maxYaw, THROW.maxYaw),
-    pitch: clamp(aim.pitch + off(spread.pitch), THROW.minPitch, THROW.maxPitch),
-    power: clamp(aim.power + off(spread.power), 0, 1),
+    yaw: clamp(aim.yaw + share.yaw * spread.yaw, -THROW.maxYaw, THROW.maxYaw),
+    pitch: clamp(aim.pitch + share.pitch * spread.pitch, THROW.minPitch, THROW.maxPitch),
+    power: clamp(aim.power + share.power * spread.power, 0, 1),
   };
+}
+
+/** `aim` as actually thrown: each of yaw, pitch and power off by up to `spread`, kept within range. */
+export function scatter(aim: Aim, spread: ThrowSpread, random: () => number = Math.random): Aim {
+  const off = () => random() * 2 - 1;
+  return offsetAim(aim, spread, { yaw: off(), pitch: off(), power: off() });
 }
 
 export interface Vec3 {
@@ -146,6 +158,22 @@ export function launchVelocity(aim: Aim): Vec3 {
   };
 }
 
+/** Seconds from the hand until the baton's tip can first touch the grass, for launch velocity `v`. */
+function timeAloft(v: Vec3): number {
+  return (v.y + Math.sqrt(v.y * v.y + 2 * GRAVITY * DROP)) / GRAVITY;
+}
+
+/** `points` evenly timed points of the drag-free flight from the hand, the last where the baton comes down. */
+export function flightArc(aim: Aim, lineZ: number, points: number): Vec3[] {
+  const v = launchVelocity(aim);
+  const o = throwOrigin(aim.x, lineZ);
+  const flightTime = timeAloft(v);
+  return Array.from({ length: points }, (_, i) => {
+    const t = (flightTime * (i + 1)) / points;
+    return { x: o.x + v.x * t, y: o.y + v.y * t - 0.5 * GRAVITY * t * t, z: o.z + v.z * t };
+  });
+}
+
 export interface Trajectory {
   /** Drag-free flight from the hand until the baton's tip can reach the ground. */
   flight: Vec3[];
@@ -169,12 +197,8 @@ export function previewTrajectory(
   rollPoints = 8,
 ): Trajectory {
   const v = launchVelocity(aim);
-  const o = throwOrigin(aim.x, lineZ);
-  const flightTime = (v.y + Math.sqrt(v.y * v.y + 2 * GRAVITY * DROP)) / GRAVITY;
-  const flight = Array.from({ length: flightPoints }, (_, i) => {
-    const t = (flightTime * (i + 1)) / flightPoints;
-    return { x: o.x + v.x * t, y: o.y + v.y * t - 0.5 * GRAVITY * t * t, z: o.z + v.z * t };
-  });
+  const flightTime = timeAloft(v);
+  const flight = flightArc(aim, lineZ, flightPoints);
 
   const land = flight[flight.length - 1];
   const horizontal = Math.hypot(v.x, v.z);
@@ -188,4 +212,71 @@ export function previewTrajectory(
     return { x: land.x + dir.x * d, y: 0, z: land.z + dir.z * d };
   });
   return { flight, roll: slide, flightTime, rollTime: slideSpeed / roll.decel };
+}
+
+/**
+ * Where a scattered throw can come down, as an ellipse on the grass: centred at (`x`, `z`), with
+ * half-lengths `along` the aim (turned `yaw` from -Z) and `across` it.
+ */
+export interface LandingArea {
+  x: number;
+  z: number;
+  yaw: number;
+  along: number;
+  across: number;
+}
+
+/** What a throw with `spread` may do: the band its flight may take, and where it may land. */
+export interface SpreadPreview {
+  /** The flight arcs at the left and right edges of the yaw spread, each starting at the hand. */
+  left: Vec3[];
+  right: Vec3[];
+  landing: LandingArea;
+}
+
+const SHARES = [-1, 0, 1] as const;
+
+/**
+ * The spread of `aim` thrown with `spread`, for the aim preview. The band's edges are the flights
+ * turned fully left and right. The landing ellipse is fitted to the landings of every throw off by
+ * -1, 0 or 1 of the spread in each of yaw, pitch and power, measured along and across the aim; it is
+ * the ellipse through the corners of their bounding box, so it holds every landing between them.
+ */
+export function spreadPreview(aim: Aim, lineZ: number, spread: ThrowSpread, flightPoints: number): SpreadPreview {
+  const o = throwOrigin(aim.x, lineZ);
+  const edge = (yaw: number) => [o, ...flightArc(offsetAim(aim, spread, { yaw, pitch: 0, power: 0 }), lineZ, flightPoints)];
+
+  const dir = { x: Math.sin(aim.yaw), z: -Math.cos(aim.yaw) };
+  let minAlong = Infinity;
+  let maxAlong = -Infinity;
+  let minAcross = Infinity;
+  let maxAcross = -Infinity;
+  for (const yaw of SHARES) {
+    for (const pitch of SHARES) {
+      for (const power of SHARES) {
+        const [land] = flightArc(offsetAim(aim, spread, { yaw, pitch, power }), lineZ, 1);
+        const dx = land.x - o.x;
+        const dz = land.z - o.z;
+        const along = dx * dir.x + dz * dir.z;
+        const across = dx * -dir.z + dz * dir.x;
+        minAlong = Math.min(minAlong, along);
+        maxAlong = Math.max(maxAlong, along);
+        minAcross = Math.min(minAcross, across);
+        maxAcross = Math.max(maxAcross, across);
+      }
+    }
+  }
+  const midAlong = (minAlong + maxAlong) / 2;
+  const midAcross = (minAcross + maxAcross) / 2;
+  return {
+    left: edge(-1),
+    right: edge(1),
+    landing: {
+      x: o.x + dir.x * midAlong - dir.z * midAcross,
+      z: o.z + dir.z * midAlong + dir.x * midAcross,
+      yaw: aim.yaw,
+      along: (Math.SQRT2 * (maxAlong - minAlong)) / 2,
+      across: (Math.SQRT2 * (maxAcross - minAcross)) / 2,
+    },
+  };
 }
