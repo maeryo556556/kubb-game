@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import { Aim } from '../game/court';
-import { planThrow } from '../game/cpu';
+import { planPlacement, planThrow } from '../game/cpu';
 import { Match } from '../game/Match';
 import { Team } from '../game/rules';
 
@@ -12,8 +12,8 @@ const NEXT_THROW_MS = 1200;
 const HAND_OVER_MS = 1600;
 
 /**
- * Plays `cpu`'s turns on `match`: aims and throws each inkast kubb and baton, picks up the baton
- * after each throw, and hands the turn back. Returns the aim the computer is about to throw, for the
+ * Plays `cpu`'s turns on `match`: aims and throws each inkast kubb and baton, places a kubb that went
+ * out twice, picks up the baton after each throw, and hands the turn back. Returns the aim the computer is about to throw, for the
  * preview, or null. Pass null as `cpu` for a game between two people.
  */
 export function useCpuPlayer(match: Match, cpu: Team | null): Aim | null {
@@ -33,6 +33,9 @@ export function useCpuPlayer(match: Match, cpu: Team | null): Aim | null {
           setAim(next);
           after(SHOW_AIM_MS, () => match.throw(next));
         });
+        break;
+      case 'placing':
+        after(THINK_MS, () => match.place(planPlacement()));
         break;
       case 'settled':
         after(NEXT_THROW_MS, () => match.nextThrow());

@@ -134,7 +134,7 @@ describe('judging', () => {
     throwWith(m, () => m.world.piece('a0').body.position.set(0, 0.075, 2));
     throwWith(m, () => m.world.piece('a0').body.position.set(0, 0.075, 2));
     m.load(l.position());
-    expect(m.inkastPenalties).toBe(0);
+    expect(m.inkastPlacements).toBe(0);
     expect(m.rules.inkast).toEqual(['a0', 'a1']);
     expect(progress(l, m)).toEqual({ kind: 'playing' });
   });

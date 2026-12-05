@@ -5,8 +5,9 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { CharacterSelect } from './src/components/CharacterSelect';
 import { HitEffect } from './src/components/HitEffect';
 import { BatonIcons, InkastIcons, KubbIcons, SquadIcons } from './src/components/HudIcons';
-import { KubbScene, SceneView, ThrowerOnScreen } from './src/components/KubbScene';
+import { GroundAt, KubbScene, SceneView, ThrowerOnScreen } from './src/components/KubbScene';
 import { PitchControl } from './src/components/PitchControl';
+import { PlaceOnCourt } from './src/components/PlaceOnCourt';
 import { PullAim, PullToThrow, StandDrag } from './src/components/PullToThrow';
 import { HELP_BUTTON_SIZE, HelpButton } from './src/components/HelpButton';
 import { PracticeGuide } from './src/components/PracticeGuide';
@@ -23,7 +24,7 @@ import {
   scatter,
 } from './src/game/court';
 import { Match } from './src/game/Match';
-import { Team, TEAM_NAME, other } from './src/game/rules';
+import { Spot, Team, TEAM_NAME, other, placeInkast } from './src/game/rules';
 import { DEFAULT_STAGE, GROUNDS, STAGES, StageId, stageName } from './src/game/stages';
 import { LESSONS, progress as judge } from './src/game/tutorial';
 import { useCpuPlayer } from './src/hooks/useCpuPlayer';
@@ -107,6 +108,11 @@ export default function App() {
   const [thrownPower, setThrownPower] = useState<number | null>(null);
   // Updated on every pointer move; a ref, so pulling does not re-render the app or the 3D scene.
   const pull = useRef<PullAim | null>(null);
+  /**
+   * The spot picked for an inkast kubb that went out twice, and whether the pick was outside the opponent
+   * half and pulled inside it; null until the court is tapped.
+   */
+  const [placement, setPlacement] = useState<{ at: Spot; clamped: boolean } | null>(null);
 
   const canThrow =
     teams !== null && !paused && phase === 'aiming' && !cpuTurn && (progress === null || progress.kind === 'playing');
@@ -114,6 +120,10 @@ export default function App() {
   const resumable = mode !== null && cast !== null && phase !== 'over';
   const canPull = canThrow && !pitchOpen;
   const inkast = match.throwing === 'inkast';
+  const canPlace =
+    teams !== null && !paused && phase === 'placing' && !cpuTurn && (progress === null || progress.kind === 'playing');
+  // A pick belongs to the kubb being placed: drop it once that kubb is down.
+  if (phase !== 'placing' && placement !== null) setPlacement(null);
 
   // The computer moves the thrower while it aims; put them back where the player left them.
   useEffect(() => {
@@ -128,25 +138,32 @@ export default function App() {
   }
 
   // The 3D scene reads the view every frame; this ref hands it the latest state without re-rendering it.
-  const live = useRef({ setup, canThrow, cpuAim, standing, inkast, paused });
+  const placing = phase === 'placing' ? { at: placement?.at ?? null } : null;
+  const live = useRef({ setup, canThrow, cpuAim, standing, inkast, paused, placing });
   useLayoutEffect(() => {
-    live.current = { setup, canThrow, cpuAim, standing, inkast, paused };
+    live.current = { setup, canThrow, cpuAim, standing, inkast, paused, placing };
   });
   // Nothing is previewed until a pull starts; the arc appears once a pull chooses a power and
   // direction, and the camera narrows onto it. The arc is what the player aims for: batons stray
   // from it by up to PLAYER_SPREAD, so their arc is drawn as the band and area that spread covers. A
   // kubb thrown in goes exactly where aimed, and so does the CPU's arc, which shows its intent.
   const view = useCallback((): SceneView => {
-    const { setup, canThrow, cpuAim, standing, inkast, paused } = live.current;
-    if (cpuAim) return { preview: { aim: cpuAim, spread: null }, zoom: false, dragging: false, paused };
-    if (!canThrow) return { preview: null, zoom: false, dragging: false, paused };
-    if (pull.current === null) return { preview: null, zoom: false, dragging: standing, paused };
+    const { setup, canThrow, cpuAim, standing, inkast, paused, placing } = live.current;
+    if (cpuAim) return { preview: { aim: cpuAim, spread: null }, zoom: false, dragging: false, paused, placing };
+    if (!canThrow) return { preview: null, zoom: false, dragging: false, paused, placing };
+    if (pull.current === null) return { preview: null, zoom: false, dragging: standing, paused, placing };
     const aim = { ...setup, ...pull.current };
-    return { preview: { aim, spread: inkast ? null : PLAYER_SPREAD }, zoom: true, dragging: false, paused };
+    return { preview: { aim, spread: inkast ? null : PLAYER_SPREAD }, zoom: true, dragging: false, paused, placing };
   }, []);
 
   // The scene writes where the thrower is on screen every frame; a press inside that box drags them.
   const throwerOnScreen = useRef<ThrowerOnScreen | null>(null);
+  const groundAt = useRef<GroundAt | null>(null);
+  /** A tap or drag on the court while placing: the spot under it, pulled inside the opponent half. */
+  const pickSpot = (x: number, y: number) => {
+    const spot = groundAt.current?.(x, y);
+    if (spot) setPlacement(placeInkast(spot, world.occupiedSpots(rules.inkast[0])));
+  };
   const grabThrower = (x: number, y: number): StandDrag | null => {
     const box = throwerOnScreen.current;
     if (
@@ -221,12 +238,14 @@ export default function App() {
         stage={stage}
         columns={columns}
         throwerOnScreen={throwerOnScreen}
+        groundAt={groundAt}
       />
       {/* Pulling anywhere off the HUD sets the power and direction; letting go throws. Pressing on the
           thrower drags them along the line instead. */}
       {canPull && (
         <PullToThrow onPull={(p) => void (pull.current = p)} onRelease={throwWith} grab={grabThrower} />
       )}
+      {canPlace && <PlaceOnCourt onPick={pickSpot} />}
       {match.hit && <HitEffect key={version} hit={match.hit} />}
       {canThrow && (
         <PitchControl
@@ -276,7 +295,9 @@ export default function App() {
             <View style={[styles.hudSection, styles.hudDivider]}>
               {inkast ? (
                 <>
-                  <Text style={styles.hudLine}>インカスト{match.inkastTry === 2 ? '（投げ直し）' : ''}</Text>
+                  <Text style={styles.hudLine}>
+                    インカスト{phase === 'placing' ? '（置く場所を選択）' : match.inkastTry === 2 ? '（投げ直し）' : ''}
+                  </Text>
                   <InkastIcons count={rules.inkast.length} color={TEAM_COLOR[other(turn)]} />
                 </>
               ) : (
@@ -321,6 +342,25 @@ export default function App() {
                   : 'バトンを上へ引っ張って投げる（距離＝パワー、左右の傾き＝向き）\nキャラクターを左右にドラッグして立ち位置を変える'}
           </Text>
         )}
+        {canPlace && (
+          <>
+            <Text style={styles.hint}>
+              {placement === null
+                ? '相手陣地（紫のエリア）をタップして置く場所を選ぶ\nドラッグで位置を調整できます'
+                : placement.clamped
+                  ? '相手陣地の外は選べません：いちばん近い陣地内に寄せました'
+                  : 'ドラッグで位置を調整して、確定してください'}
+            </Text>
+            <Pressable
+              style={[styles.button, styles.primary, placement === null && styles.disabled]}
+              disabled={placement === null}
+              onPress={() => placement && match.place(placement.at)}
+            >
+              <Text style={styles.buttonText}>ここに置く</Text>
+            </Pressable>
+          </>
+        )}
+        {cpuTurn && phase === 'placing' && <Text style={styles.hint}>CPUがクッブを置く場所を選んでいます…</Text>}
         {cpuTurn && phase === 'aiming' && (
           <Text style={styles.hint}>{inkast ? 'CPUがクッブを投げ入れます…' : 'CPUがバトンで狙っています…'}</Text>
         )}
@@ -505,6 +545,7 @@ const styles = StyleSheet.create({
   notice: { backgroundColor: 'rgba(160,60,20,0.8)', fontWeight: '700' },
   button: { backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 12, paddingHorizontal: 18, paddingVertical: 10 },
   primary: { backgroundColor: '#e0662f' },
+  disabled: { opacity: 0.45 },
   resume: { backgroundColor: '#2f9e5a' },
   buttonText: { color: '#fff', fontSize: 16, fontWeight: '700' },
   resultLayer: {

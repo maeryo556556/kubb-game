@@ -1,5 +1,5 @@
 import { ThrowSpread, scatter } from '../court';
-import { aimAtKubb, planThrow } from '../cpu';
+import { aimAtKubb, planPlacement, planThrow } from '../cpu';
 import { Match } from '../Match';
 
 /** Deterministic PRNG (mulberry32), so a failing headless match can be replayed from its seed. */
@@ -66,6 +66,9 @@ export function playCpuMatch(
         if (match.notice) log.notices.push(match.notice);
         break;
       }
+      case 'placing':
+        match.place(planPlacement(random));
+        break;
       case 'settled':
         match.nextThrow();
         break;
