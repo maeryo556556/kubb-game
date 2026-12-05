@@ -1,5 +1,5 @@
-// Issue #65: a person's baton, aimed exactly at an opposing base kubb with the right power and angle,
-// should fell it about 40% of the time once PLAYER_SPREAD scatters it. Measured on the real physics.
+// Issues #65 and #79: a person's baton, aimed exactly at an opposing base kubb with the right power and angle,
+// should fell it about 30% of the time once PLAYER_SPREAD scatters it. Measured on the real physics.
 import { afterEach, expect, jest, test } from '@jest/globals';
 
 import { PLAYER_SPREAD } from '../court';
@@ -15,10 +15,10 @@ test('an exact baton at a base kubb always fells it', () => {
   expect(hits).toBe(throws);
 });
 
-test('a person’s baton aimed at a base kubb fells it about 40% of the time', () => {
+test('a person’s baton aimed at a base kubb fells it about 30% of the time', () => {
   // Frozen clock: the physics never drops a substep, so the seed replays the same throws anywhere.
   jest.spyOn(performance, 'now').mockReturnValue(0);
   const { hits, throws } = baseKubbHitRate(PLAYER_SPREAD, 60, 1);
-  expect(hits / throws).toBeGreaterThanOrEqual(0.35);
-  expect(hits / throws).toBeLessThanOrEqual(0.45);
+  expect(hits / throws).toBeGreaterThanOrEqual(0.25);
+  expect(hits / throws).toBeLessThanOrEqual(0.35);
 }, 120_000);
