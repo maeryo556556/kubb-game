@@ -82,8 +82,9 @@ export type StageId = (typeof STAGE_IDS)[number];
 
 export interface Stage {
   id: StageId;
-  name: string;
-  description: string;
+  /** A real place whose ground and scenery the stage takes after, e.g. 「立川・昭和記念公園」. */
+  place: string;
+  country: string;
   /** The ground the court is laid on here. */
   ground: GroundId;
   sky: string;
@@ -92,33 +93,38 @@ export interface Stage {
 export const STAGES: Record<StageId, Stage> = {
   tachikawa: {
     id: 'tachikawa',
-    name: '立川公園',
-    description: '木々に囲まれた公園の広場',
+    place: '立川・昭和記念公園',
+    country: '日本',
     ground: 'grass',
     sky: '#9fd3f5',
   },
   gotland: {
     id: 'gotland',
-    name: 'ゴットランド島',
-    description: 'Kubb 発祥の地。海と石灰岩の奇岩ラウクが見えるスウェーデンの島',
+    place: 'ゴットランド・フォーレ島',
+    country: 'スウェーデン',
     ground: 'sand',
     sky: '#b9d9ee',
   },
   snowfield: {
     id: 'snowfield',
-    name: '雪原',
-    description: '針葉樹の森に囲まれた、一面の銀世界',
+    place: 'リレハンメル',
+    country: 'ノルウェー',
     ground: 'snow',
     sky: '#cfdbe6',
   },
   garden: {
     id: 'garden',
-    name: '庭園',
-    description: '石灯籠と紅葉に彩られた日本庭園',
+    place: '金沢・兼六園',
+    country: '日本',
     ground: 'soil',
     sky: '#f3dcc0',
   },
 };
+
+/** How a stage is named wherever it is shown: 「立川・昭和記念公園（日本）」. */
+export function stageName(stage: Stage): string {
+  return `${stage.place}（${stage.country}）`;
+}
 
 export const STAGE_LIST: readonly Stage[] = STAGE_IDS.map((id) => STAGES[id]);
 
