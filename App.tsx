@@ -61,8 +61,13 @@ export default function App() {
   // Re-render whenever the match changes; the match itself is the state.
   const version = useSyncExternalStore(match.subscribe, () => match.version);
   const { world, rules, phase } = match;
-  /** null while choosing how to play. */
+  /** The mode of the match being set up or played; null before the first one is chosen. */
   const [mode, setMode] = useState<Mode | null>(null);
+  /**
+   * Whether the menu is open over the match. Opening it leaves the match as it is, paused, so
+   * 試合に戻る can pick it up again; only choosing a mode starts a new one.
+   */
+  const [menuOpen, setMenuOpen] = useState(true);
   /** Whether the rules tutorial is open over the menu. */
   const [learning, setLearning] = useState(false);
   /** Kept between matches; the scene shows it while it is being picked. */
@@ -72,7 +77,7 @@ export default function App() {
   const [cast, setCast] = useState<Record<Team, Squad> | null>(null);
   const label = LABELS[mode ?? 'versus'];
   const cpuTurn = mode === 'cpu' && rules.turn === CPU_TEAM;
-  const cpuAim = useCpuPlayer(match, mode === 'cpu' && cast ? CPU_TEAM : null);
+  const cpuAim = useCpuPlayer(match, mode === 'cpu' && cast && !menuOpen ? CPU_TEAM : null);
   const [setup, setSetup] = useState<Setup>({ x: INITIAL_AIM.x, pitch: INITIAL_AIM.pitch });
   /** Whether the pitch fan is out; no throw can be made while it is. */
   const [pitchOpen, setPitchOpen] = useState(false);
@@ -83,7 +88,9 @@ export default function App() {
   // Updated on every pointer move; a ref, so pulling does not re-render the app or the 3D scene.
   const pull = useRef<PullAim | null>(null);
 
-  const canThrow = cast !== null && phase === 'aiming' && !cpuTurn;
+  const canThrow = cast !== null && !menuOpen && phase === 'aiming' && !cpuTurn;
+  /** A match was started and has not been won yet: the menu offers to go back to it. */
+  const resumable = mode !== null && cast !== null && phase !== 'over';
   const canPull = canThrow && !pitchOpen;
   const inkast = match.throwing === 'inkast';
 
@@ -100,21 +107,21 @@ export default function App() {
   }
 
   // The 3D scene reads the view every frame; this ref hands it the latest state without re-rendering it.
-  const live = useRef({ setup, canThrow, cpuAim, standing, inkast });
+  const live = useRef({ setup, canThrow, cpuAim, standing, inkast, menuOpen });
   useLayoutEffect(() => {
-    live.current = { setup, canThrow, cpuAim, standing, inkast };
+    live.current = { setup, canThrow, cpuAim, standing, inkast, menuOpen };
   });
   // Nothing is previewed until a pull starts; the arc appears once a pull chooses a power and
   // direction, and the camera narrows onto it. The arc is what the player aims for: batons stray
   // from it by up to PLAYER_SPREAD, so their arc is drawn as the band and area that spread covers. A
   // kubb thrown in goes exactly where aimed, and so does the CPU's arc, which shows its intent.
   const view = useCallback((): SceneView => {
-    const { setup, canThrow, cpuAim, standing, inkast } = live.current;
-    if (cpuAim) return { preview: { aim: cpuAim, spread: null }, zoom: false, dragging: false };
-    if (!canThrow) return { preview: null, zoom: false, dragging: false };
-    if (pull.current === null) return { preview: null, zoom: false, dragging: standing };
+    const { setup, canThrow, cpuAim, standing, inkast, menuOpen: paused } = live.current;
+    if (cpuAim) return { preview: { aim: cpuAim, spread: null }, zoom: false, dragging: false, paused };
+    if (!canThrow) return { preview: null, zoom: false, dragging: false, paused };
+    if (pull.current === null) return { preview: null, zoom: false, dragging: standing, paused };
     const aim = { ...setup, ...pull.current };
-    return { preview: { aim, spread: inkast ? null : PLAYER_SPREAD }, zoom: true, dragging: false };
+    return { preview: { aim, spread: inkast ? null : PLAYER_SPREAD }, zoom: true, dragging: false, paused };
   }, []);
 
   // The scene writes where the thrower is on screen every frame; a press inside that box drags them.
@@ -156,13 +163,9 @@ export default function App() {
     setMode(next);
     setStageChosen(false);
     setCast(null);
+    setMenuOpen(false);
   };
-  const toMenu = () => {
-    match.restart();
-    setMode(null);
-    setStageChosen(false);
-    setCast(null);
-  };
+  const toMenu = () => setMenuOpen(true);
   const pickStage = (next: StageId) => {
     setStage(next);
     match.world.setGround(GROUNDS[STAGES[next].ground]);
@@ -312,18 +315,18 @@ export default function App() {
         </View>
       )}
 
-      {mode !== null && !stageChosen && (
+      {!menuOpen && mode !== null && !stageChosen && (
         <View style={styles.resultLayer}>
           <StageSelect
             stage={stage}
             onChange={pickStage}
             onDone={() => setStageChosen(true)}
-            onBack={() => setMode(null)}
+            onBack={toMenu}
           />
         </View>
       )}
 
-      {mode !== null && stageChosen && cast === null && (
+      {!menuOpen && mode !== null && stageChosen && cast === null && (
         <View style={styles.resultLayer}>
           <CharacterSelect
             pickers={PICKERS[mode]}
@@ -335,11 +338,21 @@ export default function App() {
         </View>
       )}
 
-      {mode === null && !learning && (
+      {menuOpen && !learning && (
         <View style={styles.resultLayer}>
           <View style={styles.resultCard}>
             <Text style={styles.resultTitle}>Kubb</Text>
-            <Text style={styles.resultSub}>対戦モードを選んでください</Text>
+            {resumable && (
+              <Pressable style={[styles.button, styles.menuButton, styles.resume]} onPress={() => setMenuOpen(false)}>
+                <Text style={styles.buttonText}>試合に戻る</Text>
+                <Text style={styles.menuSub}>
+                  {mode === 'cpu' ? 'CPU対戦' : '2人対戦'}・ターン {rules.turnNumber}の続きから
+                </Text>
+              </Pressable>
+            )}
+            <Text style={styles.resultSub}>
+              {resumable ? '新しく始める場合は対戦モードを選んでください' : '対戦モードを選んでください'}
+            </Text>
             <Pressable style={[styles.button, styles.menuButton, styles.primary]} onPress={() => choose('cpu')}>
               <Text style={styles.buttonText}>CPU対戦</Text>
               <Text style={styles.menuSub}>あなたが先手、CPUが後手</Text>
@@ -359,7 +372,7 @@ export default function App() {
         </View>
       )}
 
-      {mode === null && learning && (
+      {menuOpen && learning && (
         <View style={styles.resultLayer}>
           <RulesTutorial onClose={() => setLearning(false)} />
         </View>
@@ -438,6 +451,7 @@ const styles = StyleSheet.create({
   notice: { backgroundColor: 'rgba(160,60,20,0.8)', fontWeight: '700' },
   button: { backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 12, paddingHorizontal: 18, paddingVertical: 10 },
   primary: { backgroundColor: '#e0662f' },
+  resume: { backgroundColor: '#2f9e5a' },
   buttonText: { color: '#fff', fontSize: 16, fontWeight: '700' },
   resultLayer: {
     position: 'absolute',
