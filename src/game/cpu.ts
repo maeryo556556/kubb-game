@@ -60,10 +60,25 @@ function planBaton(match: Match, lineZ: number): Aim {
     safe.length > 0
       ? safe.reduce((a, b) => (b.spot.z > a.spot.z ? b : a))
       : choices.reduce((a, b) => (b.stand.clearance > a.stand.clearance ? b : a));
+  return batonAim(spot, stand, lineZ, world.ground.roll);
+}
+
+/**
+ * The exact baton throw at kubb `id`, as the CPU would make it if that kubb were its pick: stood to
+ * keep clear of the king, power to land just short of it. No spread is applied.
+ */
+export function aimAtKubb(match: Match, id: string): Aim {
+  const { world } = match;
+  const lineZ = world.throwLine;
+  const spot = world.positionOf(id);
+  return batonAim(spot, standFor(spot, lineZ, world.positionOf('king')), lineZ, world.ground.roll);
+}
+
+function batonAim(spot: Spot, stand: Stand, lineZ: number, roll: RollModel): Aim {
   const o = throwOrigin(stand.x, lineZ);
   const distance = Math.hypot(spot.x - o.x, spot.z - o.z) - BATON_SHORT;
   const aim = { x: stand.x, yaw: stand.yaw, pitch: BATON_PITCH };
-  return { ...aim, power: powerFor(aim, lineZ, world.ground.roll, distance, 'landing') };
+  return { ...aim, power: powerFor(aim, lineZ, roll, distance, 'landing') };
 }
 
 /**

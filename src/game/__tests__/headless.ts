@@ -1,4 +1,5 @@
-import { planThrow } from '../cpu';
+import { ThrowSpread, scatter } from '../court';
+import { aimAtKubb, planThrow } from '../cpu';
 import { Match } from '../Match';
 
 /** Deterministic PRNG (mulberry32), so a failing headless match can be replayed from its seed. */
@@ -78,3 +79,37 @@ export function playCpuMatch(
   }
   return { match, log };
 }
+
+export interface HitRate {
+  hits: number;
+  throws: number;
+  /** Hits and throws for each target kubb. */
+  byKubb: Record<string, { hits: number; throws: number }>;
+}
+
+/**
+ * How often an opening baton aimed exactly at one of the opponent's base kubbs (as `aimAtKubb` aims it)
+ * fells that kubb once thrown with `spread`. Each target gets `perKubb` throws on a fresh court.
+ */
+export function baseKubbHitRate(spread: ThrowSpread, perKubb: number, seed: number): HitRate {
+  const random = seeded(seed);
+  const rate: HitRate = { hits: 0, throws: 0, byKubb: {} };
+  for (const id of BASE_TARGETS) {
+    const mine = { hits: 0, throws: 0 };
+    for (let i = 0; i < perKubb; i++) {
+      const match = new Match();
+      const aim = scatter(aimAtKubb(match, id), spread, random);
+      match.world.standAt(aim.x);
+      match.throw(aim);
+      runToRest(match);
+      mine.throws += 1;
+      if (match.world.knockedKubbs().includes(id)) mine.hits += 1;
+    }
+    rate.byKubb[id] = mine;
+    rate.hits += mine.hits;
+    rate.throws += mine.throws;
+  }
+  return rate;
+}
+
+const BASE_TARGETS = ['b0', 'b1', 'b2', 'b3', 'b4'];
