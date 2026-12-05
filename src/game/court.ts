@@ -91,9 +91,9 @@ export interface ThrowSpread {
 
 /**
  * A person's baton throws: enough that no two throws land alike, small enough that a good aim hits.
- * At full power a 1.5° yaw error puts the baton about 0.2 m to either side at the far baseline.
+ * At full power a 1° yaw error puts the baton about 0.13 m to either side at the far baseline.
  */
-export const PLAYER_SPREAD: ThrowSpread = { yaw: (1.5 * Math.PI) / 180, power: 0.025, pitch: (1.5 * Math.PI) / 180 };
+export const PLAYER_SPREAD: ThrowSpread = { yaw: Math.PI / 180, power: 0.015, pitch: Math.PI / 180 };
 
 /** `aim` as actually thrown: each of yaw, pitch and power off by up to `spread`, kept within range. */
 export function scatter(aim: Aim, spread: ThrowSpread, random: () => number = Math.random): Aim {
