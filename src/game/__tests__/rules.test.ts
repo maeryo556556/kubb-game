@@ -103,10 +103,42 @@ describe('resolveBaton', () => {
       expect(restand).toEqual(['a0']);
     });
 
-    test('the throw is judged against the field before it: field and base kubbs together still restand the base', () => {
-      const { state, restand } = resolveBaton(withField, ['b0', 'b1', 'a0'], false);
+    test('the last field kubb falls first, then a base kubb: the base kubb stays down and counts', () => {
+      const { state, restand, hit } = resolveBaton(withField, ['b0', 'b1', 'a0'], false);
+      expect(state.down).toEqual(['b0', 'b1', 'a0']);
+      expect(restand).toEqual([]);
+      expect(hit).toEqual({ kind: 'multi', count: 3, cleared: false });
+      expect(countIn(state, 0)).toEqual({ base: 4, field: 0 });
+    });
+
+    test('a base kubb falls first, then the last field kubb: the base kubb is stood back up', () => {
+      const { state, restand } = resolveBaton(withField, ['a0', 'b0', 'b1'], false);
       expect(state.down).toEqual(['b0', 'b1']);
       expect(restand).toEqual(['a0']);
+      expect(countIn(state, 0)).toEqual({ base: 5, field: 0 });
+    });
+
+    test('a base kubb falling between two field kubbs is stood back up: one still stood when it fell', () => {
+      const { state, restand } = resolveBaton(withField, ['b0', 'a0', 'b1', 'a1'], false);
+      expect(state.down).toEqual(['b0', 'b1', 'a1']);
+      expect(restand).toEqual(['a0']);
+    });
+
+    test('a base kubb falling at the same moment as the last field kubb is stood back up', () => {
+      const { state, restand } = resolveBaton(withField, ['b0', ['b1', 'a0']], false);
+      expect(state.down).toEqual(['b0', 'b1']);
+      expect(restand).toEqual(['a0']);
+    });
+
+    test('everything falling at one moment is judged against the field before it', () => {
+      const { state, restand } = resolveBaton(withField, [['b0', 'b1', 'a0']], false);
+      expect(state.down).toEqual(['b0', 'b1']);
+      expect(restand).toEqual(['a0']);
+    });
+
+    test('the throw that clears the field leaves the king for a later baton', () => {
+      const { state } = resolveBaton(withField, ['b0', 'b1', 'a0', 'a1', 'a2', 'a3', 'a4'], true);
+      expect(state.winner).toEqual({ team: 0, by: 'foul' });
     });
 
     test('once every field kubb is down, base kubbs count again', () => {

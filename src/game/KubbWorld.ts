@@ -90,6 +90,9 @@ export class KubbWorld {
   private groundKind: Ground = GROUNDS[STAGES[DEFAULT_STAGE].ground];
   /** Whether the baton touched the ground on the last physics step. */
   private batonOnGround = false;
+  /** Kubbs down so far during the baton in flight, and the order they went down in. */
+  private readonly downDuringThrow = new Set<string>();
+  private readonly falls: string[][] = [];
 
   constructor() {
     this.world = new CANNON.World({ gravity: new CANNON.Vec3(0, -GRAVITY, 0), allowSleep: true });
@@ -134,7 +137,10 @@ export class KubbWorld {
     this.setGround(this.groundKind);
     // After the contacts are solved and before the bodies move.
     this.world.addEventListener('preStep', () => this.resistGround());
-    this.world.addEventListener('postStep', () => (this.simTime += FIXED_STEP));
+    this.world.addEventListener('postStep', () => {
+      this.simTime += FIXED_STEP;
+      this.recordFalls();
+    });
 
     this.resetAll();
   }
@@ -256,6 +262,9 @@ export class KubbWorld {
     const { yaw } = aim;
     baton.angularVelocity.set(-Math.cos(yaw) * THROW.spin, 0, -Math.sin(yaw) * THROW.spin);
     baton.wakeUp();
+    this.downDuringThrow.clear();
+    for (const id of this.knockedKubbs()) this.downDuringThrow.add(id);
+    this.falls.length = 0;
     this.startFlight();
   }
 
@@ -304,6 +313,25 @@ export class KubbWorld {
     const still = thrownStill && this.onField().every((p) => atRest(p.body));
     this.stillTime = still ? this.stillTime + simulated : 0;
     return this.settleIf(this.stillTime >= SETTLE_HOLD || this.flightTime >= landedAt + FLIGHT_TIMEOUT);
+  }
+
+  /**
+   * The kubbs that went down during the last baton throw, in the order they went down: one group per
+   * physics step, so kubbs in the same group fell at the same moment. A kubb counts as down from the
+   * step it first tilts past the knocked-down angle. Kubbs already down when the baton left the hand
+   * are not listed.
+   */
+  fallOrder(): string[][] {
+    return this.falls.map((group) => [...group]);
+  }
+
+  /** After each physics step of a baton throw: notes the kubbs that just went down. */
+  private recordFalls(): void {
+    if (this.throwState !== 'flying' || this.held !== this.baton) return;
+    const fresh = this.knockedKubbs().filter((id) => !this.downDuringThrow.has(id));
+    if (fresh.length === 0) return;
+    for (const id of fresh) this.downDuringThrow.add(id);
+    this.falls.push(fresh);
   }
 
   private settleIf(done: boolean): boolean {

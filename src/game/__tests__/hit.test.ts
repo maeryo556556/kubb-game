@@ -52,7 +52,7 @@ test('only the thrower’s own kubbs fell: restand', () => {
 
 test('a counted kubb outranks restood ones', () => {
   expect(resolveBaton(withFieldKubbs(), ['b0', 'a0'], false).hit).toEqual({ kind: 'single' });
-  expect(resolveBaton(withFieldKubbs(), ['b0', 'b1', 'a0'], false).hit).toEqual({ kind: 'multi', count: 2, cleared: false });
+  expect(resolveBaton(withFieldKubbs(), [['b0', 'b1', 'a0']], false).hit).toEqual({ kind: 'multi', count: 2, cleared: false });
 });
 
 test('the king outranks everything felled with it', () => {
