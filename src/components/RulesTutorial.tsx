@@ -121,7 +121,7 @@ interface Props {
   onClose: () => void;
 }
 
-/** "ルールを学ぶ": the rules of Kubb, one page at a time. */
+/** "ルールを学ぶ": the rules of Kubb, one page at a time. Closing returns to the screen it was opened from. */
 export function RulesTutorial({ onClose }: Props) {
   const [index, setIndex] = useState(0);
   const page = PAGES[index];
@@ -154,7 +154,7 @@ export function RulesTutorial({ onClose }: Props) {
       <View style={styles.row}>
         {index === 0 ? (
           <Pressable style={styles.button} onPress={onClose}>
-            <Text style={styles.buttonText}>メニューへ</Text>
+            <Text style={styles.buttonText}>閉じる</Text>
           </Pressable>
         ) : (
           <Pressable style={styles.button} onPress={() => setIndex(index - 1)}>
