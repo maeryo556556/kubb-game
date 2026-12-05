@@ -39,7 +39,7 @@ export const GROUNDS: Record<GroundId, Ground> = {
     restitution: 0.3,
     rolling: 0.1,
     absorb: 0.1,
-    roll: { keep: 0.63, decel: 4.3 },
+    roll: { keep: 0.37, decel: 3.8 },
     colors: { court: '#4f9a3a', outfield: '#3c7a2c', line: '#f4f4f4' },
   },
   sand: {
@@ -50,7 +50,7 @@ export const GROUNDS: Record<GroundId, Ground> = {
     restitution: 0.05,
     rolling: 0.15,
     absorb: 0.15,
-    roll: { keep: 0.52, decel: 4.5 },
+    roll: { keep: 0.31, decel: 3.7 },
     colors: { court: '#e3cf9b', outfield: '#d6bf86', line: '#f4f4f4' },
   },
   snow: {
@@ -61,7 +61,7 @@ export const GROUNDS: Record<GroundId, Ground> = {
     restitution: 0,
     rolling: 0.005,
     absorb: 0.05,
-    roll: { keep: 0.77, decel: 5.7 },
+    roll: { keep: 0.67, decel: 7.7 },
     colors: { court: '#f4f7fb', outfield: '#e6edf5', line: '#2f5d8a' },
   },
   soil: {
@@ -72,7 +72,7 @@ export const GROUNDS: Record<GroundId, Ground> = {
     restitution: 0.4,
     rolling: 0.03,
     absorb: 0,
-    roll: { keep: 0.58, decel: 2.4 },
+    roll: { keep: 0.29, decel: 2 },
     colors: { court: '#a87b4f', outfield: '#8c6440', line: '#f4f4f4' },
   },
 };

@@ -54,7 +54,13 @@ export const THROW = {
   maxPitch: (45 * Math.PI) / 180,
   defaultPitch: (14 * Math.PI) / 180,
   minSpeed: 2,
-  maxSpeed: 12,
+  /**
+   * Where a full-power throw first touches the grass, meters past the throwing line: just beyond the
+   * far baseline, whatever the launch angle. Low throws need more speed to get there than lobs.
+   */
+  fullPowerReach: COURT.length + 1,
+  /** Fastest any throw leaves the hand, m/s; enough for a flat 0° throw to reach `fullPowerReach`. */
+  maxSpeed: 22,
   /** End-over-end spin, rad/s. */
   spin: 12,
 } as const;
@@ -112,8 +118,26 @@ export function throwOrigin(x: number, lineZ: number): Vec3 {
   return { x, y: HOLD.y, z: lineZ + HOLD.behind };
 }
 
+export const GRAVITY = 9.81;
+
+/** Height above the grass at which the baton's tip can first touch it, from the hand. */
+const DROP = HOLD.y - BATON.length / 2;
+
+/**
+ * Launch speed at full power for `pitch`: the speed whose drag-free arc from the hand comes down
+ * `THROW.fullPowerReach` past the throwing line, up to `THROW.maxSpeed`. From y(x) = drop + x·tanθ −
+ * g·x² / (2·v²·cos²θ) = 0 at the landing distance x.
+ */
+export function fullPowerSpeed(pitch: number): number {
+  const x = THROW.fullPowerReach + HOLD.behind;
+  const cos = Math.cos(pitch);
+  const speed = (x / cos) * Math.sqrt(GRAVITY / (2 * (DROP + x * Math.tan(pitch))));
+  return Math.min(THROW.maxSpeed, speed);
+}
+
+/** Power maps linearly from `THROW.minSpeed` to the full-power speed for the aim's launch angle. */
 export function launchVelocity(aim: Aim): Vec3 {
-  const speed = THROW.minSpeed + (THROW.maxSpeed - THROW.minSpeed) * aim.power;
+  const speed = THROW.minSpeed + (fullPowerSpeed(aim.pitch) - THROW.minSpeed) * aim.power;
   const horizontal = speed * Math.cos(aim.pitch);
   return {
     x: horizontal * Math.sin(aim.yaw),
@@ -121,8 +145,6 @@ export function launchVelocity(aim: Aim): Vec3 {
     z: -horizontal * Math.cos(aim.yaw),
   };
 }
-
-export const GRAVITY = 9.81;
 
 export interface Trajectory {
   /** Drag-free flight from the hand until the baton's tip can reach the ground. */
@@ -148,8 +170,7 @@ export function previewTrajectory(
 ): Trajectory {
   const v = launchVelocity(aim);
   const o = throwOrigin(aim.x, lineZ);
-  const drop = o.y - BATON.length / 2;
-  const flightTime = (v.y + Math.sqrt(v.y * v.y + 2 * GRAVITY * drop)) / GRAVITY;
+  const flightTime = (v.y + Math.sqrt(v.y * v.y + 2 * GRAVITY * DROP)) / GRAVITY;
   const flight = Array.from({ length: flightPoints }, (_, i) => {
     const t = (flightTime * (i + 1)) / flightPoints;
     return { x: o.x + v.x * t, y: o.y + v.y * t - 0.5 * GRAVITY * t * t, z: o.z + v.z * t };

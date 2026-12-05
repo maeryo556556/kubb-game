@@ -17,8 +17,8 @@ import {
 } from './court';
 import { DEFAULT_STAGE, GROUNDS, Ground, STAGES } from './stages';
 
-const FIXED_STEP = 1 / 240; // Small step so a 12 m/s baton cannot tunnel through a 7 cm kubb.
-const MAX_SUBSTEPS = 10;
+const FIXED_STEP = 1 / 450; // Small step so a 22 m/s baton (THROW.maxSpeed) cannot tunnel through a 7 cm kubb.
+const MAX_SUBSTEPS = 20;
 /** Below these speeds (m/s, rad/s) a body counts as at rest. */
 const SETTLE_SPEED = 0.15;
 const SETTLE_SPIN = 0.6;
