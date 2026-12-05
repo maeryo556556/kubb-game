@@ -41,6 +41,15 @@ export const PIECES: readonly PieceSpec[] = [
   { id: 'king', kind: 'king', team: null, x: 0, z: 0 },
 ];
 
+/**
+ * Where the opponent's baseline kubbs start, in the thrower's frame. The baseline is symmetric about the
+ * centre, so these are the same spots whichever team throws, and they stay put however the kubbs fall or slide.
+ */
+export const TARGET_BASELINE_SPOTS: readonly { x: number; z: number }[] = BASELINE_XS.map((x) => ({
+  x,
+  z: TARGET_BASELINE_Z,
+}));
+
 /** Hand height and how far behind the player's baseline the baton is held before a throw. */
 export const HOLD = { y: 0.9, behind: 0.4 } as const;
 
