@@ -54,7 +54,6 @@ const FLIGHT_POINTS = 24;
 const ROLL_POINTS = 8;
 const FOLLOW_OFFSET = new Vector3(0, 1.6, 3.2);
 const MAX_FRAME_DT = 0.1;
-const ARROW = { length: 2.4, width: 0.05, head: 0.14 } as const;
 const FOV = 50;
 /** Field of view while pulling: the view narrows onto where the throw is headed. */
 const ZOOM_FOV = 34;
@@ -73,11 +72,10 @@ const LANDING_FILL_OPACITY = 0.3;
 const MIN_LANDING_RADIUS = 0.05;
 
 /**
- * What to draw on a held throw: only the direction while the throw is being set up, or the full arc,
- * landing and roll once a power is chosen. An arc with a `spread` also shows the band the throw may
- * stray within and the area it may land in; one without is drawn as exact.
+ * What to draw on a held throw: the full arc, landing and roll. An arc with a `spread` also shows the
+ * band the throw may stray within and the area it may land in; one without is drawn as exact.
  */
-export type Preview = { kind: 'direction'; yaw: number } | { kind: 'arc'; aim: Aim; spread: ThrowSpread | null };
+export type Preview = { aim: Aim; spread: ThrowSpread | null };
 
 /** What the scene shows of the throw being set up; read every frame. */
 export interface SceneView {
@@ -136,7 +134,6 @@ function Simulation({ world, view, onSettled, thrower, throwerOnScreen: throwerO
   const landingArea = useRef<Object3D>(null);
   /** What the spread band and area were last laid out for, so they are redone only when the aim moves. */
   const spreadFor = useRef<string | null>(null);
-  const arrow = useRef<Object3D>(null);
   const stand = useRef<Object3D>(null);
   const advantageLine = useRef<Object3D>(null);
   const inkastZone = useRef<Object3D>(null);
@@ -156,7 +153,7 @@ function Simulation({ world, view, onSettled, thrower, throwerOnScreen: throwerO
     }),
     [],
   );
-  // The aim arrow and landing ring take the colour of the throw in hand: a baton or a kubb to throw in.
+  // The landing ring takes the colour of the throw in hand: a baton or a kubb to throw in.
   const markMaterial = useMemo(() => new MeshBasicMaterial({ transparent: true, opacity: 0.85 }), []);
   useEffect(() => () => markMaterial.dispose(), [markMaterial]);
   const bandGeometry = useMemo(() => makeBandGeometry(BAND_POINTS + 1), []);
@@ -181,17 +178,10 @@ function Simulation({ world, view, onSettled, thrower, throwerOnScreen: throwerO
     const holding = world.state === 'holding';
     const { preview, zoom, dragging } = view();
     const shown = holding ? preview : null;
-    const aim = shown?.kind === 'arc' ? shown.aim : null;
-    const spread = shown?.kind === 'arc' ? shown.spread : null;
+    const aim = shown?.aim ?? null;
+    const spread = shown?.spread ?? null;
     const land = showPreview(aim, line, world.ground.roll, flightDots.current, rollDots.current, landing.current);
     showSpread(spread, aim, line, spreadFor, band.current, landingArea.current, landing.current, flightDots.current);
-    if (arrow.current) {
-      arrow.current.visible = shown?.kind === 'direction';
-      if (shown?.kind === 'direction') {
-        arrow.current.position.set(world.standingAt, 0.004, handZ);
-        arrow.current.rotation.y = -shown.yaw;
-      }
-    }
     stand.current?.position.set(world.standingAt, 0.003, handZ);
     if (world.state === 'holding') thrownAt.current = null;
     else thrownAt.current ??= clock.elapsedTime;
@@ -288,15 +278,6 @@ function Simulation({ world, view, onSettled, thrower, throwerOnScreen: throwerO
           <meshBasicMaterial color="#ffe14d" transparent opacity={0.7} />
         </mesh>
       ))}
-      {/* Points along -Z before it is turned by the yaw. */}
-      <group ref={arrow} visible={false}>
-        <mesh rotation-x={-Math.PI / 2} position-z={-ARROW.length / 2} material={markMaterial}>
-          <planeGeometry args={[ARROW.width, ARROW.length]} />
-        </mesh>
-        <mesh rotation-x={-Math.PI / 2} position-z={-ARROW.length - ARROW.head / 2} material={markMaterial}>
-          <circleGeometry args={[ARROW.head, 3, Math.PI / 2]} />
-        </mesh>
-      </group>
       <mesh ref={landing} rotation-x={-Math.PI / 2} visible={false} material={markMaterial}>
         <ringGeometry args={[0.12, 0.17, 24]} />
       </mesh>
