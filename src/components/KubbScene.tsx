@@ -55,8 +55,8 @@ export interface SceneView {
   preview: Preview | null;
   /** A pull is under way: the camera narrows onto the arc's landing spot. */
   zoom: boolean;
-  /** The thrower is being dragged along the line: the camera holds still so they move under the finger. */
-  holdCamera: boolean;
+  /** The thrower is being dragged along the line: the camera keeps up with them every frame, without easing. */
+  dragging: boolean;
 }
 
 /** Where the thrower is on screen, in pixels from the canvas' top-left corner. */
@@ -111,8 +111,6 @@ function Simulation({ world, view, onSettled, thrower, throwerOnScreen: throwerO
   /** Clock time the projectile last left the hand, or null while it is held. */
   const thrownAt = useRef<number | null>(null);
   const look = useRef(HOME_LOOK.clone());
-  /** Where along the line the aiming camera sits; lags the thrower only while they are dragged. */
-  const cameraX = useRef(0);
   const scratch = useMemo(
     () => ({
       goal: new Vector3(),
@@ -145,7 +143,7 @@ function Simulation({ world, view, onSettled, thrower, throwerOnScreen: throwerO
     markMaterial.color.set(THROW_KIND[throwingKubb ? 'inkast' : 'baton'].color);
     if (inkastZone.current) inkastZone.current.visible = throwingKubb && world.state === 'holding';
     const holding = world.state === 'holding';
-    const { preview, zoom, holdCamera } = view();
+    const { preview, zoom, dragging } = view();
     const shown = holding ? preview : null;
     const aim = shown?.kind === 'arc' ? shown.aim : null;
     const land = showPreview(aim, line, world.ground.roll, flightDots.current, rollDots.current, landing.current);
@@ -178,9 +176,9 @@ function Simulation({ world, view, onSettled, thrower, throwerOnScreen: throwerO
     // Stay behind the thrower while aiming; follow the baton or kubb once it is in the air.
     const following = world.state !== 'holding';
     const b = world.projectile.position;
-    if (!holdCamera) cameraX.current = world.standingAt;
-    const home = scratch.home.copy(HOME_CAMERA).setX(cameraX.current + OVER_SHOULDER).setZ(handZ + HOME_CAMERA.z);
-    const homeLook = scratch.homeLook.copy(HOME_LOOK).setX(cameraX.current * 0.5 + OVER_SHOULDER);
+    const standX = world.standingAt;
+    const home = scratch.home.copy(HOME_CAMERA).setX(standX + OVER_SHOULDER).setZ(handZ + HOME_CAMERA.z);
+    const homeLook = scratch.homeLook.copy(HOME_LOOK).setX(standX * 0.5 + OVER_SHOULDER);
     // While pulling, turn toward where the throw would land.
     const zooming = zoom && !following && land !== null;
     if (zooming) homeLook.lerp(scratch.look.set(land.x, 0, land.z), ZOOM_LOOK);
@@ -189,6 +187,11 @@ function Simulation({ world, view, onSettled, thrower, throwerOnScreen: throwerO
     const t = 1 - Math.exp(-3 * dt);
     camera.position.lerp(goal, t);
     look.current.lerp(goalLook, t);
+    // Mid-drag the view slides along the line in the same frame as the thrower, not behind them.
+    if (dragging && !following) {
+      camera.position.x = goal.x;
+      look.current.x = goalLook.x;
+    }
     camera.lookAt(look.current);
     if (camera instanceof PerspectiveCamera) {
       const fov = camera.fov + ((zooming ? ZOOM_FOV : FOV) - camera.fov) * t;
