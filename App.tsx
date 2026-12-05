@@ -92,19 +92,21 @@ export default function App() {
   }
 
   // The 3D scene reads the view every frame; this ref hands it the latest state without re-rendering it.
-  const live = useRef({ setup, canThrow, cpuAim, standing });
+  const live = useRef({ setup, canThrow, cpuAim, standing, inkast });
   useLayoutEffect(() => {
-    live.current = { setup, canThrow, cpuAim, standing };
+    live.current = { setup, canThrow, cpuAim, standing, inkast };
   });
   // Until a pull starts only a straight-ahead arrow shows; the arc appears once a pull chooses a power
   // and direction, and the camera narrows onto it. The arc is what the player aims for: batons stray
-  // from it by up to PLAYER_SPREAD.
+  // from it by up to PLAYER_SPREAD, so their arc is drawn as the band and area that spread covers. A
+  // kubb thrown in goes exactly where aimed, and so does the CPU's arc, which shows its intent.
   const view = useCallback((): SceneView => {
-    const { setup, canThrow, cpuAim, standing } = live.current;
-    if (cpuAim) return { preview: { kind: 'arc', aim: cpuAim }, zoom: false, dragging: false };
+    const { setup, canThrow, cpuAim, standing, inkast } = live.current;
+    if (cpuAim) return { preview: { kind: 'arc', aim: cpuAim, spread: null }, zoom: false, dragging: false };
     if (!canThrow) return { preview: null, zoom: false, dragging: false };
     if (pull.current === null) return { preview: { kind: 'direction', yaw: 0 }, zoom: false, dragging: standing };
-    return { preview: { kind: 'arc', aim: { ...setup, ...pull.current } }, zoom: true, dragging: false };
+    const aim = { ...setup, ...pull.current };
+    return { preview: { kind: 'arc', aim, spread: inkast ? null : PLAYER_SPREAD }, zoom: true, dragging: false };
   }, []);
 
   // The scene writes where the thrower is on screen every frame; a press inside that box drags them.

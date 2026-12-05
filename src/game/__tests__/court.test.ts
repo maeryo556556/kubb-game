@@ -12,9 +12,11 @@ import {
   TARGET_BASELINE_Z,
   THROW,
   fullPowerSpeed,
+  flightArc,
   launchVelocity,
   previewTrajectory,
   scatter,
+  spreadPreview,
   throwOrigin,
 } from '../court';
 import { GROUNDS, GROUND_IDS } from '../stages';
@@ -172,5 +174,57 @@ describe('previewTrajectory', () => {
     const speeds = [0, 5, 10, 14, 20, 30, 45].map((deg) => fullPowerSpeed((deg * Math.PI) / 180));
     for (let i = 1; i < speeds.length; i++) expect(speeds[i]).toBeLessThan(speeds[i - 1]);
     expect(Math.max(...speeds)).toBeLessThanOrEqual(THROW.maxSpeed);
+  });
+});
+
+describe('spreadPreview', () => {
+  const aim = { x: 0.5, yaw: 0.1, pitch: THROW.defaultPitch, power: 0.6 };
+  const preview = spreadPreview(aim, PLAYER_BASELINE_Z, PLAYER_SPREAD, 12);
+
+  test('the band starts at the hand and widens to either side of the aimed flight', () => {
+    const hand = throwOrigin(aim.x, PLAYER_BASELINE_Z);
+    expect(preview.left[0]).toEqual(hand);
+    expect(preview.right[0]).toEqual(hand);
+    expect(preview.left).toHaveLength(13);
+    const aimed = flightArc(aim, PLAYER_BASELINE_Z, 12);
+    const end = (path: { x: number; z: number }[]) => path[path.length - 1];
+    // Turned left of the aim and right of it, by about the same amount.
+    const side = (p: { x: number; z: number }) =>
+      (p.x - hand.x) * Math.cos(aim.yaw) + (p.z - hand.z) * Math.sin(aim.yaw);
+    expect(side(end(preview.left))).toBeLessThan(side(end(aimed)) - 0.02);
+    expect(side(end(preview.right))).toBeGreaterThan(side(end(aimed)) + 0.02);
+    expect(side(end(preview.left)) + side(end(preview.right))).toBeCloseTo(2 * side(end(aimed)), 2);
+  });
+
+  test('every scattered throw lands inside the landing ellipse', () => {
+    const { landing } = preview;
+    let seed = 1;
+    const random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+    for (let i = 0; i < 500; i++) {
+      const [land] = flightArc(scatter(aim, PLAYER_SPREAD, random), PLAYER_BASELINE_Z, 1);
+      const dx = land.x - landing.x;
+      const dz = land.z - landing.z;
+      const along = dx * Math.sin(landing.yaw) - dz * Math.cos(landing.yaw);
+      const across = dx * Math.cos(landing.yaw) + dz * Math.sin(landing.yaw);
+      expect((along / landing.along) ** 2 + (across / landing.across) ** 2).toBeLessThanOrEqual(1);
+    }
+  });
+
+  test('the landing area is centred on the aimed landing and longer than it is wide', () => {
+    const [aimed] = flightArc(aim, PLAYER_BASELINE_Z, 1);
+    const { landing } = preview;
+    expect(Math.hypot(landing.x - aimed.x, landing.z - aimed.z)).toBeLessThan(0.05);
+    expect(landing.yaw).toBe(aim.yaw);
+    expect(landing.across).toBeGreaterThan(0.02);
+    expect(landing.along).toBeGreaterThan(landing.across);
+  });
+
+  test('with no spread the band and landing area shrink onto the aimed flight', () => {
+    const exact = spreadPreview(aim, PLAYER_BASELINE_Z, { yaw: 0, power: 0, pitch: 0 }, 12);
+    const aimed = flightArc(aim, PLAYER_BASELINE_Z, 12);
+    expect(exact.left.slice(1)).toEqual(aimed);
+    expect(exact.right.slice(1)).toEqual(aimed);
+    expect(exact.landing.along).toBeCloseTo(0);
+    expect(exact.landing.across).toBeCloseTo(0);
   });
 });
