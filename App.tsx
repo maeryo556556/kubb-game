@@ -23,7 +23,7 @@ import {
 } from './src/game/court';
 import { Match } from './src/game/Match';
 import { Team, TEAM_NAME, other } from './src/game/rules';
-import { DEFAULT_STAGE, GROUNDS, STAGES, StageId } from './src/game/stages';
+import { DEFAULT_STAGE, GROUNDS, STAGES, StageId, stageName } from './src/game/stages';
 import { useCpuPlayer } from './src/hooks/useCpuPlayer';
 
 const TEAM_COLOR: Record<Team, string> = { 0: '#e0662f', 1: '#2f7fe0' };
@@ -231,7 +231,7 @@ export default function App() {
             <KubbIcons rules={rules} team={1} label={label.half[1]} color={TEAM_COLOR[1]} />
           </View>
           <Text style={[styles.hudFooter, styles.hudDivider]}>
-            {STAGES[stage].name}・{GROUNDS[STAGES[stage].ground].name}
+            {stageName(STAGES[stage])}・{GROUNDS[STAGES[stage].ground].name}
           </Text>
         </View>
         <Pressable style={styles.hudButton} onPress={toMenu}>

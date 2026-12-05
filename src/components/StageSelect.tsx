@@ -24,8 +24,8 @@ export function StageSelect({ stage, onChange, onDone, onBack }: Props) {
             style={[styles.stage, { backgroundColor: s.sky }, s.id === stage && styles.selected]}
             onPress={() => onChange(s.id)}
           >
-            <Text style={styles.stageName}>{s.name}</Text>
-            <Text style={styles.stageText}>{s.description}</Text>
+            <PlaceName place={s.place} />
+            <Text style={styles.country}>（{s.country}）</Text>
             <View style={styles.groundRow}>
               <View style={[styles.swatch, { backgroundColor: GROUNDS[s.ground].colors.court }]} />
               <Text style={styles.groundText}>地面：{GROUNDS[s.ground].name}</Text>
@@ -44,6 +44,20 @@ export function StageSelect({ stage, onChange, onDone, onBack }: Props) {
           <Text style={styles.buttonText}>決定</Text>
         </Pressable>
       </View>
+    </View>
+  );
+}
+
+/** Breaks a long place name only at its 「・」, never in the middle of a word. */
+function PlaceName({ place }: { place: string }) {
+  const parts = place.split('・');
+  return (
+    <View style={styles.placeName}>
+      {parts.map((part, i) => (
+        <Text key={i} style={styles.stageName}>
+          {i < parts.length - 1 ? `${part}・` : part}
+        </Text>
+      ))}
     </View>
   );
 }
@@ -69,8 +83,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
   },
+  placeName: { flexDirection: 'row', flexWrap: 'wrap' },
   stageName: { color: '#1d2a33', fontSize: 18, fontWeight: '900' },
-  stageText: { color: '#1d2a33', fontSize: 12, marginTop: 2 },
+  country: { color: '#1d2a33', fontSize: 13, fontWeight: '700' },
   groundRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
   swatch: { width: 16, height: 16, borderRadius: 4, borderWidth: 1, borderColor: 'rgba(0,0,0,0.25)' },
   groundText: { color: '#1d2a33', fontSize: 13, fontWeight: '700' },
