@@ -8,6 +8,7 @@ import { BatonIcons, InkastIcons, KubbIcons, SquadIcons } from './src/components
 import { KubbScene, SceneView, ThrowerOnScreen } from './src/components/KubbScene';
 import { PitchControl } from './src/components/PitchControl';
 import { PullAim, PullToThrow, StandDrag } from './src/components/PullToThrow';
+import { HELP_BUTTON_SIZE, HelpButton } from './src/components/HelpButton';
 import { RulesTutorial } from './src/components/RulesTutorial';
 import { StageSelect } from './src/components/StageSelect';
 import { ThrowKindBanner } from './src/components/ThrowKindBanner';
@@ -68,8 +69,10 @@ export default function App() {
    * 試合に戻る can pick it up again; only choosing a mode starts a new one.
    */
   const [menuOpen, setMenuOpen] = useState(true);
-  /** Whether the rules tutorial is open over the menu. */
+  /** Whether the rules tutorial is open; the 「？」 button opens it over any screen. */
   const [learning, setLearning] = useState(false);
+  /** The match waits, scene and CPU included, while the menu or the rules are over it. */
+  const paused = menuOpen || learning;
   /** Kept between matches; the scene shows it while it is being picked. */
   const [stage, setStage] = useState<StageId>(DEFAULT_STAGE);
   const [stageChosen, setStageChosen] = useState(false);
@@ -77,7 +80,7 @@ export default function App() {
   const [cast, setCast] = useState<Record<Team, Squad> | null>(null);
   const label = LABELS[mode ?? 'versus'];
   const cpuTurn = mode === 'cpu' && rules.turn === CPU_TEAM;
-  const cpuAim = useCpuPlayer(match, mode === 'cpu' && cast && !menuOpen ? CPU_TEAM : null);
+  const cpuAim = useCpuPlayer(match, mode === 'cpu' && cast && !paused ? CPU_TEAM : null);
   const [setup, setSetup] = useState<Setup>({ x: INITIAL_AIM.x, pitch: INITIAL_AIM.pitch });
   /** Whether the pitch fan is out; no throw can be made while it is. */
   const [pitchOpen, setPitchOpen] = useState(false);
@@ -88,7 +91,7 @@ export default function App() {
   // Updated on every pointer move; a ref, so pulling does not re-render the app or the 3D scene.
   const pull = useRef<PullAim | null>(null);
 
-  const canThrow = cast !== null && !menuOpen && phase === 'aiming' && !cpuTurn;
+  const canThrow = cast !== null && !paused && phase === 'aiming' && !cpuTurn;
   /** A match was started and has not been won yet: the menu offers to go back to it. */
   const resumable = mode !== null && cast !== null && phase !== 'over';
   const canPull = canThrow && !pitchOpen;
@@ -107,16 +110,16 @@ export default function App() {
   }
 
   // The 3D scene reads the view every frame; this ref hands it the latest state without re-rendering it.
-  const live = useRef({ setup, canThrow, cpuAim, standing, inkast, menuOpen });
+  const live = useRef({ setup, canThrow, cpuAim, standing, inkast, paused });
   useLayoutEffect(() => {
-    live.current = { setup, canThrow, cpuAim, standing, inkast, menuOpen };
+    live.current = { setup, canThrow, cpuAim, standing, inkast, paused };
   });
   // Nothing is previewed until a pull starts; the arc appears once a pull chooses a power and
   // direction, and the camera narrows onto it. The arc is what the player aims for: batons stray
   // from it by up to PLAYER_SPREAD, so their arc is drawn as the band and area that spread covers. A
   // kubb thrown in goes exactly where aimed, and so does the CPU's arc, which shows its intent.
   const view = useCallback((): SceneView => {
-    const { setup, canThrow, cpuAim, standing, inkast, menuOpen: paused } = live.current;
+    const { setup, canThrow, cpuAim, standing, inkast, paused } = live.current;
     if (cpuAim) return { preview: { aim: cpuAim, spread: null }, zoom: false, dragging: false, paused };
     if (!canThrow) return { preview: null, zoom: false, dragging: false, paused };
     if (pull.current === null) return { preview: null, zoom: false, dragging: standing, paused };
@@ -364,17 +367,17 @@ export default function App() {
               <Text style={styles.buttonText}>2人対戦</Text>
               <Text style={styles.menuSub}>1台の端末を交互に渡して遊ぶ</Text>
             </Pressable>
-            <Pressable style={[styles.button, styles.menuButton]} onPress={() => setLearning(true)}>
-              <Text style={styles.buttonText}>ルールを学ぶ</Text>
-              <Text style={styles.menuSub}>Kubb の遊び方を順番に説明します</Text>
-            </Pressable>
           </View>
         </View>
       )}
 
-      {menuOpen && learning && (
+      {learning ? (
         <View style={styles.resultLayer}>
           <RulesTutorial onClose={() => setLearning(false)} />
+        </View>
+      ) : (
+        <View style={styles.helpCorner}>
+          <HelpButton onPress={() => setLearning(true)} />
         </View>
       )}
     </View>
@@ -384,15 +387,18 @@ export default function App() {
 const HUD_BG = 'rgba(16,22,30,0.55)';
 const HUD_EDGE = 'rgba(255,255,255,0.18)';
 const HUD_MUTED = 'rgba(255,255,255,0.72)';
+const HUD_TOP = 56;
+const HUD_INSET = 16;
 
 const styles = StyleSheet.create({
   // userSelect: stops a mouse drag on web from selecting the HUD text.
   root: { flex: 1, backgroundColor: '#9fd3f5', userSelect: 'none' },
   topBar: {
     position: 'absolute',
-    top: 56,
-    left: 16,
-    right: 16,
+    top: HUD_TOP,
+    left: HUD_INSET,
+    // Leaves the top-right corner to the 「？」 button.
+    right: HUD_INSET + HELP_BUTTON_SIZE + 8,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
@@ -435,6 +441,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   hudButtonText: { color: '#fff', fontSize: 14, fontWeight: '700' },
+  helpCorner: { position: 'absolute', top: HUD_TOP, right: HUD_INSET },
   bottom: { position: 'absolute', bottom: 40, left: 16, right: 16, alignItems: 'center', gap: 10 },
   hint: {
     // Hints sit over the pull area; let touches through.
