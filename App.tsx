@@ -101,10 +101,10 @@ export default function App() {
   // from it by up to PLAYER_SPREAD.
   const view = useCallback((): SceneView => {
     const { setup, canThrow, cpuAim, standing } = live.current;
-    if (cpuAim) return { preview: { kind: 'arc', aim: cpuAim }, zoom: false, holdCamera: false };
-    if (!canThrow) return { preview: null, zoom: false, holdCamera: false };
-    if (pull.current === null) return { preview: { kind: 'direction', yaw: 0 }, zoom: false, holdCamera: standing };
-    return { preview: { kind: 'arc', aim: { ...setup, ...pull.current } }, zoom: true, holdCamera: false };
+    if (cpuAim) return { preview: { kind: 'arc', aim: cpuAim }, zoom: false, dragging: false };
+    if (!canThrow) return { preview: null, zoom: false, dragging: false };
+    if (pull.current === null) return { preview: { kind: 'direction', yaw: 0 }, zoom: false, dragging: standing };
+    return { preview: { kind: 'arc', aim: { ...setup, ...pull.current } }, zoom: true, dragging: false };
   }, []);
 
   // The scene writes where the thrower is on screen every frame; a press inside that box drags them.
@@ -126,7 +126,10 @@ export default function App() {
     return {
       move: (dx) => {
         const x = Math.min(THROW.maxStandX, Math.max(-THROW.maxStandX, from + dx * metresPerPixel));
-        setSetup((s) => ({ ...s, x: Math.round(x * 20) / 20 }));
+        // Move the thrower now, so the scene draws them there on its next frame; the state only
+        // feeds the label and the throw, and would reach the world a render later.
+        world.standAt(x);
+        setSetup((s) => ({ ...s, x }));
       },
       end: () => setStanding(false),
     };
