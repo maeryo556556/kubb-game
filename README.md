@@ -31,6 +31,7 @@ npx expo export --platform web   # dist/ に静的ファイルを出力
 
 - `src/game/court.ts` — コート寸法、駒の配置、投擲パラメータ（立ち位置・方向・射角・パワー）、軌道と転がりのプレビュー計算
 - `src/game/KubbWorld.ts` — cannon-es による物理ワールド（投擲・インカスト・着地判定・転倒判定・ターン交代時の盤面反転）
+- `src/game/tutorial.ts` — 「ルールを学ぶ」のガイド付き練習のステップ（投げる→クッブを倒す→インカスト→フィールドクッブから倒す（アドバンテージライン）→キングを倒して勝つ）。各ステップの練習盤面と達成判定
 - `src/game/rules.ts` — 対戦ルール（ターン、インカスト、フィールドクッブ、アドバンテージライン、勝敗）。物理に依存しない純粋関数
 - `src/game/Match.ts` — 物理ワールドの結果にルールを当てはめて1試合を進めるコントローラ
 - `src/game/cpu.ts` — CPU の投擲プラン（狙うクッブ・立ち位置・方向・射角・パワーを決め、強さに応じたブレを加える）
@@ -40,7 +41,7 @@ npx expo export --platform web   # dist/ に静的ファイルを出力
 - `src/components/KubbScene.tsx` — @react-three/fiber/native による3D描画とカメラ
 - `src/components/ThrowerModel.tsx` — プリミティブで組んだ投擲者の3Dモデル（4種の体型・10種のかぶり物）と、投げる腕のアニメーション
 - `src/components/thrower/` — 投擲者モデルのパーツ。`rig.ts`（共通の寸法と胴体表面の位置）、`Face.tsx`（目・眉・鼻・口・ほお、ひげや髪）、`Headwear.tsx`（かぶり物）、`Outfit.tsx`（キャラごとの服・背中の小物・腕や脚の装備）
-- `src/components/RulesTutorial.tsx` — メニューの「ルールを学ぶ」。目的・駒・ターンの流れ・インカストとフィールドクッブ・キングと反則・勝ち方・操作をページ送りで説明（コートの図つき）
+- `src/components/PracticeGuide.tsx` — 「ルールを学ぶ」（画面右上の「？」）のガイド付き練習のパネル。各ステップの説明と目標、クリア／失敗時の「次へ」「もう一度」、どのステップからでも押せる「やめる」
 - `src/components/StageSelect.tsx` — 試合開始前のステージ選択画面（選ぶと背景の3Dシーンがそのステージに変わる）
 - `src/components/Scenery.tsx` — ステージごとの背景（立川・昭和記念公園の木々とベンチ、フォーレ島の海・ラウク・石垣、リレハンメルの雪山・針葉樹・雪だるま、兼六園の石灯籠・庭石・池・紅葉）
 - `src/components/groundTexture.ts` — 地面の材質ごとに手続き生成する繰り返しテクスチャ（芝の目、砂の粒と風紋、雪の吹きだまりと輝き、土の塊・ひび・小石）
@@ -50,7 +51,7 @@ npx expo export --platform web   # dist/ に静的ファイルを出力
 - `src/components/AimControls.tsx` — 画面右端の立ち位置・射角の丸ボタン（押すとその項目のシークバーが開く）
 - `src/components/SeekBar.tsx` — ネイティブと Web で同じように動く自作のシークバー
 - `src/components/PullToThrow.tsx` — 画面を上へ引っ張る距離でパワー、左右の傾きで向きを決め、離すと投げる全画面のタッチ領域
-- `App.tsx` — モード選択（とルール説明への入口）、HUD（手番、投げる人とチームの並び、残りバトン／インカスト数、両陣の残りクッブ数）、ターン交代、結果表示
+- `App.tsx` — モード選択（とガイド付き練習への入口。練習中は練習用の試合を同じ3Dシーンと投擲操作で動かす）、HUD（手番、投げる人とチームの並び、残りバトン／インカスト数、両陣の残りクッブ数）、ターン交代、結果表示
 
 ## 操作
 

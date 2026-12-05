@@ -9,10 +9,10 @@ import { KubbScene, SceneView, ThrowerOnScreen } from './src/components/KubbScen
 import { PitchControl } from './src/components/PitchControl';
 import { PullAim, PullToThrow, StandDrag } from './src/components/PullToThrow';
 import { HELP_BUTTON_SIZE, HelpButton } from './src/components/HelpButton';
-import { RulesTutorial } from './src/components/RulesTutorial';
+import { PracticeGuide } from './src/components/PracticeGuide';
 import { StageSelect } from './src/components/StageSelect';
 import { ThrowKindBanner } from './src/components/ThrowKindBanner';
-import { CHARACTERS, Squad } from './src/game/characters';
+import { CHARACTERS, CHARACTER_IDS, SQUAD_SIZE, Squad } from './src/game/characters';
 import {
   BATONS_PER_TURN,
   INITIAL_AIM,
@@ -25,6 +25,7 @@ import {
 import { Match } from './src/game/Match';
 import { Team, TEAM_NAME, other } from './src/game/rules';
 import { DEFAULT_STAGE, GROUNDS, STAGES, StageId, stageName } from './src/game/stages';
+import { LESSONS, progress as judge } from './src/game/tutorial';
 import { useCpuPlayer } from './src/hooks/useCpuPlayer';
 
 const TEAM_COLOR: Record<Team, string> = { 0: '#e0662f', 1: '#2f7fe0' };
@@ -52,13 +53,27 @@ interface Labels {
   /** Each team's half. */
   half: Record<Team, string>;
 }
+/** Who throws in the guided practice: the first of the roster, in order. */
+const PRACTICE_SQUAD: Squad = CHARACTER_IDS.slice(0, SQUAD_SIZE);
+const PRACTICE_TEAMS: Record<Team, Squad> = { 0: PRACTICE_SQUAD, 1: PRACTICE_SQUAD };
+
+/** 「ルールを学ぶ」 under way: a match of its own on a practice field, set up for lesson `step`. */
+interface Practice {
+  match: Match;
+  step: number;
+}
+
 const LABELS: Record<Mode, Labels> = {
   versus: { team: TEAM_NAME, half: { 0: `${TEAM_NAME[0]}陣`, 1: `${TEAM_NAME[1]}陣` } },
   cpu: { team: { 0: 'あなた', 1: 'CPU' }, half: { 0: '自陣', 1: 'CPU陣' } },
 };
 
 export default function App() {
-  const [match] = useState(() => new Match());
+  const [game] = useState(() => new Match());
+  /** The guided practice, opened by the 「？」 button over any screen; null while it is closed. */
+  const [practice, setPractice] = useState<Practice | null>(null);
+  /** What is on screen and played: the practice while it is open, else the game, which waits under it. */
+  const match = practice?.match ?? game;
   // Re-render whenever the match changes; the match itself is the state.
   const version = useSyncExternalStore(match.subscribe, () => match.version);
   const { world, rules, phase } = match;
@@ -69,18 +84,20 @@ export default function App() {
    * 試合に戻る can pick it up again; only choosing a mode starts a new one.
    */
   const [menuOpen, setMenuOpen] = useState(true);
-  /** Whether the rules tutorial is open; the 「？」 button opens it over any screen. */
-  const [learning, setLearning] = useState(false);
-  /** The match waits, scene and CPU included, while the menu or the rules are over it. */
-  const paused = menuOpen || learning;
+  const lesson = practice && LESSONS[practice.step];
+  const progress = lesson && judge(lesson, match);
+  /** The match on screen stands still while the menu is over it; the practice is never under the menu. */
+  const paused = practice === null && menuOpen;
   /** Kept between matches; the scene shows it while it is being picked. */
   const [stage, setStage] = useState<StageId>(DEFAULT_STAGE);
   const [stageChosen, setStageChosen] = useState(false);
   /** Each team's members in throwing order; null while they are being chosen. Kept for もう一試合. */
   const [cast, setCast] = useState<Record<Team, Squad> | null>(null);
   const label = LABELS[mode ?? 'versus'];
-  const cpuTurn = mode === 'cpu' && rules.turn === CPU_TEAM;
-  const cpuAim = useCpuPlayer(match, mode === 'cpu' && cast && !paused ? CPU_TEAM : null);
+  const cpuTurn = practice === null && mode === 'cpu' && rules.turn === CPU_TEAM;
+  const cpuAim = useCpuPlayer(game, mode === 'cpu' && cast && !menuOpen && !practice ? CPU_TEAM : null);
+  /** Each team's members as thrown on screen: the practice's own, or the game's once chosen. */
+  const teams = practice ? PRACTICE_TEAMS : cast;
   const [setup, setSetup] = useState<Setup>({ x: INITIAL_AIM.x, pitch: INITIAL_AIM.pitch });
   /** Whether the pitch fan is out; no throw can be made while it is. */
   const [pitchOpen, setPitchOpen] = useState(false);
@@ -91,7 +108,8 @@ export default function App() {
   // Updated on every pointer move; a ref, so pulling does not re-render the app or the 3D scene.
   const pull = useRef<PullAim | null>(null);
 
-  const canThrow = cast !== null && !paused && phase === 'aiming' && !cpuTurn;
+  const canThrow =
+    teams !== null && !paused && phase === 'aiming' && !cpuTurn && (progress === null || progress.kind === 'playing');
   /** A match was started and has not been won yet: the menu offers to go back to it. */
   const resumable = mode !== null && cast !== null && phase !== 'over';
   const canPull = canThrow && !pitchOpen;
@@ -161,8 +179,20 @@ export default function App() {
     match.throw(inkast ? meant : scatter(meant, PLAYER_SPREAD));
   };
 
+  /** Sets the practice field up for lesson `step`, on the stage the game is played on. */
+  const practise = (step: number) => {
+    const on = practice?.match ?? new Match();
+    on.world.setGround(GROUNDS[STAGES[stage].ground]);
+    on.load(LESSONS[step].position());
+    setPractice({ match: on, step });
+  };
+  const nextLesson = () => {
+    if (practice && practice.step + 1 < LESSONS.length) practise(practice.step + 1);
+    else setPractice(null);
+  };
+
   const choose = (next: Mode) => {
-    match.restart();
+    game.restart();
     setMode(next);
     setStageChosen(false);
     setCast(null);
@@ -175,7 +205,7 @@ export default function App() {
   };
 
   const turn = rules.turn;
-  const thrower = cast && CHARACTERS[cast[turn][match.thrower]];
+  const thrower = teams && CHARACTERS[teams[turn][match.thrower]];
   const advanced = !inkast && world.throwLine < PLAYER_BASELINE_Z - 1e-3;
   // Baton throws only: a dotted line down each column of the opponent's baseline, where its kubbs started.
   const columns = phase === 'aiming' && !inkast ? TARGET_BASELINE_SPOTS : [];
@@ -207,46 +237,66 @@ export default function App() {
         />
       )}
 
-      <View style={styles.topBar} pointerEvents="box-none">
-        <View style={styles.hud}>
-          <View style={styles.hudHeader}>
-            <View style={[styles.teamDot, { backgroundColor: TEAM_COLOR[turn] }]} />
-            <Text style={styles.hudTitle}>{label.team[turn]}の番</Text>
-            <Text style={styles.turnChip}>ターン {rules.turnNumber}</Text>
-          </View>
-          {cast && thrower && (
-            <View style={styles.hudSection}>
-              <Text style={styles.hudLine}>
-                <Text style={styles.hudMuted}>投げる人：</Text>
-                <Text style={styles.thrower}>{thrower.name}</Text>
-                <Text style={styles.hudMuted}>（{match.thrower + 1}番手）</Text>
-              </Text>
-              <SquadIcons squad={cast[turn]} current={match.thrower} color={TEAM_COLOR[turn]} />
-            </View>
+      {practice && lesson && progress ? (
+        <PracticeGuide
+          lesson={lesson}
+          step={practice.step}
+          total={LESSONS.length}
+          next={LESSONS[practice.step + 1] ?? null}
+          progress={progress}
+          onRetry={() => practise(practice.step)}
+          onNext={nextLesson}
+          onClose={() => setPractice(null)}
+          panelAt={styles.practicePanel}
+        >
+          {inkast ? (
+            <InkastIcons count={rules.inkast.length} color={TEAM_COLOR[other(turn)]} />
+          ) : (
+            <BatonIcons left={rules.batonsLeft} total={BATONS_PER_TURN} />
           )}
-          <View style={[styles.hudSection, styles.hudDivider]}>
-            {inkast ? (
-              <>
-                <Text style={styles.hudLine}>インカスト{match.inkastTry === 2 ? '（投げ直し）' : ''}</Text>
-                <InkastIcons count={rules.inkast.length} color={TEAM_COLOR[other(turn)]} />
-              </>
-            ) : (
-              <BatonIcons left={rules.batonsLeft} total={BATONS_PER_TURN} />
+        </PracticeGuide>
+      ) : (
+        <View style={styles.topBar} pointerEvents="box-none">
+          <View style={styles.hud}>
+            <View style={styles.hudHeader}>
+              <View style={[styles.teamDot, { backgroundColor: TEAM_COLOR[turn] }]} />
+              <Text style={styles.hudTitle}>{label.team[turn]}の番</Text>
+              <Text style={styles.turnChip}>ターン {rules.turnNumber}</Text>
+            </View>
+            {cast && thrower && (
+              <View style={styles.hudSection}>
+                <Text style={styles.hudLine}>
+                  <Text style={styles.hudMuted}>投げる人：</Text>
+                  <Text style={styles.thrower}>{thrower.name}</Text>
+                  <Text style={styles.hudMuted}>（{match.thrower + 1}番手）</Text>
+                </Text>
+                <SquadIcons squad={cast[turn]} current={match.thrower} color={TEAM_COLOR[turn]} />
+              </View>
             )}
-            <KubbIcons rules={rules} team={0} label={label.half[0]} color={TEAM_COLOR[0]} />
-            <KubbIcons rules={rules} team={1} label={label.half[1]} color={TEAM_COLOR[1]} />
+            <View style={[styles.hudSection, styles.hudDivider]}>
+              {inkast ? (
+                <>
+                  <Text style={styles.hudLine}>インカスト{match.inkastTry === 2 ? '（投げ直し）' : ''}</Text>
+                  <InkastIcons count={rules.inkast.length} color={TEAM_COLOR[other(turn)]} />
+                </>
+              ) : (
+                <BatonIcons left={rules.batonsLeft} total={BATONS_PER_TURN} />
+              )}
+              <KubbIcons rules={rules} team={0} label={label.half[0]} color={TEAM_COLOR[0]} />
+              <KubbIcons rules={rules} team={1} label={label.half[1]} color={TEAM_COLOR[1]} />
+            </View>
+            <Text style={[styles.hudFooter, styles.hudDivider]}>
+              {stageName(STAGES[stage])}・{GROUNDS[STAGES[stage].ground].name}
+            </Text>
           </View>
-          <Text style={[styles.hudFooter, styles.hudDivider]}>
-            {stageName(STAGES[stage])}・{GROUNDS[STAGES[stage].ground].name}
-          </Text>
+          <Pressable style={styles.hudButton} onPress={toMenu}>
+            <Text style={styles.hudButtonText}>メニュー</Text>
+          </Pressable>
         </View>
-        <Pressable style={styles.hudButton} onPress={toMenu}>
-          <Text style={styles.hudButtonText}>メニュー</Text>
-        </Pressable>
-      </View>
+      )}
 
       <View style={styles.bottom} pointerEvents="box-none">
-        {cast && (phase === 'aiming' || phase === 'flying') && (
+        {teams && (phase === 'aiming' || phase === 'flying') && (
           <ThrowKindBanner
             kind={match.throwing}
             count={inkast ? rules.inkast.length : BATONS_PER_TURN - rules.batonsLeft + 1}
@@ -275,12 +325,12 @@ export default function App() {
           <Text style={styles.hint}>{inkast ? 'CPUがクッブを投げ入れます…' : 'CPUがバトンで狙っています…'}</Text>
         )}
         {cpuTurn && phase === 'turnOver' && <Text style={styles.hint}>CPUのターン終了</Text>}
-        {phase === 'settled' && !cpuTurn && (
+        {phase === 'settled' && !cpuTurn && progress?.kind !== 'cleared' && (
           <Pressable style={[styles.button, styles.primary]} onPress={() => match.nextThrow()}>
             <Text style={styles.buttonText}>次の投擲へ</Text>
           </Pressable>
         )}
-        {phase === 'turnOver' && !cpuTurn && (
+        {phase === 'turnOver' && !cpuTurn && !practice && (
           <>
             <Text style={styles.hint}>
               {mode === 'cpu' ? 'ターン終了！' : `ターン終了！ 端末を${label.team[other(turn)]}に渡してください`}
@@ -295,7 +345,7 @@ export default function App() {
         )}
       </View>
 
-      {phase === 'over' && rules.winner && (
+      {!practice && phase === 'over' && rules.winner && (
         <View style={styles.resultLayer}>
           <View style={styles.resultCard}>
             <Text style={[styles.resultTitle, { color: TEAM_COLOR[rules.winner.team] }]}>
@@ -307,7 +357,7 @@ export default function App() {
                 : `${label.team[other(rules.winner.team)]}がクッブを残したままキングを倒したため反則負け`}
             </Text>
             <View style={styles.row}>
-              <Pressable style={[styles.button, styles.primary]} onPress={() => match.restart()}>
+              <Pressable style={[styles.button, styles.primary]} onPress={() => game.restart()}>
                 <Text style={styles.buttonText}>もう一試合</Text>
               </Pressable>
               <Pressable style={styles.button} onPress={toMenu}>
@@ -318,7 +368,7 @@ export default function App() {
         </View>
       )}
 
-      {!menuOpen && mode !== null && !stageChosen && (
+      {!practice && !menuOpen && mode !== null && !stageChosen && (
         <View style={styles.resultLayer}>
           <StageSelect
             stage={stage}
@@ -329,7 +379,7 @@ export default function App() {
         </View>
       )}
 
-      {!menuOpen && mode !== null && stageChosen && cast === null && (
+      {!practice && !menuOpen && mode !== null && stageChosen && cast === null && (
         <View style={styles.resultLayer}>
           <CharacterSelect
             pickers={PICKERS[mode]}
@@ -341,7 +391,7 @@ export default function App() {
         </View>
       )}
 
-      {menuOpen && !learning && (
+      {menuOpen && !practice && (
         <View style={styles.resultLayer}>
           <View style={styles.resultCard}>
             <Text style={styles.resultTitle}>Kubb</Text>
@@ -371,13 +421,9 @@ export default function App() {
         </View>
       )}
 
-      {learning ? (
-        <View style={styles.resultLayer}>
-          <RulesTutorial onClose={() => setLearning(false)} />
-        </View>
-      ) : (
+      {!practice && (
         <View style={styles.helpCorner}>
-          <HelpButton onPress={() => setLearning(true)} />
+          <HelpButton onPress={() => practise(0)} />
         </View>
       )}
     </View>
@@ -441,6 +487,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   hudButtonText: { color: '#fff', fontSize: 14, fontWeight: '700' },
+  practicePanel: { position: 'absolute', top: HUD_TOP, left: HUD_INSET, right: HUD_INSET, alignItems: 'flex-start' },
   helpCorner: { position: 'absolute', top: HUD_TOP, right: HUD_INSET },
   bottom: { position: 'absolute', bottom: 40, left: 16, right: 16, alignItems: 'center', gap: 10 },
   hint: {
