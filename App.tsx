@@ -12,9 +12,17 @@ import { RulesTutorial } from './src/components/RulesTutorial';
 import { StageSelect } from './src/components/StageSelect';
 import { ThrowKindBanner } from './src/components/ThrowKindBanner';
 import { CHARACTERS, Squad } from './src/game/characters';
-import { BATONS_PER_TURN, INITIAL_AIM, PLAYER_BASELINE_Z, PLAYER_SPREAD, THROW, scatter } from './src/game/court';
+import {
+  BATONS_PER_TURN,
+  INITIAL_AIM,
+  PLAYER_BASELINE_Z,
+  PLAYER_SPREAD,
+  TARGET_BASELINE_SPOTS,
+  THROW,
+  scatter,
+} from './src/game/court';
 import { Match } from './src/game/Match';
-import { Team, TEAM_NAME, other, standingIn } from './src/game/rules';
+import { Team, TEAM_NAME, other } from './src/game/rules';
 import { DEFAULT_STAGE, GROUNDS, STAGES, StageId } from './src/game/stages';
 import { useCpuPlayer } from './src/hooks/useCpuPlayer';
 
@@ -163,14 +171,8 @@ export default function App() {
   const turn = rules.turn;
   const thrower = cast && CHARACTERS[cast[turn][match.thrower]];
   const advanced = !inkast && world.throwLine < PLAYER_BASELINE_Z - 1e-3;
-  // Baton throws only: a dotted line down the column of each baseline kubb still standing across the court.
-  const opponent = other(turn);
-  const columns =
-    phase === 'aiming' && !inkast
-      ? standingIn(rules, opponent)
-          .filter((id) => rules.kubbs[id].role === 'base')
-          .map((id) => world.positionOf(id))
-      : [];
+  // Baton throws only: a dotted line down each column of the opponent's baseline, where its kubbs started.
+  const columns = phase === 'aiming' && !inkast ? TARGET_BASELINE_SPOTS : [];
 
   return (
     <View style={styles.root}>

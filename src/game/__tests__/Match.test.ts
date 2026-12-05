@@ -1,7 +1,7 @@
 import { describe, expect, jest, test } from '@jest/globals';
 import * as CANNON from 'cannon-es';
 
-import { Aim, BATONS_PER_TURN, BATON, INITIAL_AIM, PIECES, PLAYER_BASELINE_Z } from '../court';
+import { Aim, BATONS_PER_TURN, BATON, INITIAL_AIM, PIECES, PLAYER_BASELINE_Z, TARGET_BASELINE_SPOTS } from '../court';
 import { Match } from '../Match';
 
 /** Lays a piece on its side, so the world reports it as knocked down. */
@@ -184,6 +184,18 @@ describe('handing the turn over', () => {
       expect(m.world.positionOf(p.id).x).toBeCloseTo(p.x);
       expect(m.world.positionOf(p.id).z).toBeCloseTo(p.z);
     }
+  });
+
+  test('the baseline column guides sit where the opponent’s kubbs started, for either team', () => {
+    const m = new Match();
+    const sorted = (spots: readonly { x: number; z: number }[]) =>
+      [...spots].sort((a, b) => a.x - b.x).map(({ x, z }) => ({ x: Number(x.toFixed(6)), z: Number(z.toFixed(6)) }));
+    const startOf = (team: 0 | 1) =>
+      sorted(PIECES.filter((p) => p.kind === 'kubb' && p.team === team).map((p) => m.world.positionOf(p.id)));
+    expect(sorted(TARGET_BASELINE_SPOTS)).toEqual(startOf(1));
+    missOut(m);
+    m.nextTurn();
+    expect(sorted(TARGET_BASELINE_SPOTS)).toEqual(startOf(0));
   });
 
   test('team 1 throws at team 0’s kubbs: they count for it', () => {
