@@ -85,6 +85,8 @@ export interface SceneView {
   zoom: boolean;
   /** The thrower is being dragged along the line: the camera keeps up with them every frame, without easing. */
   dragging: boolean;
+  /** The match is left for the menu: the physics stands still until it is resumed. */
+  paused: boolean;
 }
 
 /** Where the thrower is on screen, in pixels from the canvas' top-left corner. */
@@ -164,8 +166,9 @@ function Simulation({ world, view, onSettled, thrower, throwerOnScreen: throwerO
   });
 
   useFrame(({ camera, clock, size }, delta) => {
+    const { preview, zoom, dragging, paused } = view();
     const dt = Math.min(delta, MAX_FRAME_DT);
-    if (world.step(dt)) settledRef.current();
+    if (!paused && world.step(dt)) settledRef.current();
 
     world.pieces.forEach((piece, i) => copyTransform(piece.body, objects.current[i]));
     copyTransform(world.baton, batonObject.current);
@@ -176,7 +179,6 @@ function Simulation({ world, view, onSettled, thrower, throwerOnScreen: throwerO
     markMaterial.color.set(THROW_KIND[throwingKubb ? 'inkast' : 'baton'].color);
     if (inkastZone.current) inkastZone.current.visible = throwingKubb && world.state === 'holding';
     const holding = world.state === 'holding';
-    const { preview, zoom, dragging } = view();
     const shown = holding ? preview : null;
     const aim = shown?.aim ?? null;
     const spread = shown?.spread ?? null;
