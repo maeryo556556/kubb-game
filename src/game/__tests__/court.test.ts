@@ -11,6 +11,7 @@ import {
   PLAYER_SPREAD,
   TARGET_BASELINE_Z,
   THROW,
+  fullPowerSpeed,
   launchVelocity,
   previewTrajectory,
   scatter,
@@ -86,14 +87,16 @@ describe('throwing', () => {
     expect(throwOrigin(1, PLAYER_BASELINE_Z)).toEqual({ x: 1, y: 0.9, z: PLAYER_BASELINE_Z + 0.4 });
   });
 
-  test('power maps linearly onto the speed range, thrown toward -Z', () => {
+  test.each([0, 14, 45])('power maps linearly onto the speed range at %i°, thrown toward -Z', (deg) => {
+    const pitch = (deg * Math.PI) / 180;
     const speed = (power: number) => {
-      const v = launchVelocity({ x: 0, yaw: 0, pitch: 0, power });
+      const v = launchVelocity({ x: 0, yaw: 0, pitch, power });
       return Math.hypot(v.x, v.y, v.z);
     };
+    const full = fullPowerSpeed(pitch);
     expect(speed(0)).toBeCloseTo(THROW.minSpeed);
-    expect(speed(1)).toBeCloseTo(THROW.maxSpeed);
-    expect(speed(0.5)).toBeCloseTo((THROW.minSpeed + THROW.maxSpeed) / 2);
+    expect(speed(1)).toBeCloseTo(full);
+    expect(speed(0.5)).toBeCloseTo((THROW.minSpeed + full) / 2);
     const v = launchVelocity({ x: 0, yaw: 0.2, pitch: 0.3, power: 0.5 });
     expect(v.z).toBeLessThan(0);
     expect(v.x).toBeGreaterThan(0);
@@ -158,8 +161,16 @@ describe('previewTrajectory', () => {
     }
   });
 
-  test('a full-power throw from the baseline lands within reach of the far baseline', () => {
-    const t = previewTrajectory({ x: 0, yaw: 0, pitch: THROW.defaultPitch, power: 1 }, PLAYER_BASELINE_Z, grass);
-    expect(t.roll[0].z).toBeLessThan(0);
+  test.each([0, 5, 10, 14, 20, 30, 45])('a full-power throw at %i° lands at the far baseline, not far past it', (deg) => {
+    const aim = { x: 0, yaw: 0, pitch: (deg * Math.PI) / 180, power: 1 };
+    const land = previewTrajectory(aim, PLAYER_BASELINE_Z, grass).roll[0].z;
+    expect(land).toBeLessThan(TARGET_BASELINE_Z);
+    expect(land).toBeGreaterThan(TARGET_BASELINE_Z - 1.5);
+  });
+
+  test('full-power speed falls as the launch angle rises, never past maxSpeed', () => {
+    const speeds = [0, 5, 10, 14, 20, 30, 45].map((deg) => fullPowerSpeed((deg * Math.PI) / 180));
+    for (let i = 1; i < speeds.length; i++) expect(speeds[i]).toBeLessThan(speeds[i - 1]);
+    expect(Math.max(...speeds)).toBeLessThanOrEqual(THROW.maxSpeed);
   });
 });

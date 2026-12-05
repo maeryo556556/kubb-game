@@ -9,5 +9,5 @@
     "rootDir": "..",
     "outDir": "out"
   },
-  "files": ["fit-roll.ts"]
+  "files": ["fit-roll.ts", "throw-reach.ts"]
 }
