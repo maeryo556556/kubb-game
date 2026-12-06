@@ -12,7 +12,7 @@ import {
   landInkast,
   newMatch,
   other,
-  placeInkast,
+  placePenaltyKubb,
   resolveBaton,
   standingIn,
   throwLine,
@@ -20,8 +20,8 @@ import {
 import { STANDARD_STATS, Stats, inkastSpecialist, luckChance, throwSpread } from './stats';
 
 /**
- * aiming: something is in hand. flying: it is in the air. placing: an inkast kubb went out twice in a row
- * and the thrower picks where it stands with `place`. settled: a baton came to rest and batons remain.
+ * aiming: something is in hand. flying: it is in the air. placing: an inkast kubb went out twice in a row,
+ * a penalty kubb, and the defending team (`placer`) picks where it stands with `place`. settled: a baton came to rest and batons remain.
  * turnOver: the last baton came to rest. over: the king fell.
  */
 export type Phase = 'aiming' | 'flying' | 'placing' | 'settled' | 'turnOver' | 'over';
@@ -38,7 +38,7 @@ export interface Position {
 /**
  * Runs a two-team match on a KubbWorld: applies the rules to what the physics did after each throw.
  * The UI and headless runs drive it the same way: `throw`, call `settle` when `world.step` reports
- * the throw has come to rest, then `place` (an inkast kubb out twice), `nextThrow` or `nextTurn`.
+ * the throw has come to rest, then `place` (a penalty kubb, by the defenders), `nextThrow` or `nextTurn`.
  */
 export class Match {
   readonly world = new KubbWorld();
@@ -48,7 +48,7 @@ export class Match {
   inkastTry: 1 | 2 = 1;
   hit: Hit | null = null;
   notice: string | null = null;
-  /** Kubbs this turn that went out twice in a row, to be or already placed by hand. */
+  /** Kubbs this turn that went out twice in a row (penalty kubbs), to be or already placed by hand. */
   inkastPlacements = 0;
   /** Bumped on every change, for useSyncExternalStore. */
   version = 0;
@@ -100,6 +100,24 @@ export class Match {
     if (this.throwing === 'inkast') return this.inkaster;
     const thrown = BATONS_PER_TURN - this.rules.batonsLeft;
     return this.phase === 'aiming' || this.phase === 'flying' ? thrown : thrown - 1;
+  }
+
+  /** Who places a penalty kubb: the defending team, never the one that threw it (issue #114). */
+  get placer(): Team {
+    return other(this.rules.turn);
+  }
+
+  /** Where the king stands, in the frame of the team to move. */
+  get king(): Spot {
+    return this.world.positionOf('king');
+  }
+
+  /**
+   * Where the penalty kubb waiting to be placed would stand if `spot` were picked: the nearest spot in the
+   * opponent half clear of the king and the stakes, off any other piece. `clamped` says `spot` was moved.
+   */
+  penaltySpot(spot: Spot): { at: Spot; clamped: boolean } {
+    return placePenaltyKubb(spot, this.world.occupiedSpots(this.rules.inkast[0]), this.king);
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -239,7 +257,7 @@ export class Match {
         return;
       case 'place':
         this.inkastPlacements += 1;
-        this.notice = '2回続けて場外：相手陣地の好きな場所に置けます';
+        this.notice = '2回続けて場外：ペナルティクッブは相手チームが置きます';
         this.world.park(id);
         this.phase = 'placing';
         return;
@@ -249,14 +267,13 @@ export class Match {
   }
 
   /**
-   * Stands the inkast kubb that went out twice at `spot`, or the nearest spot inside the opponent half
-   * when `spot` lies outside it, then moves on to the next throw. Only while `phase` is 'placing'.
+   * Stands the penalty kubb where the defenders picked, `spot`, or at the nearest allowed spot (see
+   * `penaltySpot`), then moves on to the next throw. Only while `phase` is 'placing'.
    */
   place(spot: Spot): void {
     if (this.phase !== 'placing') return;
-    const id = this.rules.inkast[0];
     this.notice = null;
-    this.landKubb(id, placeInkast(spot, this.world.occupiedSpots(id)).at);
+    this.landKubb(this.rules.inkast[0], this.penaltySpot(spot).at);
     this.changed();
   }
 

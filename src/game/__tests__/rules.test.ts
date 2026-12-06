@@ -1,6 +1,6 @@
 import { describe, expect, test } from '@jest/globals';
 
-import { BATON, BATONS_PER_TURN, COURT, KUBB_SIZE, PLAYER_BASELINE_Z } from '../court';
+import { BATON, BATONS_PER_TURN, COURT, KUBB_SIZE, PLAYER_BASELINE_Z, STAKES } from '../court';
 import {
   MatchState,
   OUT_MARGIN,
@@ -11,7 +11,9 @@ import {
   landInkast,
   newMatch,
   other,
-  placeInkast,
+  PENALTY_CLEARANCE,
+  penaltyAllowed,
+  placePenaltyKubb,
   resolveBaton,
   standingIn,
   throwLine,
@@ -292,32 +294,102 @@ describe('judgeInkast', () => {
     { x: 1.2, z: -4.6 },
     { x: -3.5, z: -2 },
     { x: 0.5, z: 1 },
-  ])('out twice in a row (%o): the thrower places it by hand', (rest) => {
+  ])('out twice in a row (%o): a penalty kubb, placed by hand', (rest) => {
     expect(judgeInkast(rest, 2, [])).toEqual({ kind: 'place' });
   });
 });
 
-describe('placeInkast', () => {
+describe('placePenaltyKubb (issue #114)', () => {
   const HALF_W = COURT.width / 2;
   const HALF_L = COURT.length / 2;
+  const KING = { x: 0, z: 0 };
+  const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 
-  test('a spot inside the opponent half: stood exactly there', () => {
-    expect(placeInkast({ x: 1.3, z: -2.4 }, [])).toEqual({ at: { x: 1.3, z: -2.4 }, clamped: false });
+  test('the clearance is one baton length, 30 cm', () => {
+    expect(PENALTY_CLEARANCE).toBe(BATON.length);
+    expect(PENALTY_CLEARANCE).toBeCloseTo(0.3);
+  });
+
+  test('the stakes: four corners and both ends of the centre line', () => {
+    expect(STAKES).toHaveLength(6);
+    for (const z of [-HALF_L, 0, HALF_L]) {
+      for (const x of [-HALF_W, HALF_W]) expect(STAKES).toContainEqual({ x, z });
+    }
+  });
+
+  test('a spot inside the opponent half, clear of the king and the stakes: stood exactly there', () => {
+    expect(placePenaltyKubb({ x: 1.3, z: -2.4 }, [], KING)).toEqual({ at: { x: 1.3, z: -2.4 }, clamped: false });
   });
 
   test.each([
     ['in the thrower’s own half', { x: 0.8, z: 1.5 }, { x: 0.8, z: -KUBB_SIZE.d / 2 }],
     ['past the far baseline', { x: -1, z: -6 }, { x: -1, z: -HALF_L + KUBB_SIZE.d / 2 }],
     ['over a sideline', { x: 4, z: -2 }, { x: HALF_W - KUBB_SIZE.w / 2, z: -2 }],
-    ['off a corner', { x: -9, z: 9 }, { x: -(HALF_W - KUBB_SIZE.w / 2), z: -KUBB_SIZE.d / 2 }],
-  ])('a spot %s: pulled to the nearest spot inside it', (_, spot, at) => {
-    expect(placeInkast(spot, [])).toEqual({ at, clamped: true });
+  ])('a spot %s: moved to the nearest allowed spot inside it', (_, spot, at) => {
+    expect(placePenaltyKubb(spot, [], KING)).toEqual({ at, clamped: true });
+  });
+
+  test.each([
+    ['the king', { x: 0.1, z: -0.15 }, KING],
+    ['a centre-line stake', { x: 2.4, z: -0.1 }, { x: HALF_W, z: 0 }],
+    ['a corner stake', { x: -2.35, z: -3.9 }, { x: -HALF_W, z: -HALF_L }],
+  ])('a spot within 30 cm of %s: pushed straight out to the edge of its circle', (_, spot, from) => {
+    const { at, clamped } = placePenaltyKubb(spot, [], KING);
+    expect(clamped).toBe(true);
+    expect(dist(at, from)).toBeGreaterThanOrEqual(PENALTY_CLEARANCE);
+    expect(dist(at, from)).toBeCloseTo(PENALTY_CLEARANCE, 3);
+    expect(penaltyAllowed(at, KING)).toBe(true);
+    // Pushed away from the point, along the line through it.
+    const dir = (a: { x: number; z: number }) => Math.atan2(a.z - from.z, a.x - from.x);
+    expect(dir(at)).toBeCloseTo(dir(spot), 5);
+  });
+
+  test('right on the king: moved off it into the half', () => {
+    const { at } = placePenaltyKubb(KING, [], KING);
+    expect(penaltyAllowed(at, KING)).toBe(true);
+    expect(dist(at, KING)).toBeCloseTo(PENALTY_CLEARANCE, 3);
+  });
+
+  test('keeps clear of the king wherever it stands', () => {
+    const king = { x: 0.4, z: 0.05 };
+    const { at } = placePenaltyKubb({ x: 0.45, z: -0.1 }, [], king);
+    expect(dist(at, king)).toBeGreaterThanOrEqual(PENALTY_CLEARANCE);
   });
 
   test('a spot on top of another piece: nudged sideways until clear', () => {
-    const { at } = placeInkast({ x: 0.5, z: -1 }, [{ x: 0.5, z: -1 }]);
+    const { at } = placePenaltyKubb({ x: 0.5, z: -1 }, [{ x: 0.5, z: -1 }], KING);
     expect(at.z).toBe(-1);
     expect(Math.abs(at.x - 0.5)).toBeGreaterThanOrEqual(0.15 - 1e-9);
+  });
+
+  test('nudged off another piece, it never steps into the king’s circle', () => {
+    // Just clear of the king, with a kubb on it: the sideways step toward the king is not allowed.
+    const spot = { x: 0.31, z: -0.05 };
+    const { at } = placePenaltyKubb(spot, [spot], KING);
+    expect(penaltyAllowed(at, KING)).toBe(true);
+    expect(dist(at, spot)).toBeGreaterThanOrEqual(0.15 - 1e-9);
+  });
+
+  test('any spot at all ends up allowed', () => {
+    let seed = 7;
+    const random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+    for (let i = 0; i < 2000; i++) {
+      const spot = { x: (random() - 0.5) * 8, z: (random() - 0.5) * 12 };
+      const king = { x: (random() - 0.5) * 0.2, z: (random() - 0.5) * 0.2 };
+      expect(penaltyAllowed(placePenaltyKubb(spot, [], king).at, king)).toBe(true);
+    }
+  });
+
+  test.each([
+    [{ x: 1.3, z: -2.4 }, true],
+    [{ x: 0, z: -0.31 }, true],
+    [{ x: 0, z: -0.29 }, false],
+    [{ x: HALF_W - 0.29, z: -0.04 }, false],
+    [{ x: -HALF_W + 0.22, z: -HALF_L + 0.22 }, true],
+    [{ x: -HALF_W + 0.2, z: -HALF_L + 0.2 }, false],
+    [{ x: 1, z: 0.5 }, false],
+  ])('penaltyAllowed(%o) is %s', (spot, allowed) => {
+    expect(penaltyAllowed(spot, KING)).toBe(allowed);
   });
 });
 
