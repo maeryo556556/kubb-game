@@ -392,7 +392,7 @@ export default function App() {
               <KubbIcons rules={rules} team={0} label={label.half[0]} color={TEAM_COLOR[0]} />
               <KubbIcons rules={rules} team={1} label={label.half[1]} color={TEAM_COLOR[1]} />
             </View>
-            <Text style={[styles.hudFooter, styles.hudDivider]}>
+            <Text style={[styles.hudFooter, styles.hudDivider]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
               {stageName(STAGES[stage])}・{GROUNDS[STAGES[stage].ground].name}
             </Text>
           </View>
