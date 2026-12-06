@@ -18,6 +18,7 @@ import {
   groundFactor,
   hitFactor,
   inkastRollFactor,
+  inkastSpecialist,
   luckChance,
   rangeFactor,
   ratingTotal,
@@ -467,5 +468,19 @@ describe('luck', () => {
     expect(rate(5, 1)).toBeCloseTo(0.3, 1);
     expect(rate(1, 1)).toBeCloseTo(0.06, 1);
     expect(rate(3, 2)).toBe(rate(3, 2));
+  });
+});
+
+describe('inkast specialist (issue #95)', () => {
+  const team = (...inkast: Rating[]): Stats[] => inkast.map((r) => ({ ...STANDARD_STATS, inkast: r }));
+
+  test('the member with the best inkast rating', () => {
+    expect(inkastSpecialist(team(3, 2, 5, 4, 1, 3))).toBe(2);
+    expect(inkastSpecialist(team(1, 2, 3, 3, 3, 4))).toBe(5);
+  });
+
+  test('a tie goes to the earliest in throwing order', () => {
+    expect(inkastSpecialist(team(3, 4, 2, 4, 4, 1))).toBe(1);
+    expect(inkastSpecialist(team(3, 3, 3, 3, 3, 3))).toBe(0);
   });
 });

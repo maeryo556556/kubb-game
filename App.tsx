@@ -4,7 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { CharacterSelect } from './src/components/CharacterSelect';
 import { HitEffect } from './src/components/HitEffect';
-import { BatonIcons, InkastIcons, KubbIcons, SquadIcons } from './src/components/HudIcons';
+import { BatonIcons, InkastIcons, InkastMark, KubbIcons, SquadIcons } from './src/components/HudIcons';
 import { GroundAt, KubbScene, SceneView, ThrowerOnScreen } from './src/components/KubbScene';
 import { PitchControl } from './src/components/PitchControl';
 import { PlaceOnCourt } from './src/components/PlaceOnCourt';
@@ -294,9 +294,21 @@ export default function App() {
                 <Text style={styles.hudLine}>
                   <Text style={styles.hudMuted}>投げる人：</Text>
                   <Text style={styles.thrower}>{thrower.name}</Text>
-                  <Text style={styles.hudMuted}>（{match.thrower + 1}番手）</Text>
+                  <Text style={styles.hudMuted}>（{inkast ? 'インカスト担当' : `${match.thrower + 1}番手`}）</Text>
                 </Text>
-                <SquadIcons squad={cast[turn]} current={match.thrower} color={TEAM_COLOR[turn]} />
+                <View style={styles.inkasterLine}>
+                  <InkastMark />
+                  <Text style={styles.hudLine}>
+                    <Text style={styles.hudMuted}>インカスト担当：</Text>
+                    <Text style={styles.thrower}>{CHARACTERS[cast[turn][match.inkaster]].name}</Text>
+                  </Text>
+                </View>
+                <SquadIcons
+                  squad={cast[turn]}
+                  current={match.thrower}
+                  inkaster={match.inkaster}
+                  color={TEAM_COLOR[turn]}
+                />
               </View>
             )}
             <View style={[styles.hudSection, styles.hudDivider]}>
@@ -527,6 +539,7 @@ const styles = StyleSheet.create({
   hudLine: { color: '#fff', fontSize: 13, lineHeight: 18 },
   hudMuted: { color: HUD_MUTED, fontSize: 12 },
   thrower: { fontWeight: '800' },
+  inkasterLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   hudFooter: { color: HUD_MUTED, fontSize: 11, lineHeight: 15 },
   hudButton: {
     backgroundColor: HUD_BG,
