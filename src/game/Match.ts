@@ -16,7 +16,7 @@ import {
   standingIn,
   throwLine,
 } from './rules';
-import { STANDARD_STATS, Stats, luckChance, throwSpread } from './stats';
+import { STANDARD_STATS, Stats, inkastSpecialist, luckChance, throwSpread } from './stats';
 
 /**
  * aiming: something is in hand. flying: it is in the air. placing: an inkast kubb went out twice in a row
@@ -52,8 +52,6 @@ export class Match {
   /** Bumped on every change, for useSyncExternalStore. */
   version = 0;
 
-  /** Kubbs thrown in so far this turn, a re-thrown one counted once. */
-  private inkastLanded = 0;
 
   private downBefore = new Set<string>();
   private standingBefore = new Map<string, Spot>();
@@ -82,6 +80,11 @@ export class Match {
     return throwSpread(this.throwerStats, base, throwDistance(aim, this.world.throwLine, 'baton'), this.world.ground.id);
   }
 
+  /** The member of the team to move who throws the kubbs in: its best at inkast, the earliest on a tie. */
+  get inkaster(): number {
+    return this.teams ? inkastSpecialist(this.teams[this.rules.turn]) : 0;
+  }
+
   /** What the next throw is: a kubb into the opponent half, or a baton at it. */
   get throwing(): 'inkast' | 'baton' {
     return this.rules.inkast.length > 0 ? 'inkast' : 'baton';
@@ -89,11 +92,11 @@ export class Match {
 
   /**
    * Which member of the team to move throws (0 to BATONS_PER_TURN - 1): the one about to throw, or the
-   * one who just did until the next throw is up. Members throw one baton each in order; the kubbs to
-   * throw in go round the team the same way, and the batons then start again from the first member.
+   * one who just did until the next throw is up. Members throw one baton each in order; every kubb is
+   * thrown in by the team's inkast specialist.
    */
   get thrower(): number {
-    if (this.throwing === 'inkast') return this.inkastLanded % BATONS_PER_TURN;
+    if (this.throwing === 'inkast') return this.inkaster;
     const thrown = BATONS_PER_TURN - this.rules.batonsLeft;
     return this.phase === 'aiming' || this.phase === 'flying' ? thrown : thrown - 1;
   }
@@ -144,7 +147,6 @@ export class Match {
     if (this.phase !== 'turnOver') return;
     for (const id of this.rules.down) this.world.park(id);
     this.rules = endTurn(this.rules);
-    this.inkastLanded = 0;
     this.inkastPlacements = 0;
     this.world.flip();
     this.hit = null;
@@ -163,7 +165,6 @@ export class Match {
     for (const [id, at] of Object.entries(position.moved)) this.world.standKubb(id, at);
     for (const id of position.off) this.world.park(id);
     this.rules = position.rules;
-    this.inkastLanded = 0;
     this.inkastPlacements = 0;
     this.hit = null;
     this.notice = null;
@@ -257,7 +258,6 @@ export class Match {
     this.world.standKubb(id, at);
     this.restandFallen();
     this.rules = landInkast(this.rules);
-    this.inkastLanded += 1;
     this.startThrowing();
   }
 

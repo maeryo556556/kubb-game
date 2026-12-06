@@ -3,6 +3,7 @@ import * as CANNON from 'cannon-es';
 
 import { Aim, BATONS_PER_TURN, BATON, INITIAL_AIM, PIECES, PLAYER_BASELINE_Z, TARGET_BASELINE_SPOTS } from '../court';
 import { Match } from '../Match';
+import { Rating, STANDARD_STATS, Stats } from '../stats';
 
 /** Lays a piece on its side, so the world reports it as knocked down. */
 function tip(match: Match, id: string): void {
@@ -239,13 +240,60 @@ describe('handing the turn over', () => {
       expect(m.world.knockedKubbs()).not.toContain('b0');
       expect(m.rules.inkast).toEqual(['b3']);
       expect(m.phase).toBe('aiming');
-      expect(m.thrower).toBe(1);
+      expect(m.thrower).toBe(0);
       expect(m.world.projectile).toBe(m.world.piece('b3').body);
       throwWith(m, () => moveTo(m, 'b3', -1, -2));
       expect(m.throwing).toBe('baton');
       expect(m.thrower).toBe(0);
       expect(m.rules.kubbs.b0).toEqual({ half: 0, role: 'field' });
       expect(m.rules.batonsLeft).toBe(BATONS_PER_TURN);
+    });
+
+    describe('thrown in by the team\'s best at inkast (issue #95)', () => {
+      const withInkast = (inkast: Rating): Stats => ({ ...STANDARD_STATS, inkast });
+      /** Team 1 (to throw in) has its best inkast rating, 5, on its 4th member; team 0 on its 2nd. */
+      function withTeams(): Match {
+        const m = toInkast();
+        m.setTeams({
+          0: ([2, 5, 3, 3, 3, 2] as const).map(withInkast),
+          1: ([3, 4, 2, 5, 3, 1] as const).map(withInkast),
+        });
+        return m;
+      }
+
+      test('every kubb, in or out, is thrown by the same member; the batons then go round from the first', () => {
+        const m = withTeams();
+        expect(m.inkaster).toBe(3);
+        expect(m.thrower).toBe(3);
+        expect(m.throwerStats.inkast).toBe(5);
+        throwWith(m);
+        expect(m.inkastTry).toBe(2);
+        expect(m.thrower).toBe(3);
+        throwWith(m, () => moveTo(m, 'b0', 1, -1.5));
+        expect(m.rules.inkast).toEqual(['b3']);
+        expect(m.thrower).toBe(3);
+        throwWith(m, () => moveTo(m, 'b3', -1, -2));
+        expect(m.throwing).toBe('baton');
+        expect(m.thrower).toBe(0);
+        expect(m.inkaster).toBe(3);
+        throwWith(m);
+        m.nextThrow();
+        expect(m.thrower).toBe(1);
+      });
+
+      test('the other team throws in with its own specialist', () => {
+        const m = withTeams();
+        throwWith(m, () => moveTo(m, 'b0', 1, -1.5));
+        throwWith(m, () => moveTo(m, 'b3', -1, -2));
+        throwWith(m, () => tip(m, 'b0'));
+        m.nextThrow();
+        missOut(m);
+        m.nextTurn();
+        expect(m.rules.turn).toBe(0);
+        expect(m.throwing).toBe('inkast');
+        expect(m.inkaster).toBe(1);
+        expect(m.thrower).toBe(1);
+      });
     });
 
     test('out once: thrown again', () => {
@@ -279,7 +327,7 @@ describe('handing the turn over', () => {
       expect(m.notice).toBeNull();
       expect(m.phase).toBe('aiming');
       expect(m.inkastTry).toBe(1);
-      expect(m.thrower).toBe(1);
+      expect(m.thrower).toBe(0);
       expect(m.world.projectile).toBe(m.world.piece('b3').body);
     });
 

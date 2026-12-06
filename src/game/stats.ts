@@ -128,3 +128,11 @@ export function luckChance(stats: Stats): number {
 export function ratingTotal(stats: Stats): number {
   return RATING_KEYS.reduce((sum, key) => sum + stats[key], 0);
 }
+
+/**
+ * Which member throws every kubb in (issue #95): the one with the best inkast rating, the earliest in
+ * throwing order on a tie. Batons still go round the team in order.
+ */
+export function inkastSpecialist(team: readonly Stats[]): number {
+  return team.reduce((best, stats, i) => (stats.inkast > team[best].inkast ? i : best), 0);
+}
