@@ -114,9 +114,9 @@ function checkAway(): void {
 
 /** Plays `effect`, `strength` 0 to 1 saying how hard what made it was. */
 export function playEffect(effect: Effect, strength = 1): void {
-  const { muted, effects: volume } = getSoundSettings();
+  const { effectsOn, effects: volume } = getSoundSettings();
   const voices = players?.effects.get(effect);
-  if (!voices || away || muted || volume === 0) return;
+  if (!voices || away || !effectsOn || volume === 0) return;
   const now = Date.now();
   if (now - voices.lastAt < REPEAT_MS) return;
   voices.lastAt = now;
@@ -136,9 +136,9 @@ export function playMusic(music: Music | null): void {
 /** Plays the music wanted at the volume set, unless the app is away, and pauses every other tune. */
 function applyMusic(): void {
   if (!players) return;
-  const { muted, music: volume } = getSoundSettings();
+  const { musicOn, music: volume } = getSoundSettings();
   for (const [name, player] of players.music) {
-    if (name === wanted && !away && !muted && volume > 0) {
+    if (name === wanted && !away && musicOn && volume > 0) {
       player.volume = MUSIC[name].gain * volume;
       if (!player.playing) player.play();
     } else if (player.playing) {
