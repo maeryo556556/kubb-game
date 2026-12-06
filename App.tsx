@@ -487,12 +487,15 @@ export default function App() {
 
       {!practice && !menuOpen && mode !== null && !stageChosen && (
         <View style={styles.resultLayer}>
-          <StageSelect
-            stage={stage}
-            onChange={pickStage}
-            onDone={() => setStageChosen(true)}
-            onBack={toMenu}
-          />
+          {/* Scrolls when the screen is too short for the cards and their pictures. */}
+          <ScrollView style={styles.scrollLayer} contentContainerStyle={styles.scrollContent}>
+            <StageSelect
+              stage={stage}
+              onChange={pickStage}
+              onDone={() => setStageChosen(true)}
+              onBack={toMenu}
+            />
+          </ScrollView>
         </View>
       )}
 
