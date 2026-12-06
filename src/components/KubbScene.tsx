@@ -81,11 +81,6 @@ const PLACE_LOOK = new Vector3(0, 0, -COURT.length / 4);
 const PLACE_FROM = new Vector3(0, 0.88, 0.47).normalize();
 /** Room kept around the opponent half in that view, m. */
 const PLACE_MARGIN = 0.5;
-/**
- * Where the watching team stands (issue #98): in a row across the far end, `behind` m past the opponent's
- * baseline, out of reach of a full-power throw's landing, `spacing` m apart.
- */
-const SPECTATORS = { behind: 2, spacing: 0.85 } as const;
 /** The ground, for finding where on the court a point on screen lies. */
 const GROUND = new Plane(new Vector3(0, 1, 0), 0);
 
@@ -138,8 +133,8 @@ interface Props {
   throwerOnScreen: MutableRefObject<ThrowerOnScreen | null>;
   /** Filled with a function that finds the point on the ground under a point on screen. */
   groundAt: MutableRefObject<GroundAt | null>;
-  /** The opponent team, watching from behind the far baseline; empty for nobody. */
-  spectators: readonly Character[];
+  /** The few of the opponent team watching, and where each stands (issue #113); empty for nobody. */
+  spectators: readonly Spectator[];
   /** What the last throw achieved: the spectators applaud each new hit worth it. */
   hit: Hit | null;
 }
@@ -518,11 +513,22 @@ function showSpread(
   }
 }
 
+/** One of the opponent team watching, and where they stand on the ground. */
+export interface Spectator {
+  character: Character;
+  x: number;
+  z: number;
+}
+
+/** Where the watchers look: the middle of the court. */
+const WATCHED = { x: 0, z: 0 } as const;
+
 /**
- * The opponent team, standing in a row beyond the far baseline and facing the thrower. Each new hit worth
- * applause sets them clapping for a moment; otherwise they stand watching. They have no bodies in the physics.
+ * The few of the opponent team watching, each where they stand and facing the middle of the court with arms
+ * folded. Each new hit worth applause has them unfold their arms and clap for a moment, then fold them again.
+ * They have no bodies in the physics.
  */
-function Spectators({ team, hit }: { team: readonly Character[]; hit: Hit | null }) {
+function Spectators({ team, hit }: { team: readonly Spectator[]; hit: Hit | null }) {
   const rigs = useRef<(ThrowerRig | null)[]>([]);
   /** The hit last seen, and the clock time it was applauded from, or null while not applauding. */
   const seen = useRef<Hit | null>(null);
@@ -534,16 +540,16 @@ function Spectators({ team, hit }: { team: readonly Character[]; hit: Hit | null
     }
     const pose = cheeredAt.current === null ? null : applausePose(clock.elapsedTime - cheeredAt.current);
     if (pose === null) cheeredAt.current = null;
-    for (const rig of rigs.current) rig?.applaud(pose);
+    for (const rig of rigs.current) rig?.watch(pose);
   });
-  const z = -COURT.length / 2 - SPECTATORS.behind;
   return (
     <>
-      {team.map((character, i) => (
+      {team.map(({ character, x, z }, i) => (
         <group
           key={`${i}:${character.id}`}
-          position={[(i - (team.length - 1) / 2) * SPECTATORS.spacing, 0, z]}
-          rotation-y={Math.PI}
+          position={[x, 0, z]}
+          // The model faces -Z; turn it to face the middle of the court.
+          rotation-y={Math.atan2(x - WATCHED.x, z - WATCHED.z)}
         >
           <ThrowerModel character={character} rig={(r) => void (rigs.current[i] = r)} />
         </group>

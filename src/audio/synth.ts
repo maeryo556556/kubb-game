@@ -3,6 +3,7 @@
 // assets/sounds/, and a test checks those files are what this code renders.
 
 import { APPLAUSE } from '../game/applause';
+import { WATCHERS } from '../game/spectators';
 
 /** Samples per second of every sound: plenty for soft outdoor sounds, and keeps the files small. */
 export const RATE = 22050;
@@ -228,12 +229,12 @@ export function roll(): Float32Array {
   return normalise(out);
 }
 
-/** The watching team applauding a hit, timed to the applause the spectators act out. */
+/** The few watchers applauding a hit, timed to the applause they act out. */
 export function applause(): Float32Array {
   const { seconds, rise, fall: lower, claps } = APPLAUSE;
   const out = silence(seconds + 0.2);
   const next = random(23);
-  const clappers = 6;
+  const clappers = WATCHERS.most;
   for (let who = 0; who < clappers; who++) {
     // Each pair of hands claps `claps` times or so while held up, at its own pace.
     const count = claps + Math.floor(next() * 3);
