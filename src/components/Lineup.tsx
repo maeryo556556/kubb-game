@@ -69,7 +69,7 @@ export function Lineup({ squads, teamName, teamColor, stage, onStart, onBack }: 
       </View>
       <View style={styles.legend}>
         <InkastMark />
-        <Text style={styles.legendText}>インカスト担当（クッブを投げ入れる人）</Text>
+        <Text style={styles.legendText}>インカスト担当</Text>
       </View>
       <View style={styles.row}>
         <Pressable style={styles.button} onPress={onBack}>

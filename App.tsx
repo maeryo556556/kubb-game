@@ -434,9 +434,7 @@ export default function App() {
         )}
         {phase === 'turnOver' && !cpuTurn && !practice && (
           <>
-            <Text style={styles.hint}>
-              {mode === 'cpu' ? 'ターン終了' : `ターン終了：端末を${label.team[other(turn)]}に渡す`}
-            </Text>
+            {mode === 'versus' && <Text style={styles.hint}>端末を{label.team[other(turn)]}に渡す</Text>}
             <Pressable
               style={[styles.button, { backgroundColor: TEAM_COLOR[other(turn)] }]}
               onPress={() => match.nextTurn()}
@@ -531,10 +529,8 @@ export default function App() {
               </>
             ) : (
               <>
-                <Text style={styles.resultSub}>対戦モードを選んでください</Text>
                 <Pressable style={[styles.button, styles.menuButton, styles.primary]} onPress={() => choose('cpu')}>
                   <Text style={styles.buttonText}>CPU対戦</Text>
-                  <Text style={styles.menuSub}>あなたが先手、CPUが後手</Text>
                 </Pressable>
                 <Pressable
                   style={[styles.button, styles.menuButton, { backgroundColor: TEAM_COLOR[1] }]}

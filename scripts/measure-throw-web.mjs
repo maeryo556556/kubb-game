@@ -51,7 +51,7 @@ await page.addInitScript(() => {
   let wasSettled = false;
   const watchHud = () =>
     new MutationObserver(() => {
-      const settled = /次の投擲へ|ターン終了/.test(document.body.textContent ?? '');
+      const settled = /次の投擲へ|のターンへ/.test(document.body.textContent ?? '');
       if (settled && !wasSettled) log.settled.push(performance.now());
       wasSettled = settled;
     }).observe(document.body, { childList: true, subtree: true, characterData: true });

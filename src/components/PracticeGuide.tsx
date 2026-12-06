@@ -56,7 +56,7 @@ export function PracticeGuide({ lesson, step, total, next, progress, children, o
               <>
                 <Text style={[styles.result, styles.cleared]}>クリア！</Text>
                 <Text style={styles.sub}>
-                  {next ? `次は「${next.title}」` : 'これでルールはひと通りです。試合で遊んでみましょう！'}
+                  {next ? `次は「${next.title}」` : 'これでルールはひと通りです'}
                 </Text>
               </>
             ) : (
