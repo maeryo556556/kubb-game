@@ -552,7 +552,7 @@ export default function App() {
               squads={picked}
               teamName={label.team}
               teamColor={TEAM_COLOR}
-              place={`${stageName(STAGES[stage])}・${GROUNDS[STAGES[stage].ground].name}`}
+              place={stageName(STAGES[stage])}
               onStart={start}
               onBack={() => setReviewing(false)}
             />
