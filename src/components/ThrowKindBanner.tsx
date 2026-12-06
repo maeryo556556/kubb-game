@@ -16,12 +16,10 @@ interface Props {
   /** Baton: which of the turn's batons this is (1-based). Inkast: how many kubbs are still to throw in. */
   count: number;
   total: number;
-  /** Inkast only: the kubb went out once and is being thrown again. */
-  retry?: boolean;
 }
 
 /** A large coloured label naming the throw that is up: a baton at the kubbs, or a kubb thrown in. */
-export function ThrowKindBanner({ kind, count, total, retry }: Props) {
+export function ThrowKindBanner({ kind, count, total }: Props) {
   const { title, color } = THROW_KIND[kind];
   return (
     <View style={[styles.banner, { backgroundColor: color }]} pointerEvents="none">
@@ -35,7 +33,6 @@ export function ThrowKindBanner({ kind, count, total, retry }: Props) {
             {kind === 'baton' ? `  ${count}本目 / ${total}` : `  残り ${count}個`}
           </Text>
         </Text>
-        {retry && <Text style={styles.retry}>投げ直し（2回目）</Text>}
       </View>
     </View>
   );
@@ -65,5 +62,4 @@ const styles = StyleSheet.create({
   kubb: { width: 14, height: 24, borderRadius: 2, backgroundColor: '#d8b27a', borderWidth: 1.5, borderColor: '#6b4a1f' },
   title: { color: '#fff', fontSize: 20, fontWeight: '900' },
   count: { fontSize: 15, fontWeight: '700' },
-  retry: { color: '#fff', fontSize: 13, fontWeight: '800', marginTop: 2 },
 });

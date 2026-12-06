@@ -313,7 +313,7 @@ describe('handing the turn over', () => {
       throwWith(m);
       throwWith(m, () => moveTo(m, 'b0', 0.5, 3));
       expect(m.phase).toBe('placing');
-      expect(m.notice).toBe('2回続けて場外：ペナルティクッブは相手チームが置きます');
+      expect(m.notice).toBe('2回続けて場外');
       expect(m.placer).toBe(other(m.rules.turn));
       expect(m.inkastPlacements).toBe(1);
       // Still to be placed: not stood anywhere yet, and no throw can be made meanwhile.

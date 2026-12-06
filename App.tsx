@@ -371,7 +371,6 @@ export default function App() {
             kind={match.throwing}
             count={inkast ? rules.inkast.length : BATONS_PER_TURN - rules.batonsLeft + 1}
             total={BATONS_PER_TURN}
-            retry={inkast && match.inkastTry === 2}
           />
         )}
         {match.notice && <Text style={[styles.hint, styles.notice]}>{match.notice}</Text>}
