@@ -257,7 +257,7 @@ export class Match {
         return;
       case 'place':
         this.inkastPlacements += 1;
-        this.notice = '2回続けて場外：ペナルティクッブは相手チームが置きます';
+        this.notice = '2回続けて場外';
         this.world.park(id);
         this.phase = 'placing';
         return;

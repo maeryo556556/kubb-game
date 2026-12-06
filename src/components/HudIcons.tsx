@@ -1,6 +1,5 @@
 import { StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 
-import { CHARACTERS, Squad } from '../game/characters';
 import { MatchState, Team, countIn } from '../game/rules';
 import { THROW_KIND } from './ThrowKindBanner';
 
@@ -28,42 +27,6 @@ export function InkastIcons({ count, color }: { count: number; color: string }) 
         <View key={i} style={[styles.kubb, { backgroundColor: color }]} />
       ))}
       <Text style={styles.count}>{count}</Text>
-    </View>
-  );
-}
-
-/**
- * The team in throwing order, with the member who throws now ringed and raised, and the one who throws
- * every kubb in marked with a kubb in the inkast colour.
- */
-export function SquadIcons({
-  squad,
-  current,
-  inkaster,
-  color,
-}: {
-  squad: Squad;
-  current: number;
-  inkaster: number;
-  color: string;
-}) {
-  return (
-    <View style={styles.row}>
-      {squad.map((id, i) => {
-        const c = CHARACTERS[id].colors;
-        return (
-          <View key={i} style={styles.slot}>
-            <View
-              style={[
-                styles.member,
-                { backgroundColor: c.body, borderColor: c.headwear },
-                i === current && [styles.current, { outlineColor: color }],
-              ]}
-            />
-            {i === inkaster && <InkastMark style={styles.onMember} />}
-          </View>
-        );
-      })}
     </View>
   );
 }
@@ -98,8 +61,6 @@ const styles = StyleSheet.create({
   kubb: { width: 9, height: 15, borderRadius: 2 },
   base: { borderWidth: 1.5, borderColor: '#fff' },
   spent: { opacity: 0.25 },
-  member: { width: 14, height: 14, borderRadius: 7, borderWidth: 3, opacity: 0.6 },
-  slot: { alignItems: 'center', justifyContent: 'center', minWidth: 20 },
   inkastMark: {
     width: 8,
     height: 11,
@@ -108,8 +69,6 @@ const styles = StyleSheet.create({
     borderColor: '#fff',
     backgroundColor: THROW_KIND.inkast.color,
   },
-  onMember: { position: 'absolute', right: -2, bottom: -4 },
-  current: { width: 20, height: 20, borderRadius: 10, opacity: 1, outlineWidth: 2, outlineStyle: 'solid' },
   half: { color: 'rgba(255,255,255,0.72)', fontSize: 12, width: 44 },
   count: { color: '#fff', fontSize: 12, fontWeight: '700', marginLeft: 4, fontVariant: ['tabular-nums'] },
 });

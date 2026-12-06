@@ -6,7 +6,7 @@ import { useGameAudio } from './src/audio/useGameAudio';
 import { CharacterSelect } from './src/components/CharacterSelect';
 import { HitEffect } from './src/components/HitEffect';
 import { Lineup } from './src/components/Lineup';
-import { BatonIcons, InkastIcons, InkastMark, KubbIcons, SquadIcons } from './src/components/HudIcons';
+import { BatonIcons, InkastIcons, KubbIcons } from './src/components/HudIcons';
 import { GroundAt, KubbScene, SceneView, Spectator, ThrowerOnScreen } from './src/components/KubbScene';
 import { PitchControl } from './src/components/PitchControl';
 import { PlaceOnCourt } from './src/components/PlaceOnCourt';
@@ -120,8 +120,6 @@ export default function App() {
   const [pitchOpen, setPitchOpen] = useState(false);
   /** Whether the thrower is being dragged along the line. */
   const [standing, setStanding] = useState(false);
-  /** The power of the throw just made, shown until the next one. */
-  const [thrownPower, setThrownPower] = useState<number | null>(null);
   // Updated on every pointer move; a ref, so pulling does not re-render the app or the 3D scene.
   const pull = useRef<PullAim | null>(null);
   /**
@@ -216,7 +214,6 @@ export default function App() {
   };
 
   const throwWith = (aim: PullAim) => {
-    setThrownPower(aim.power);
     const meant = { ...setup, ...aim };
     match.throw(inkast ? meant : scatter(meant, match.throwSpread(meant, PLAYER_SPREAD)));
   };
@@ -266,7 +263,6 @@ export default function App() {
     setCast(null);
     setPicked(null);
     setReviewing(false);
-    setThrownPower(null);
     setMenuOpen(true);
   };
   /** The menu and the screens that set a match up: the menu tune plays and the HUD's buttons step aside. */
@@ -347,52 +343,24 @@ export default function App() {
           )}
         </PracticeGuide>
       ) : (
+        // Only what the throw at hand needs (issue #125): whose turn, who throws, what is left to throw, and
+        // the kubbs standing in each half.
         <View style={styles.topBar} pointerEvents="box-none">
           <View style={styles.hud}>
             <View style={styles.hudHeader}>
               <View style={[styles.teamDot, { backgroundColor: TEAM_COLOR[turn] }]} />
               <Text style={styles.hudTitle}>{label.team[turn]}の番</Text>
-              <Text style={styles.turnChip}>ターン {rules.turnNumber}</Text>
+              {thrower && <Text style={styles.hudThrower}>{thrower.name}</Text>}
             </View>
-            {cast && thrower && (
-              <View style={styles.hudSection}>
-                <Text style={styles.hudLine}>
-                  <Text style={styles.hudMuted}>投げる人：</Text>
-                  <Text style={styles.thrower}>{thrower.name}</Text>
-                  <Text style={styles.hudMuted}>（{inkast ? 'インカスト担当' : `${match.thrower + 1}番手`}）</Text>
-                </Text>
-                <View style={styles.inkasterLine}>
-                  <InkastMark />
-                  <Text style={styles.hudLine}>
-                    <Text style={styles.hudMuted}>インカスト担当：</Text>
-                    <Text style={styles.thrower}>{CHARACTERS[cast[turn][match.inkaster]].name}</Text>
-                  </Text>
-                </View>
-                <SquadIcons
-                  squad={cast[turn]}
-                  current={match.thrower}
-                  inkaster={match.inkaster}
-                  color={TEAM_COLOR[turn]}
-                />
-              </View>
+            {inkast ? (
+              <InkastIcons count={rules.inkast.length} color={TEAM_COLOR[other(turn)]} />
+            ) : (
+              <BatonIcons left={rules.batonsLeft} total={BATONS_PER_TURN} />
             )}
             <View style={[styles.hudSection, styles.hudDivider]}>
-              {inkast ? (
-                <>
-                  <Text style={styles.hudLine}>
-                    インカスト{phase === 'placing' ? '（ペナルティクッブ配置）' : match.inkastTry === 2 ? '（投げ直し）' : ''}
-                  </Text>
-                  <InkastIcons count={rules.inkast.length} color={TEAM_COLOR[other(turn)]} />
-                </>
-              ) : (
-                <BatonIcons left={rules.batonsLeft} total={BATONS_PER_TURN} />
-              )}
               <KubbIcons rules={rules} team={0} label={label.half[0]} color={TEAM_COLOR[0]} />
               <KubbIcons rules={rules} team={1} label={label.half[1]} color={TEAM_COLOR[1]} />
             </View>
-            <Text style={[styles.hudFooter, styles.hudDivider]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-              {stageName(STAGES[stage])}・{GROUNDS[STAGES[stage].ground].name}
-            </Text>
           </View>
         </View>
       )}
@@ -403,39 +371,35 @@ export default function App() {
             kind={match.throwing}
             count={inkast ? rules.inkast.length : BATONS_PER_TURN - rules.batonsLeft + 1}
             total={BATONS_PER_TURN}
-            retry={inkast && match.inkastTry === 2}
           />
         )}
         {match.notice && <Text style={[styles.hint, styles.notice]}>{match.notice}</Text>}
-        {thrownPower !== null && phase === 'flying' && !cpuTurn && (
-          <Text style={styles.hint}>パワー {Math.round(thrownPower * 100)}%</Text>
-        )}
         {canThrow && (
           <Text style={styles.hint}>
             {standing
               ? `立ち位置 ${describeStand(setup.x)}`
               : pitchOpen
-              ? '扇形を閉じると投げられます'
-              : inkast
-                ? 'クッブを上へ引っ張って、相手陣地（センターラインの向こう）へ投げ入れる'
-                : advanced
-                  ? 'アドバンテージライン（黄線）からバトンを投げられます'
-                  : 'バトンを上へ引っ張って投げる（距離＝パワー、左右の傾き＝向き）\nキャラクターを左右にドラッグして立ち位置を変える'}
+                ? '扇形を閉じると投げられます'
+                : inkast
+                  ? '上へ引っ張って相手陣地へ投げ入れる'
+                  : advanced
+                    ? '黄線から投げられます・上へ引っ張って投げる'
+                    : '上へ引っ張って投げる'}
           </Text>
         )}
         {canPlace && (
           <>
             <Text style={[styles.hint, styles.placer]}>
               {mode === 'cpu'
-                ? 'CPUのペナルティクッブ：あなたが自陣に置く場所を決めます'
-                : `ペナルティクッブ：端末を${label.team[placer]}に渡してください\n${label.team[placer]}が自陣に置く場所を決めます`}
+                ? 'CPUのペナルティクッブを自陣に置く'
+                : `ペナルティクッブ：端末を${label.team[placer]}に渡す`}
             </Text>
             <Text style={styles.hint}>
               {placement === null
-                ? '紫のエリアの、赤い円（キング・杭から30cm以内）の外をタップ\nドラッグで位置を調整できます'
+                ? '紫のエリア（赤い円の外）をタップ'
                 : placement.clamped
-                  ? '陣地の外やキング・杭から30cm以内には置けません：いちばん近い置ける場所に寄せました'
-                  : 'ドラッグで位置を調整して、確定してください'}
+                  ? '置けない場所のため近くに寄せました'
+                  : 'ドラッグで調整して確定'}
             </Text>
             <Pressable
               style={[styles.button, { backgroundColor: TEAM_COLOR[placer] }, placement === null && styles.disabled]}
@@ -447,10 +411,10 @@ export default function App() {
           </>
         )}
         {cpuPlaces && phase === 'placing' && (
-          <Text style={styles.hint}>ペナルティクッブ：CPUが自陣に置く場所を選んでいます…</Text>
+          <Text style={styles.hint}>CPUがペナルティクッブを置いています…</Text>
         )}
         {cpuTurn && phase === 'aiming' && (
-          <Text style={styles.hint}>{inkast ? 'CPUがクッブを投げ入れます…' : 'CPUがバトンで狙っています…'}</Text>
+          <Text style={styles.hint}>{inkast ? 'CPUが投げ入れ中…' : 'CPUが狙っています…'}</Text>
         )}
         {cpuTurn && phase === 'turnOver' && <Text style={styles.hint}>CPUのターン終了</Text>}
         {phase === 'settled' && !cpuTurn && progress?.kind !== 'cleared' && (
@@ -461,7 +425,7 @@ export default function App() {
         {phase === 'turnOver' && !cpuTurn && !practice && (
           <>
             <Text style={styles.hint}>
-              {mode === 'cpu' ? 'ターン終了！' : `ターン終了！ 端末を${label.team[other(turn)]}に渡してください`}
+              {mode === 'cpu' ? 'ターン終了' : `ターン終了：端末を${label.team[other(turn)]}に渡す`}
             </Text>
             <Pressable
               style={[styles.button, { backgroundColor: TEAM_COLOR[other(turn)] }]}
@@ -625,23 +589,9 @@ const styles = StyleSheet.create({
   hudHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   teamDot: { width: 10, height: 10, borderRadius: 5 },
   hudTitle: { color: '#fff', fontSize: 16, fontWeight: '800', letterSpacing: 0.3 },
-  turnChip: {
-    color: HUD_MUTED,
-    fontSize: 11,
-    fontWeight: '700',
-    backgroundColor: 'rgba(255,255,255,0.12)',
-    borderRadius: 8,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    overflow: 'hidden',
-  },
+  hudThrower: { color: HUD_MUTED, fontSize: 13, fontWeight: '700' },
   hudSection: { gap: 4 },
   hudDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: HUD_EDGE, paddingTop: 6 },
-  hudLine: { color: '#fff', fontSize: 13, lineHeight: 18 },
-  hudMuted: { color: HUD_MUTED, fontSize: 12 },
-  thrower: { fontWeight: '800' },
-  inkasterLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  hudFooter: { color: HUD_MUTED, fontSize: 11, lineHeight: 15 },
   practicePanel: { position: 'absolute', top: HUD_TOP, left: HUD_INSET, right: HUD_INSET, alignItems: 'flex-start' },
   corner: { position: 'absolute', top: HUD_TOP, right: HUD_INSET, flexDirection: 'row', gap: 10 },
   bottom: { position: 'absolute', bottom: 40, left: 16, right: 16, alignItems: 'center', gap: 10 },

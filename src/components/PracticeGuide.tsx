@@ -33,7 +33,7 @@ export function PracticeGuide({ lesson, step, total, next, progress, children, o
         <View style={styles.panel}>
           <View style={styles.header}>
             <Text style={styles.step}>
-              ルールを学ぶ {step + 1} / {total}
+              {step + 1} / {total}
             </Text>
             <Pressable style={styles.small} onPress={onRetry} hitSlop={6}>
               <Text style={styles.smallText}>やり直す</Text>
@@ -43,11 +43,7 @@ export function PracticeGuide({ lesson, step, total, next, progress, children, o
             </Pressable>
           </View>
           <Text style={styles.title}>{lesson.title}</Text>
-          {lesson.lines.map((line) => (
-            <Text key={line} style={styles.line}>
-              {line}
-            </Text>
-          ))}
+          <Text style={styles.line}>{lesson.line}</Text>
           <Text style={styles.goal}>目標：{lesson.goal}</Text>
           {children}
         </View>
