@@ -1,6 +1,7 @@
 // Issue #99: plays the music and the sound effects with expo-audio, at the volumes the player set.
 // One set of players serves the whole app; `startAudio` makes them, once, when the app first renders.
 // Issue #115: while the app is in the background, or its browser tab is hidden, nothing plays.
+// Issue #145: the game's sound mixes with other audio (a YouTube video, the player's music) instead of stopping it.
 
 import { AudioPlayer, createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import { AppState, Platform } from 'react-native';
@@ -80,6 +81,7 @@ export function startAudio(): void {
   if (players) return;
   // Plays alongside the player's own music, and keeps quiet when the phone is on silent, as games do.
   setAudioModeAsync({ playsInSilentMode: false, interruptionMode: 'mixWithOthers' }).catch(() => {});
+  mixWithOthersOnWeb();
   const effects = new Map<Effect, Voices>();
   for (const [name, { source, voices }] of Object.entries(EFFECTS) as [Effect, (typeof EFFECTS)[Effect]][]) {
     effects.set(name, { players: Array.from({ length: voices }, () => createAudioPlayer(source)), next: 0, lastAt: -Infinity });
@@ -98,6 +100,21 @@ export function startAudio(): void {
     document.addEventListener('visibilitychange', checkAway);
   }
   checkAway();
+}
+
+/**
+ * The browser's counterpart of `mixWithOthers`: an 'ambient' Audio Session (Safari on iOS 17 and later) plays
+ * alongside other pages and apps, and keeps quiet on silent. Browsers without the API are left as they are.
+ */
+function mixWithOthersOnWeb(): void {
+  if (Platform.OS !== 'web' || typeof navigator === 'undefined') return;
+  const session = (navigator as { audioSession?: { type: string } }).audioSession;
+  if (!session) return;
+  try {
+    session.type = 'ambient';
+  } catch {
+    // A browser that refuses the type plays as it did before.
+  }
 }
 
 /** Pauses everything when the app leaves the front, and resumes the music when it comes back. */
