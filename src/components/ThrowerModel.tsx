@@ -1,6 +1,7 @@
 import { Ref, useImperativeHandle, useRef } from 'react';
 import { Group } from 'three';
 
+import { ApplausePose } from '../game/applause';
 import { Character } from '../game/characters';
 import { releaseHeight } from '../game/court';
 import { Face, Hair } from './thrower/Face';
@@ -13,6 +14,8 @@ const REST_ANGLE = 0.15;
 const FOLLOW_THROUGH = 2.6;
 const SWING_S = 0.18;
 const RELAX_S = 0.9;
+/** Applauding: the arms reach `forward` rad up in front, and swing in from `open` rad apart to clap. */
+const CLAP = { forward: 1.2, open: 0.2 } as const;
 
 /** Fully crouched, the hips drop `sink` m and the upper body leans `lean` rad forward from them. */
 const CROUCH_POSE = { sink: 0.2, lean: 0.4 } as const;
@@ -81,6 +84,8 @@ export interface ThrowerRig {
    * `sinceThrow` is null, else that many seconds after letting go.
    */
   pose(crouch: number, sinceThrow: number | null): void;
+  /** Poses a watcher standing with both arms hanging (null), or applauding as `applause` says. */
+  applaud(applause: ApplausePose | null): void;
 }
 
 interface Props {
@@ -95,6 +100,7 @@ export function ThrowerModel({ character, rig }: Props) {
   const shoulderX = HALF_WIDTH[character.body] + ARM.radius;
   const upper = useRef<Group>(null);
   const arm = useRef<Group>(null);
+  const otherArm = useRef<Group>(null);
   const shins = useRef<(Group | null)[]>([]);
   const thighs = useRef<(Group | null)[]>([]);
   useImperativeHandle(
@@ -115,8 +121,17 @@ export function ThrowerModel({ character, rig }: Props) {
         }
         arm.current?.rotation.set(armAngle(crouch, sinceThrow), 0, 0);
       },
+      applaud(applause) {
+        const lift = applause?.lift ?? 0;
+        // Fully closed, the arm swings in until the hand reaches the middle, less the hand's own radius.
+        const shut = Math.asin(Math.min(1, (shoulderX - ARM.hand) / ARM.length));
+        const inward = lift * (CLAP.open + (shut - CLAP.open) * (applause?.closed ?? 0));
+        const forward = REST_ANGLE + (CLAP.forward - REST_ANGLE) * lift;
+        arm.current?.rotation.set(forward, 0, -inward);
+        otherArm.current?.rotation.set(forward, 0, inward);
+      },
     }),
-    [],
+    [shoulderX],
   );
   const kneeRadius = LEG.radius * (0.85 + (0.15 * SHIN) / LEG.length);
   return (
@@ -154,7 +169,7 @@ export function ThrowerModel({ character, rig }: Props) {
             <Torso character={character} />
           </group>
           <Outfit character={character} />
-          <group position={[-shoulderX, SHOULDER_Y, 0]} rotation-x={REST_ANGLE}>
+          <group ref={otherArm} position={[-shoulderX, SHOULDER_Y, 0]} rotation-x={REST_ANGLE}>
             <Arm character={character} side={-1} />
           </group>
           <group ref={arm} position={[shoulderX, SHOULDER_Y, 0]} rotation-x={hold(0).local}>

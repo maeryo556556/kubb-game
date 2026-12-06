@@ -253,6 +253,8 @@ export default function App() {
 
   const turn = rules.turn;
   const thrower = teams && CHARACTERS[teams[turn][match.thrower]];
+  /** The team not throwing watches from behind the far baseline and applauds hits (issue #98). */
+  const spectators = teams ? teams[other(turn)].map((id) => CHARACTERS[id]) : [];
   const advanced = !inkast && world.throwLine < PLAYER_BASELINE_Z - 1e-3;
   // Baton throws only: a dotted line down each column of the opponent's baseline, where its kubbs started.
   const columns = phase === 'aiming' && !inkast ? TARGET_BASELINE_SPOTS : [];
@@ -269,6 +271,8 @@ export default function App() {
         columns={columns}
         throwerOnScreen={throwerOnScreen}
         groundAt={groundAt}
+        spectators={spectators}
+        hit={match.hit}
       />
       {/* Pulling anywhere off the HUD sets the power and direction; letting go throws. Pressing on the
           thrower drags them along the line instead. */}
