@@ -28,7 +28,9 @@ export function Lineup({ squads, teamName, teamColor, place, onStart, onBack }: 
   return (
     <View style={styles.card}>
       <Text style={styles.title}>対戦メンバー</Text>
-      <Text style={styles.sub}>{place}</Text>
+      <Text style={styles.sub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+        {place}
+      </Text>
       <View style={styles.teams}>
         {TEAMS.map((team) => (
           <View key={team} style={styles.team} testID={`lineup-${team}`}>
