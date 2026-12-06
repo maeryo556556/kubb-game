@@ -79,7 +79,7 @@ export class Match {
 
   /** How far a baton `aim`ed by the member to throw strays, from `base`, the spread of a standard thrower. */
   throwSpread(aim: Aim, base: ThrowSpread): ThrowSpread {
-    return throwSpread(this.throwerStats, base, throwDistance(aim, this.world.throwLine), this.world.ground.id);
+    return throwSpread(this.throwerStats, base, throwDistance(aim, this.world.throwLine, 'baton'), this.world.ground.id);
   }
 
   /** What the next throw is: a kubb into the opponent half, or a baton at it. */

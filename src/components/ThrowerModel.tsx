@@ -1,63 +1,145 @@
-import { Ref } from 'react';
+import { Ref, useImperativeHandle, useRef } from 'react';
 import { Group } from 'three';
 
 import { Character } from '../game/characters';
-import { HOLD } from '../game/court';
+import { releaseHeight } from '../game/court';
 import { Face, Hair } from './thrower/Face';
 import { Headwear } from './thrower/Headwear';
 import { ArmGear, LegGear, Outfit } from './thrower/Outfit';
 import { ARM, HALF_WIDTH, HEAD, LEG, SHOULDER_Y, TORSO } from './thrower/rig';
 
 const REACH = ARM.length + ARM.hand / 2;
-
-/** Arm angle (rad, forward from hanging straight down) that puts the hand at holding height. */
-const HOLD_ANGLE = Math.acos((SHOULDER_Y - HOLD.y) / REACH);
 const REST_ANGLE = 0.15;
 const FOLLOW_THROUGH = 2.6;
 const SWING_S = 0.18;
 const RELAX_S = 0.9;
 
-/**
- * Where to stand a character so its right hand holds whatever is at the hand position:
- * offsets from that position, in the thrower's frame (facing -Z).
- */
-export function handOffset(character: Character): { x: number; z: number } {
-  return { x: -(HALF_WIDTH[character.body] + ARM.radius), z: Math.sin(HOLD_ANGLE) * REACH };
+/** Fully crouched, the hips drop `sink` m and the upper body leans `lean` rad forward from them. */
+const CROUCH_POSE = { sink: 0.2, lean: 0.4 } as const;
+/** The leg bends at the knee: the shin from the ankle, the thigh from the knee up to the hip. */
+const SHIN = 0.3;
+const THIGH = LEG.length - SHIN;
+/** Shoulder height above the hips. */
+const SHOULDER_ABOVE_HIPS = SHOULDER_Y - TORSO.bottom;
+
+/** How far the hips drop and the upper body leans forward for a crouch of `crouch` (0 standing, 1 fully). */
+function crouchShape(crouch: number): { sink: number; lean: number } {
+  return { sink: CROUCH_POSE.sink * crouch, lean: CROUCH_POSE.lean * crouch };
 }
 
 /**
- * The throwing arm's angle: held out while holding (null), then an underarm follow-through that
- * swings up past the shoulder and relaxes back down, `sinceThrow` seconds after letting go.
+ * Where the throwing hand holds the baton, crouched by `crouch`: the arm's angle forward from straight down,
+ * in the world (`world`) and against the leaning upper body (`local`), and how far in front of the feet the
+ * hand then is (`forward`, m). The hand is at `releaseHeight(crouch)`.
  */
-export function armAngle(sinceThrow: number | null): number {
-  if (sinceThrow === null) return HOLD_ANGLE;
+function hold(crouch: number): { local: number; world: number; forward: number } {
+  const { sink, lean } = crouchShape(crouch);
+  const shoulderY = LEG.length - sink + SHOULDER_ABOVE_HIPS * Math.cos(lean);
+  const shoulderForward = SHOULDER_ABOVE_HIPS * Math.sin(lean);
+  const world = Math.acos((shoulderY - releaseHeight(crouch)) / REACH);
+  return { local: world + lean, world, forward: shoulderForward + Math.sin(world) * REACH };
+}
+
+/**
+ * How far the thrower is crouched, `sinceThrow` seconds after letting go of a throw made crouched by `crouch`
+ * (null while still holding it): they stay down through the swing, then straighten up as the arm relaxes.
+ */
+export function shownCrouch(crouch: number, sinceThrow: number | null): number {
+  if (sinceThrow === null || sinceThrow < SWING_S) return crouch;
+  const t = Math.min((sinceThrow - SWING_S) / RELAX_S, 1);
+  return crouch * (1 - t * t * (3 - 2 * t));
+}
+
+/**
+ * Where to stand a character, crouched by `crouch`, so its right hand holds whatever is at the hand position:
+ * offsets from that position, in the thrower's frame (facing -Z).
+ */
+export function handOffset(character: Character, crouch: number): { x: number; z: number } {
+  return { x: -(HALF_WIDTH[character.body] + ARM.radius), z: hold(crouch).forward };
+}
+
+/**
+ * The throwing arm's angle against the upper body: held out while holding (null), then an underarm
+ * follow-through that swings up past the shoulder and relaxes back down, `sinceThrow` seconds after letting
+ * go of a throw made crouched by `crouch`.
+ */
+function armAngle(crouch: number, sinceThrow: number | null): number {
+  const held = hold(crouch).local;
+  if (sinceThrow === null) return held;
   if (sinceThrow < SWING_S) {
     const t = sinceThrow / SWING_S;
-    return HOLD_ANGLE + (FOLLOW_THROUGH - HOLD_ANGLE) * (1 - (1 - t) ** 2);
+    return held + (FOLLOW_THROUGH - held) * (1 - (1 - t) ** 2);
   }
   const t = Math.min((sinceThrow - SWING_S) / RELAX_S, 1);
   return FOLLOW_THROUGH + (REST_ANGLE - FOLLOW_THROUGH) * t * t * (3 - 2 * t);
 }
 
-interface Props {
-  character: Character;
-  /** The throwing (right) arm's pivot: set rotation.x to `armAngle(...)` to animate it. */
-  arm?: Ref<Group>;
+/** Moves a thrower model's joints. */
+export interface ThrowerRig {
+  /**
+   * Poses the thrower for a throw made crouched by `crouch` (0 standing, 1 fully crouched): holding it while
+   * `sinceThrow` is null, else that many seconds after letting go.
+   */
+  pose(crouch: number, sinceThrow: number | null): void;
 }
 
-/** A thrower built from primitives, feet at the origin, facing -Z. */
-export function ThrowerModel({ character, arm }: Props) {
+interface Props {
+  character: Character;
+  /** Filled with the handle that poses the model. */
+  rig?: Ref<ThrowerRig>;
+}
+
+/** A thrower built from primitives, feet at the origin, facing -Z. Stands holding a throw until posed. */
+export function ThrowerModel({ character, rig }: Props) {
   const { colors } = character;
   const shoulderX = HALF_WIDTH[character.body] + ARM.radius;
+  const upper = useRef<Group>(null);
+  const arm = useRef<Group>(null);
+  const shins = useRef<(Group | null)[]>([]);
+  const thighs = useRef<(Group | null)[]>([]);
+  useImperativeHandle(
+    rig,
+    () => ({
+      pose(crouch, sinceThrow) {
+        const { sink, lean } = crouchShape(shownCrouch(crouch, sinceThrow));
+        const hips = LEG.length - sink;
+        upper.current?.position.setY(hips);
+        upper.current?.rotation.set(-lean, 0, 0);
+        // The knee bends forward so the hip stays over the ankle: the triangle of shin, thigh and ankle-to-hip.
+        const ankle = Math.acos(Math.min(1, (SHIN * SHIN + hips * hips - THIGH * THIGH) / (2 * SHIN * hips)));
+        const knee = { y: SHIN * Math.cos(ankle), z: -SHIN * Math.sin(ankle) };
+        for (const shin of shins.current) shin?.rotation.set(-ankle, 0, 0);
+        for (const thigh of thighs.current) {
+          thigh?.position.set(0, knee.y, knee.z);
+          thigh?.rotation.set(Math.atan2(-knee.z, hips - knee.y), 0, 0);
+        }
+        arm.current?.rotation.set(armAngle(crouch, sinceThrow), 0, 0);
+      },
+    }),
+    [],
+  );
+  const kneeRadius = LEG.radius * (0.85 + (0.15 * SHIN) / LEG.length);
   return (
     <group>
-      {[-1, 1].map((side) => (
+      {[-1, 1].map((side, i) => (
         <group key={side} position-x={side * LEG.spread}>
-          <mesh position-y={LEG.length / 2}>
-            <cylinderGeometry args={[LEG.radius, LEG.radius * 0.85, LEG.length, 12]} />
-            <meshStandardMaterial color={colors.legs} />
-          </mesh>
-          <LegGear character={character} />
+          <group ref={(g) => void (shins.current[i] = g)}>
+            <mesh position-y={SHIN / 2}>
+              <cylinderGeometry args={[kneeRadius, LEG.radius * 0.85, SHIN, 12]} />
+              <meshStandardMaterial color={colors.legs} />
+            </mesh>
+            <mesh position-y={SHIN}>
+              <sphereGeometry args={[kneeRadius, 12, 8]} />
+              <meshStandardMaterial color={colors.legs} />
+            </mesh>
+            <LegGear character={character} />
+          </group>
+          <group ref={(g) => void (thighs.current[i] = g)} position-y={SHIN}>
+            <mesh position-y={THIGH / 2}>
+              <cylinderGeometry args={[LEG.radius, kneeRadius, THIGH, 12]} />
+              <meshStandardMaterial color={colors.legs} />
+            </mesh>
+          </group>
           {/* A shoe, longer than wide and pointing forward. */}
           <mesh position={[0, 0.035, -0.03]} scale={[0.95, 0.55, 1.45]}>
             <sphereGeometry args={[0.07, 14, 10]} />
@@ -65,18 +147,23 @@ export function ThrowerModel({ character, arm }: Props) {
           </mesh>
         </group>
       ))}
-      <group position-y={TORSO.bottom + TORSO.height / 2}>
-        <Torso character={character} />
-      </group>
-      <Outfit character={character} />
-      <group position={[-shoulderX, SHOULDER_Y, 0]} rotation-x={REST_ANGLE}>
-        <Arm character={character} side={-1} />
-      </group>
-      <group ref={arm} position={[shoulderX, SHOULDER_Y, 0]} rotation-x={HOLD_ANGLE}>
-        <Arm character={character} side={1} />
-      </group>
-      <group position-y={HEAD.y}>
-        <Head character={character} />
+      {/* Everything above the hips, which drop and lean forward from them as the thrower crouches. */}
+      <group ref={upper} position-y={TORSO.bottom}>
+        <group position-y={-TORSO.bottom}>
+          <group position-y={TORSO.bottom + TORSO.height / 2}>
+            <Torso character={character} />
+          </group>
+          <Outfit character={character} />
+          <group position={[-shoulderX, SHOULDER_Y, 0]} rotation-x={REST_ANGLE}>
+            <Arm character={character} side={-1} />
+          </group>
+          <group ref={arm} position={[shoulderX, SHOULDER_Y, 0]} rotation-x={hold(0).local}>
+            <Arm character={character} side={1} />
+          </group>
+          <group position-y={HEAD.y}>
+            <Head character={character} />
+          </group>
+        </group>
       </group>
     </group>
   );

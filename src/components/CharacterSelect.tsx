@@ -7,7 +7,7 @@ import { CHARACTER_LIST, CHARACTERS, Character, CharacterId, SQUAD_SIZE, Squad, 
 import { Team } from '../game/rules';
 import { GROUNDS } from '../game/stages';
 import { RANGE_NAME, RATING_KEYS, RATING_NAME, Stats } from '../game/stats';
-import { ThrowerModel, armAngle } from './ThrowerModel';
+import { ThrowerModel, ThrowerRig } from './ThrowerModel';
 
 /** A full preview loop: holding, then a throw and its follow-through. */
 const DEMO_PERIOD_S = 2.6;
@@ -156,17 +156,17 @@ function StatsPanel({ name, stats, color }: { name: string; stats: Stats; color:
 /** Slowly turns the character and has it throw now and then. */
 function Turntable({ character }: { character: Character }) {
   const spin = useRef<Group>(null);
-  const arm = useRef<Group>(null);
+  const rig = useRef<ThrowerRig>(null);
   useFrame(({ clock, camera }) => {
     const t = clock.elapsedTime;
     camera.lookAt(0, 0.75, 0);
     if (spin.current) spin.current.rotation.y = Math.sin(t * 0.6) * 0.7;
     const phase = t % DEMO_PERIOD_S;
-    arm.current?.rotation.set(armAngle(phase < DEMO_HOLD_S ? null : phase - DEMO_HOLD_S), 0, 0);
+    rig.current?.pose(0, phase < DEMO_HOLD_S ? null : phase - DEMO_HOLD_S);
   });
   return (
     <group ref={spin}>
-      <ThrowerModel character={character} arm={arm} />
+      <ThrowerModel character={character} rig={rig} />
     </group>
   );
 }

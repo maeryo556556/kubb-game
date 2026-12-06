@@ -1,7 +1,7 @@
 import { describe, expect, test } from '@jest/globals';
 import * as CANNON from 'cannon-es';
 
-import { Aim, KUBB_SIZE } from '../court';
+import { Aim, HOLD, KUBB_SIZE } from '../court';
 import { Match } from '../Match';
 import { Spot, inTargetHalf } from '../rules';
 import { GROUNDS, GroundId } from '../stages';
@@ -134,4 +134,13 @@ describe('an inkast kubb tumbles and rolls', () => {
     expect(sand).toBeLessThan(grass);
     expect(grass).toBeLessThan(snow);
   });
+});
+
+test('a kubb is thrown in standing, however soft the throw (issue #88)', () => {
+  const m = inkastMatch();
+  m.world.crouchFor(0.1);
+  expect(m.world.crouch).toBe(0);
+  m.throw({ x: 0, yaw: 0, pitch: 25 * DEG, power: 0.1 });
+  expect(m.world.piece('b0').body.position.y).toBeCloseTo(HOLD.y);
+  expect(m.world.crouch).toBe(0);
 });

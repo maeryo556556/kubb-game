@@ -50,8 +50,32 @@ export const TARGET_BASELINE_SPOTS: readonly { x: number; z: number }[] = BASELI
   z: TARGET_BASELINE_Z,
 }));
 
-/** Hand height and how far behind the player's baseline the baton is held before a throw. */
+/** Hand height standing, and how far behind the player's baseline the baton is held before a throw. */
 export const HOLD = { y: 0.9, behind: 0.4 } as const;
+
+/** What leaves the hand: a baton, or a kubb thrown in. */
+export type Projectile = 'baton' | 'kubb';
+
+/**
+ * How a baton thrower crouches for a soft throw (issue #88). At or below `deepPower` they crouch fully and let
+ * go `drop` m lower than standing; at or above `standPower` they stand. In between the crouch eases smoothly.
+ */
+export const CROUCH = { drop: 0.35, deepPower: 0.25, standPower: 0.7 } as const;
+
+/**
+ * How far the thrower crouches for a throw of `projectile` at `power`, from 0 standing to 1 fully crouched.
+ * Only batons are thrown crouched: a kubb is thrown in standing, whatever the power.
+ */
+export function crouchFor(power: number, projectile: Projectile): number {
+  if (projectile === 'kubb') return 0;
+  const t = Math.min(1, Math.max(0, (CROUCH.standPower - power) / (CROUCH.standPower - CROUCH.deepPower)));
+  return t * t * (3 - 2 * t);
+}
+
+/** Height of the hand at release for a thrower crouched by `crouch` (0 standing, 1 fully crouched), m. */
+export function releaseHeight(crouch: number): number {
+  return HOLD.y - CROUCH.drop * crouch;
+}
 
 export const THROW = {
   /** Furthest the thrower may step left or right along the baseline, meters. */
@@ -144,10 +168,10 @@ export function scatter(aim: Aim, spread: ThrowSpread, random: () => number = Ma
   return offsetAim(aim, spread, { yaw: off(), pitch: off(), power: off() });
 }
 
-/** Horizontal distance from the hand to where `aim` first comes down, m. */
-export function throwDistance(aim: Aim, lineZ: number): number {
-  const o = throwOrigin(aim.x, lineZ);
-  const [land] = flightArc(aim, lineZ, 1);
+/** Horizontal distance from the hand to where `aim` thrown with `projectile` first comes down, m. */
+export function throwDistance(aim: Aim, lineZ: number, projectile: Projectile): number {
+  const o = handSpot(aim.x, lineZ);
+  const [land] = flightArc(aim, lineZ, projectile, 1);
   return Math.hypot(land.x - o.x, land.z - o.z);
 }
 
@@ -157,25 +181,37 @@ export interface Vec3 {
   z: number;
 }
 
-/** Where the baton is held before a throw from stand position `x` on the throwing line at `lineZ`. */
-export function throwOrigin(x: number, lineZ: number): Vec3 {
-  return { x, y: HOLD.y, z: lineZ + HOLD.behind };
+/** Where on the grass the hand is over before a throw from stand position `x` on the throwing line at `lineZ`. */
+export function handSpot(x: number, lineZ: number): { x: number; z: number } {
+  return { x, z: lineZ + HOLD.behind };
+}
+
+/** Where the hand lets go of a throw from stand position `x` on the line at `lineZ`, crouched by `crouch`. */
+export function throwOrigin(x: number, lineZ: number, crouch: number): Vec3 {
+  return { ...handSpot(x, lineZ), y: releaseHeight(crouch) };
+}
+
+/** Where the hand lets go of `aim` thrown with `projectile`, crouched as its power calls for. */
+export function releasePoint(aim: Aim, lineZ: number, projectile: Projectile): Vec3 {
+  return throwOrigin(aim.x, lineZ, crouchFor(aim.power, projectile));
 }
 
 export const GRAVITY = 9.81;
 
-/** Height above the grass at which the baton's tip can first touch it, from the hand. */
-const DROP = HOLD.y - BATON.length / 2;
+/** Height above the grass at which the baton's tip can first touch it, from a hand at `y`. */
+function dropFrom(y: number): number {
+  return y - BATON.length / 2;
+}
 
 /**
- * Launch speed at full power for `pitch`: the speed whose drag-free arc from the hand comes down
+ * Launch speed at full power for `pitch`: the speed whose drag-free arc from the standing hand comes down
  * `THROW.fullPowerReach` past the throwing line, up to `THROW.maxSpeed`. From y(x) = drop + x·tanθ −
  * g·x² / (2·v²·cos²θ) = 0 at the landing distance x.
  */
 export function fullPowerSpeed(pitch: number): number {
   const x = THROW.fullPowerReach + HOLD.behind;
   const cos = Math.cos(pitch);
-  const speed = (x / cos) * Math.sqrt(GRAVITY / (2 * (DROP + x * Math.tan(pitch))));
+  const speed = (x / cos) * Math.sqrt(GRAVITY / (2 * (dropFrom(HOLD.y) + x * Math.tan(pitch))));
   return Math.min(THROW.maxSpeed, speed);
 }
 
@@ -190,16 +226,19 @@ export function launchVelocity(aim: Aim): Vec3 {
   };
 }
 
-/** Seconds from the hand until the baton's tip can first touch the grass, for launch velocity `v`. */
-function timeAloft(v: Vec3): number {
-  return (v.y + Math.sqrt(v.y * v.y + 2 * GRAVITY * DROP)) / GRAVITY;
+/** Seconds from a hand at height `y` until the baton's tip can first touch the grass, for launch velocity `v`. */
+function timeAloft(v: Vec3, y: number): number {
+  return (v.y + Math.sqrt(v.y * v.y + 2 * GRAVITY * dropFrom(y))) / GRAVITY;
 }
 
-/** `points` evenly timed points of the drag-free flight from the hand, the last where the baton comes down. */
-export function flightArc(aim: Aim, lineZ: number, points: number): Vec3[] {
+/**
+ * `points` evenly timed points of the drag-free flight of `projectile` from the hand, the last where it comes
+ * down. The hand lets go where `releasePoint` says, so soft baton throws start low.
+ */
+export function flightArc(aim: Aim, lineZ: number, projectile: Projectile, points: number): Vec3[] {
   const v = launchVelocity(aim);
-  const o = throwOrigin(aim.x, lineZ);
-  const flightTime = timeAloft(v);
+  const o = releasePoint(aim, lineZ, projectile);
+  const flightTime = timeAloft(v, o.y);
   return Array.from({ length: points }, (_, i) => {
     const t = (flightTime * (i + 1)) / points;
     return { x: o.x + v.x * t, y: o.y + v.y * t - 0.5 * GRAVITY * t * t, z: o.z + v.z * t };
@@ -224,13 +263,14 @@ export interface Trajectory {
 export function previewTrajectory(
   aim: Aim,
   lineZ: number,
+  projectile: Projectile,
   roll: RollModel,
   flightPoints = 24,
   rollPoints = 8,
 ): Trajectory {
   const v = launchVelocity(aim);
-  const flightTime = timeAloft(v);
-  const flight = flightArc(aim, lineZ, flightPoints);
+  const flightTime = timeAloft(v, releasePoint(aim, lineZ, projectile).y);
+  const flight = flightArc(aim, lineZ, projectile, flightPoints);
 
   const land = flight[flight.length - 1];
   const horizontal = Math.hypot(v.x, v.z);
@@ -269,17 +309,20 @@ export interface SpreadPreview {
 const SHARES = [-1, 0, 1] as const;
 
 /**
- * The spread of `aim` thrown with `spread`, for the aim preview. The band's edges are the flights
+ * The spread of a baton `aim` thrown with `spread`, for the aim preview. The band's edges are the flights
  * turned fully left and right. The landing ellipse is fitted to the landings of every throw off by
  * -1, 0 or 1 of the spread's furthest reach (the spread times its tail) in each of yaw, pitch and power,
  * measured along and across the aim; it is the ellipse through the corners of their bounding box, so it
- * holds every landing between them.
+ * holds every landing between them. Each throw lets go as low as its own power crouches the thrower.
  */
 export function spreadPreview(aim: Aim, lineZ: number, spread: ThrowSpread, flightPoints: number): SpreadPreview {
-  const o = throwOrigin(aim.x, lineZ);
+  const o = releasePoint(aim, lineZ, 'baton');
   const tail = spread.tail ?? 1;
   const widest = { yaw: spread.yaw * tail, pitch: spread.pitch * tail, power: spread.power * tail };
-  const edge = (yaw: number) => [o, ...flightArc(offsetAim(aim, widest, { yaw, pitch: 0, power: 0 }), lineZ, flightPoints)];
+  const edge = (yaw: number) => [
+    o,
+    ...flightArc(offsetAim(aim, widest, { yaw, pitch: 0, power: 0 }), lineZ, 'baton', flightPoints),
+  ];
 
   const dir = { x: Math.sin(aim.yaw), z: -Math.cos(aim.yaw) };
   let minAlong = Infinity;
@@ -289,7 +332,7 @@ export function spreadPreview(aim: Aim, lineZ: number, spread: ThrowSpread, flig
   for (const yaw of SHARES) {
     for (const pitch of SHARES) {
       for (const power of SHARES) {
-        const [land] = flightArc(offsetAim(aim, widest, { yaw, pitch, power }), lineZ, 1);
+        const [land] = flightArc(offsetAim(aim, widest, { yaw, pitch, power }), lineZ, 'baton', 1);
         const dx = land.x - o.x;
         const dz = land.z - o.z;
         const along = dx * dir.x + dz * dir.z;
