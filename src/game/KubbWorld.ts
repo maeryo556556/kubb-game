@@ -225,6 +225,7 @@ export class KubbWorld {
     });
     this.world.addEventListener('postStep', () => {
       this.noteMotion();
+      this.scaleInkastRoll();
       this.simTime += FIXED_STEP;
       this.recordFalls();
       this.hearThuds();
@@ -380,9 +381,7 @@ export class KubbWorld {
     if (!touching || held.type !== CANNON.Body.DYNAMIC) return;
     const v = held.velocity;
     if (landed) {
-      // Backspin: the inkast kubb's first landing keeps √factor of its speed, so it rolls `factor` as far.
-      const first = held !== this.baton && !this.inkastTouched;
-      const keep = (1 - this.groundKind.absorb) * (first ? Math.sqrt(this.inkastRoll) : 1);
+      const keep = 1 - this.groundKind.absorb;
       if (held !== this.baton) this.inkastTouched = true;
       v.scale(keep, v);
       held.angularVelocity.scale(keep, held.angularVelocity);
@@ -398,6 +397,21 @@ export class KubbWorld {
     const keep = Math.max(0, speed - this.groundKind.rolling * GRAVITY * this.world.dt) / speed;
     v.x *= keep;
     v.z *= keep;
+  }
+
+  /**
+   * Backspin and the favorite ground (issues #87, #129): once the kubb thrown in has touched the ground, how far
+   * it travels over the ground on each physics step is stretched by the thrower's inkast roll factor, so it comes
+   * to rest exactly `factor` as far from where it landed. Its speed and spin are left alone: scaling them instead
+   * changes how a tumbling block lands on its corners, which swamps the factor.
+   */
+  private scaleInkastRoll(): void {
+    const { held } = this;
+    if (held === this.baton || !this.inkastTouched || this.throwState !== 'flying') return;
+    const extra = this.inkastRoll - 1;
+    if (extra === 0) return;
+    held.position.x += extra * (held.position.x - held.previousPosition.x);
+    held.position.z += extra * (held.position.z - held.previousPosition.z);
   }
 
   get state(): ThrowState {
