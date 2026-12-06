@@ -1,7 +1,9 @@
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { setSoundSettings } from './src/audio/sound';
+import { useGameAudio, useSoundSettings } from './src/audio/useGameAudio';
 import { CharacterSelect } from './src/components/CharacterSelect';
 import { HitEffect } from './src/components/HitEffect';
 import { Lineup } from './src/components/Lineup';
@@ -12,8 +14,11 @@ import { PlaceOnCourt } from './src/components/PlaceOnCourt';
 import { PullAim, PullToThrow, StandDrag } from './src/components/PullToThrow';
 import { HelpButton } from './src/components/HelpButton';
 import { PracticeGuide } from './src/components/PracticeGuide';
+import { SoundSettingsPanel } from './src/components/SoundSettingsPanel';
 import { StageSelect } from './src/components/StageSelect';
+import { Pressable } from './src/components/TapPressable';
 import { ThrowKindBanner } from './src/components/ThrowKindBanner';
+import { applauds } from './src/game/applause';
 import { CHARACTERS, CHARACTER_IDS, SQUAD_SIZE, Squad } from './src/game/characters';
 import {
   BATONS_PER_TURN,
@@ -120,6 +125,9 @@ export default function App() {
    * half and pulled inside it; null until the court is tapped.
    */
   const [placement, setPlacement] = useState<{ at: Spot; clamped: boolean } | null>(null);
+  /** Whether the sound settings are open over everything else. */
+  const [soundOpen, setSoundOpen] = useState(false);
+  const sound = useSoundSettings();
 
   const canThrow =
     teams !== null && !paused && phase === 'aiming' && !cpuTurn && (progress === null || progress.kind === 'playing');
@@ -256,6 +264,15 @@ export default function App() {
   /** The team not throwing watches from behind the far baseline and applauds hits (issue #98). */
   const spectators = teams ? teams[other(turn)].map((id) => CHARACTERS[id]) : [];
   const advanced = !inkast && world.throwLine < PLAYER_BASELINE_Z - 1e-3;
+  const result = !practice && phase === 'over' ? rules.winner : null;
+  useGameAudio({
+    world,
+    cheered: spectators.length > 0 && applauds(match.hit) ? match.hit : null,
+    // Against the computer, its win is the player's loss; between two players someone always wins.
+    outcome: result ? (mode === 'cpu' && result.team === CPU_TEAM ? 'lose' : 'win') : null,
+    // The menu tune while setting a match up; the match tune while playing, silent on the result.
+    music: preGame ? 'menu' : result ? null : 'match',
+  });
   // Baton throws only: a dotted line down each column of the opponent's baseline, where its kubbs started.
   const columns = phase === 'aiming' && !inkast ? TARGET_BASELINE_SPOTS : [];
 
@@ -358,9 +375,20 @@ export default function App() {
           </View>
           {/* Before a match the menu is already up, and this corner belongs to the 「？」 button. */}
           {!preGame && (
-            <Pressable style={styles.hudButton} onPress={toMenu}>
-              <Text style={styles.hudButtonText}>メニュー</Text>
-            </Pressable>
+            <View style={styles.hudButtons}>
+              <Pressable style={styles.hudButton} onPress={toMenu}>
+                <Text style={styles.hudButtonText}>メニュー</Text>
+              </Pressable>
+              <Pressable
+                style={styles.hudButton}
+                onPress={() => setSoundSettings({ ...sound, muted: !sound.muted })}
+                accessibilityRole="switch"
+                accessibilityState={{ checked: !sound.muted }}
+                accessibilityLabel="サウンド"
+              >
+                <Text style={styles.hudButtonText}>{sound.muted ? '音 オフ' : '音 オン'}</Text>
+              </Pressable>
+            </View>
           )}
         </View>
       )}
@@ -525,6 +553,14 @@ export default function App() {
               <Text style={styles.buttonText}>2人対戦</Text>
               <Text style={styles.menuSub}>1台の端末を交互に渡して遊ぶ</Text>
             </Pressable>
+            <Pressable style={[styles.button, styles.menuButton]} onPress={() => setSoundOpen(true)}>
+              <Text style={styles.buttonText}>サウンド設定</Text>
+              <Text style={styles.menuSub}>
+                {sound.muted
+                  ? 'ミュート中'
+                  : `BGM ${Math.round(sound.music * 100)}%・効果音 ${Math.round(sound.effects * 100)}%`}
+              </Text>
+            </Pressable>
           </View>
         </View>
       )}
@@ -532,6 +568,12 @@ export default function App() {
       {preGame && (
         <View style={styles.helpCorner}>
           <HelpButton onPress={() => practise(0)} />
+        </View>
+      )}
+
+      {soundOpen && (
+        <View style={styles.resultLayer}>
+          <SoundSettingsPanel onClose={() => setSoundOpen(false)} />
         </View>
       )}
     </View>
@@ -594,7 +636,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
   },
-  hudButtonText: { color: '#fff', fontSize: 14, fontWeight: '700' },
+  hudButtonText: { color: '#fff', fontSize: 14, fontWeight: '700', textAlign: 'center' },
+  hudButtons: { gap: 8, alignItems: 'stretch' },
   practicePanel: { position: 'absolute', top: HUD_TOP, left: HUD_INSET, right: HUD_INSET, alignItems: 'flex-start' },
   helpCorner: { position: 'absolute', top: HUD_TOP, right: HUD_INSET },
   bottom: { position: 'absolute', bottom: 40, left: 16, right: 16, alignItems: 'center', gap: 10 },

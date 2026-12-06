@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
-import { GestureResponderEvent, Pressable, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { GestureResponderEvent, StyleSheet, Text, View, ViewStyle } from 'react-native';
 
 import { THROW } from '../game/court';
+import { Pressable } from './TapPressable';
 
 const DEG = Math.PI / 180;
 const BUTTON = 64;

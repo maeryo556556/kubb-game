@@ -70,6 +70,24 @@ interface BodyPair {
 
 export type ThrowState = 'holding' | 'flying' | 'settled';
 
+/**
+ * Something the physics did that makes a sound (issue #99): what was thrown leaving the hand, wood striking
+ * wood, a piece toppling onto the grass, what was thrown landing, an inkast kubb rolling on after landing.
+ * `strength` 0 to 1 says how hard.
+ */
+export type WorldSound = 'swish' | 'knock' | 'fall' | 'land' | 'roll';
+export interface SoundEvent {
+  sound: WorldSound;
+  strength: number;
+}
+
+/** Speeds, m/s: slower than the first, a contact is silent; at `loudest` or faster it sounds at full strength. */
+const SOUND_SPEED = { knock: 0.6, land: 1.5, loudest: { knock: 8, land: 10 } } as const;
+/** Ground speed, m/s, an inkast kubb needs on its first landing to be heard rolling on, and its loudest. */
+const ROLL_SPEED = { least: 1.5, loudest: 6 } as const;
+/** A piece toppling is heard as it comes down: its up axis this close to lying flat. */
+const THUD_UP_Y = 0.25;
+
 export interface Spot {
   x: number;
   z: number;
@@ -127,6 +145,9 @@ export class KubbWorld {
   private struck = false;
   /** Whether the kubb thrown in has touched the ground yet. */
   private inkastTouched = false;
+  private readonly soundListeners = new Set<(e: SoundEvent) => void>();
+  /** Pieces already heard lying on the ground during this throw, so each thuds once. */
+  private readonly thudded = new Set<CANNON.Body>();
 
   constructor() {
     this.world = new CANNON.World({ gravity: new CANNON.Vec3(0, -GRAVITY, 0), allowSleep: true });
@@ -182,6 +203,8 @@ export class KubbWorld {
     this.world.addEventListener('endContact', (e: BodyPair) => {
       if (this.struckKubb(e)) this.struck = true;
     });
+    // Fired before the contacts are solved, so the bodies still move as they met.
+    this.world.addEventListener('beginContact', (e: BodyPair) => this.soundContact(e));
     this.world.addEventListener('preStep', () => {
       this.strike();
       this.deflect();
@@ -191,9 +214,50 @@ export class KubbWorld {
       this.noteMotion();
       this.simTime += FIXED_STEP;
       this.recordFalls();
+      this.hearThuds();
     });
 
     this.resetAll();
+  }
+
+  /** Calls `listener` with every sound the physics makes from now on; returns a function that stops it. */
+  onSound(listener: (e: SoundEvent) => void): () => void {
+    this.soundListeners.add(listener);
+    return () => this.soundListeners.delete(listener);
+  }
+
+  private emit(sound: WorldSound, strength: number): void {
+    const e = { sound, strength: Math.min(1, Math.max(0, strength)) };
+    for (const l of this.soundListeners) l(e);
+  }
+
+  /** Wood on wood knocks; what was thrown thuds as it lands, and an inkast kubb rolls on after its first landing. */
+  private soundContact({ bodyA, bodyB }: BodyPair): void {
+    if (this.soundListeners.size === 0) return;
+    if (bodyA.type !== CANNON.Body.DYNAMIC && bodyB.type !== CANNON.Body.DYNAMIC) return;
+    const speed = bodyA.velocity.vsub(bodyB.velocity).length();
+    const ground = bodyA === this.groundBody ? bodyB : bodyB === this.groundBody ? bodyA : null;
+    if (ground === null) {
+      if (speed >= SOUND_SPEED.knock) this.emit('knock', speed / SOUND_SPEED.loudest.knock);
+      return;
+    }
+    // Pieces toppling are heard by `hearThuds`: a kubb tipping over never leaves the ground to land on it.
+    if (ground !== this.held || this.throwState !== 'flying' || speed < SOUND_SPEED.land) return;
+    this.emit('land', speed / SOUND_SPEED.loudest.land);
+    const rolling = Math.hypot(ground.velocity.x, ground.velocity.z);
+    if (ground !== this.baton && !this.inkastTouched && rolling >= ROLL_SPEED.least) {
+      this.emit('roll', rolling / ROLL_SPEED.loudest);
+    }
+  }
+
+  /** After each physics step of a throw: a thud for each piece on the field that has just come down flat. */
+  private hearThuds(): void {
+    if (this.throwState !== 'flying' || this.soundListeners.size === 0) return;
+    for (const { body } of this.onField()) {
+      if (this.thudded.has(body) || upY(body) > THUD_UP_Y) continue;
+      this.thudded.add(body);
+      this.emit('fall', 0.4 + body.angularVelocity.length() / 10);
+    }
   }
 
   /** What the court is laid on. */
@@ -468,6 +532,9 @@ export class KubbWorld {
     body.angularVelocity.set(-Math.cos(aim.yaw) * spin, 0, -Math.sin(aim.yaw) * spin);
     body.wakeUp();
     this.heldOnGround = false;
+    this.thudded.clear();
+    for (const p of this.onField()) if (upY(p.body) <= THUD_UP_Y) this.thudded.add(p.body);
+    this.emit('swish', this.held === this.baton ? aim.power : aim.power * 0.6);
     this.throwState = 'flying';
     this.flightTime = 0;
     this.stillTime = 0;
@@ -553,6 +620,7 @@ export class KubbWorld {
     body.previousQuaternion.copy(body.quaternion);
     body.interpolatedQuaternion.copy(body.quaternion);
     body.wakeUp();
+    this.emit('fall', 0.6);
   }
 
   kingKnocked(): boolean {

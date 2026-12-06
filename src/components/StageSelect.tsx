@@ -1,6 +1,7 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { GROUNDS, STAGE_LIST, STAGES, StageId } from '../game/stages';
+import { Pressable } from './TapPressable';
 
 interface Props {
   stage: StageId;

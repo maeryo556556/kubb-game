@@ -1,9 +1,10 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { CHARACTERS, Squad } from '../game/characters';
 import { lineup } from '../game/formation';
 import { Team } from '../game/rules';
 import { InkastMark } from './HudIcons';
+import { Pressable } from './TapPressable';
 
 const TEAMS: readonly Team[] = [0, 1];
 /** Team 0 always throws first. */
