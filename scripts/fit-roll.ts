@@ -1,12 +1,13 @@
-// Fits each ground's RollModel to the physics: throws batons down an empty court with a spread of
-// powers and launch angles, measures where each lands and comes to rest, and fits `keep` and `decel`
-// so `previewTrajectory` predicts the slide. Prints the fit and how far off the prediction is.
+// Fits each ground's RollModels to the physics: throws batons, and kubbs thrown in, down an empty court
+// with a spread of powers and launch angles, measures where each lands and comes to rest, and fits
+// `keep` and `decel` so `previewTrajectory` predicts the slide: `roll` from the batons, `inkastRoll` from
+// the kubbs. Prints the fits and how far off the predictions are.
 //
 //   npx tsc -p scripts/tsconfig.json && node scripts/out/scripts/fit-roll.js
 
-import { Vec3 } from 'cannon-es';
+import { Body, Vec3 } from 'cannon-es';
 
-import { BATON, GRAVITY, PIECES, launchVelocity, previewTrajectory } from '../src/game/court';
+import { BATON, GRAVITY, KUBB_SIZE, PIECES, launchVelocity, previewTrajectory } from '../src/game/court';
 import { KubbWorld } from '../src/game/KubbWorld';
 import { GROUNDS, GROUND_IDS, Ground, RollModel } from '../src/game/stages';
 
@@ -27,10 +28,13 @@ interface Sample {
   bounce: number;
 }
 
-function sample(ground: Ground, pitch: number, power: number): Sample {
+type Thrown = 'baton' | 'kubb';
+
+function sample(ground: Ground, thrown: Thrown, pitch: number, power: number): Sample {
   const world = new KubbWorld();
   world.setGround(ground);
   for (const p of PIECES) world.park(p.id);
+  if (thrown === 'kubb') world.holdKubb(PIECES[0].id);
   const aim = { x: 0, yaw: 0, pitch, power };
   const path = previewTrajectory(aim, world.throwLine, { keep: 1, decel: 1 });
   const land = path.flight[path.flight.length - 1];
@@ -39,23 +43,42 @@ function sample(ground: Ground, pitch: number, power: number): Sample {
   const impactVy = v.y - GRAVITY * path.flightTime;
   const base = horizontal * (1 - Math.abs(impactVy) / Math.hypot(horizontal, impactVy));
 
-  world.throwBaton(aim);
+  if (thrown === 'kubb') world.throwKubb(aim);
+  else world.throwBaton(aim);
   let t = 0;
   let touched = false;
   let bounce = 0;
   let movingUntil = 0;
-  const b = world.baton;
+  const b = world.projectile;
   while (world.state === 'flying') {
     world.step(DT);
     t += DT;
-    // The lowest point of the baton, whichever way it is turned.
-    const tilt = Math.abs(b.quaternion.vmult(UP).y);
-    const low = b.position.y - (BATON.length / 2) * tilt - BATON.radius * Math.sqrt(1 - tilt * tilt);
+    const low = thrown === 'kubb' ? lowestKubbPoint(b) : lowestBatonPoint(b);
     if (!touched && low < 0.01) touched = true;
     else if (touched) bounce = Math.max(bounce, low);
     if (b.velocity.length() >= SETTLE_SPEED) movingUntil = t;
   }
   return { base, slide: land.z - b.position.z, time: Math.max(0, movingUntil - path.flightTime), bounce };
+}
+
+/** The lowest point of the baton, whichever way it is turned. */
+function lowestBatonPoint(b: Body): number {
+  const tilt = Math.abs(b.quaternion.vmult(UP).y);
+  return b.position.y - (BATON.length / 2) * tilt - BATON.radius * Math.sqrt(1 - tilt * tilt);
+}
+
+/** The lowest corner of a kubb. */
+function lowestKubbPoint(b: Body): number {
+  let low = Infinity;
+  for (const sx of [-1, 1]) {
+    for (const sy of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const corner = new Vec3((sx * KUBB_SIZE.w) / 2, (sy * KUBB_SIZE.h) / 2, (sz * KUBB_SIZE.d) / 2);
+        low = Math.min(low, b.pointToWorldFrame(corner).y);
+      }
+    }
+  }
+  return low;
 }
 
 /** slide = c · base² with c = keep² / (2 · decel), and time = base · keep / decel; least squares on each. */
@@ -70,17 +93,22 @@ function fit(samples: Sample[]): RollModel {
 }
 
 const round = (v: number, d = 2) => Number(v.toFixed(d));
-for (const id of GROUND_IDS) {
-  const ground = GROUNDS[id];
-  const samples = POWERS.flatMap((power) => PITCHES.map((pitch) => sample(ground, pitch, power)));
+for (const [thrown, field] of [['baton', 'roll'], ['kubb', 'inkastRoll']] as const) {
+  for (const id of GROUND_IDS) {
+    const ground = GROUNDS[id];
+    report(`${id} ${field}`, ground[field], POWERS.flatMap((power) => PITCHES.map((pitch) => sample(ground, thrown, pitch, power))));
+  }
+}
+
+function report(name: string, current: RollModel, samples: Sample[]): void {
   const mean = (f: (s: Sample) => number) => round(samples.reduce((a, s) => a + f(s), 0) / samples.length);
   const error = (m: RollModel) => mean((s) => Math.abs((s.base * m.keep) ** 2 / (2 * m.decel) - s.slide));
   const model = fit(samples);
   console.log(
     [
-      `${id}:`,
+      `${name}:`,
       `fit keep ${round(model.keep)} decel ${round(model.decel, 1)}`,
-      `mean |error| fit ${error(model)} m / current ${error(ground.roll)} m`,
+      `mean |error| fit ${error(model)} m / current ${error(current)} m`,
       `slide mean ${mean((s) => s.slide)} m max ${round(Math.max(...samples.map((s) => s.slide)))} m`,
       `bounce mean ${mean((s) => s.bounce)} m max ${round(Math.max(...samples.map((s) => s.bounce)))} m`,
     ].join(' | '),

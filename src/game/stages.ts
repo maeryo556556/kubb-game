@@ -24,8 +24,9 @@ export interface Ground {
   rolling: number;
   /** Share of the baton's speed and spin the ground soaks up each time it lands: soft ground is high. */
   absorb: number;
-  /** Fitted to the physics above by `scripts/fit-roll.ts`. */
+  /** Fitted to the physics above by `scripts/fit-roll.ts`: for a baton, and for a kubb thrown in. */
   roll: RollModel;
+  inkastRoll: RollModel;
   /** `line` marks the court out, so it has to stand out from the ground. */
   colors: { court: string; outfield: string; line: string };
 }
@@ -40,6 +41,7 @@ export const GROUNDS: Record<GroundId, Ground> = {
     rolling: 0.1,
     absorb: 0.1,
     roll: { keep: 0.37, decel: 3.8 },
+    inkastRoll: { keep: 0.72, decel: 5.2 },
     colors: { court: '#4f9a3a', outfield: '#3c7a2c', line: '#f4f4f4' },
   },
   sand: {
@@ -51,6 +53,7 @@ export const GROUNDS: Record<GroundId, Ground> = {
     rolling: 0.15,
     absorb: 0.15,
     roll: { keep: 0.31, decel: 3.7 },
+    inkastRoll: { keep: 0.66, decel: 5.4 },
     colors: { court: '#e3cf9b', outfield: '#d6bf86', line: '#f4f4f4' },
   },
   snow: {
@@ -62,6 +65,7 @@ export const GROUNDS: Record<GroundId, Ground> = {
     rolling: 0.005,
     absorb: 0.05,
     roll: { keep: 0.67, decel: 7.7 },
+    inkastRoll: { keep: 0.66, decel: 4.1 },
     colors: { court: '#f4f7fb', outfield: '#e6edf5', line: '#2f5d8a' },
   },
   soil: {
@@ -73,6 +77,7 @@ export const GROUNDS: Record<GroundId, Ground> = {
     rolling: 0.03,
     absorb: 0,
     roll: { keep: 0.29, decel: 2 },
+    inkastRoll: { keep: 0.74, decel: 4.2 },
     colors: { court: '#a87b4f', outfield: '#8c6440', line: '#f4f4f4' },
   },
 };

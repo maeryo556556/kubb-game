@@ -30,7 +30,7 @@ type Random = () => number;
 /** The throw the side to move makes next: an inkast kubb or a baton, as `match.throwing` says. */
 export function planThrow(match: Match, skill: ThrowSpread = CPU_NORMAL, random: Random = Math.random): Aim {
   const lineZ = match.world.throwLine;
-  const intended = match.throwing === 'inkast' ? planInkast(lineZ, match.world.ground.roll, random) : planBaton(match, lineZ);
+  const intended = match.throwing === 'inkast' ? planInkast(lineZ, match.world.roll, random) : planBaton(match, lineZ);
   return scatter(intended, skill, random);
 }
 
