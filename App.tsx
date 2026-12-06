@@ -271,8 +271,8 @@ export default function App() {
   };
   /** The menu and the screens that set a match up: the menu tune plays and the HUD's buttons step aside. */
   const preGame = !practice && (menuOpen || (mode !== null && cast === null));
-  /** The 「？」 button: only before a match, never in play, on the menu opened during one (issue #116), or on the result. */
-  const helpShown = preGame && !(menuOpen && resumable);
+  /** The 「？ 遊び方」 button: on the title menu only, where a mode is chosen (issue #130). */
+  const helpShown = !practice && menuOpen && !resumable;
   const pickStage = (next: StageId) => {
     setStage(next);
     match.world.setGround(GROUNDS[STAGES[next].ground]);
