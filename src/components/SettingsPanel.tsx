@@ -9,14 +9,17 @@ interface Props {
   onClose: () => void;
 }
 
-/** Sets the music and effects volumes and mutes everything (issue #99); the settings are saved as they change. */
-export function SoundSettingsPanel({ onClose }: Props) {
+/**
+ * The settings opened by the ⚙ button (issue #126): the music and effects volumes and muting everything (issue #99).
+ * The settings are saved as they change.
+ */
+export function SettingsPanel({ onClose }: Props) {
   const settings = useSoundSettings();
   const { muted } = settings;
 
   return (
     <View style={styles.card}>
-      <Text style={styles.title}>サウンド設定</Text>
+      <Text style={styles.title}>設定</Text>
       <Pressable
         style={[styles.toggle, muted && styles.toggleOff]}
         onPress={() => setSoundSettings({ ...settings, muted: !muted })}

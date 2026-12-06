@@ -1,0 +1,59 @@
+import { StyleSheet, Text, View } from 'react-native';
+
+import { Pressable } from './TapPressable';
+
+/** Diameter of a button; the touch area reaches further through hitSlop. */
+const SIZE = 40;
+
+/** What a corner button shows: ？ opens the rules, ☰ the menu, ⚙ the settings (issue #126). */
+export type RoundIcon = 'help' | 'menu' | 'settings';
+
+const LABEL: Record<RoundIcon, string> = { help: 'ルールを学ぶ', menu: 'メニュー', settings: '設定' };
+const COLOR: Record<RoundIcon, string> = { help: '#1f6feb', menu: '#2b3440', settings: '#2b3440' };
+
+interface Props {
+  icon: RoundIcon;
+  onPress: () => void;
+}
+
+/** A small round button in a corner of the screen. */
+export function RoundButton({ icon, onPress }: Props) {
+  return (
+    <Pressable
+      style={[styles.button, { backgroundColor: COLOR[icon] }]}
+      onPress={onPress}
+      hitSlop={8}
+      accessibilityRole="button"
+      accessibilityLabel={LABEL[icon]}
+    >
+      {icon === 'menu' ? (
+        // Three bars drawn as views, so the ☰ looks the same whatever fonts the device has.
+        <View style={styles.bars}>
+          <View style={styles.bar} />
+          <View style={styles.bar} />
+          <View style={styles.bar} />
+        </View>
+      ) : (
+        // U+FE0E asks for the plain glyph rather than the emoji.
+        <Text style={styles.mark}>{icon === 'help' ? '？' : '⚙︎'}</Text>
+      )}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  button: {
+    width: SIZE,
+    height: SIZE,
+    borderRadius: SIZE / 2,
+    // Opaque, ringed and lifted so it stays legible over the sky, the scenery and the dimmed menu.
+    borderWidth: 2,
+    borderColor: '#fff',
+    boxShadow: '0 2px 6px rgba(0,0,0,0.45)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mark: { color: '#fff', fontSize: 20, fontWeight: '800' },
+  bars: { gap: 4 },
+  bar: { width: 18, height: 2.5, borderRadius: 1.25, backgroundColor: '#fff' },
+});

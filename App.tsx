@@ -2,8 +2,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { setSoundSettings } from './src/audio/sound';
-import { useGameAudio, useSoundSettings } from './src/audio/useGameAudio';
+import { useGameAudio } from './src/audio/useGameAudio';
 import { CharacterSelect } from './src/components/CharacterSelect';
 import { HitEffect } from './src/components/HitEffect';
 import { Lineup } from './src/components/Lineup';
@@ -12,9 +11,9 @@ import { GroundAt, KubbScene, SceneView, Spectator, ThrowerOnScreen } from './sr
 import { PitchControl } from './src/components/PitchControl';
 import { PlaceOnCourt } from './src/components/PlaceOnCourt';
 import { PullAim, PullToThrow, StandDrag } from './src/components/PullToThrow';
-import { HelpButton } from './src/components/HelpButton';
 import { PracticeGuide } from './src/components/PracticeGuide';
-import { SoundSettingsPanel } from './src/components/SoundSettingsPanel';
+import { RoundButton } from './src/components/RoundButton';
+import { SettingsPanel } from './src/components/SettingsPanel';
 import { StageSelect } from './src/components/StageSelect';
 import { Pressable } from './src/components/TapPressable';
 import { ThrowKindBanner } from './src/components/ThrowKindBanner';
@@ -90,14 +89,16 @@ export default function App() {
   /** The mode of the match being set up or played; null before the first one is chosen. */
   const [mode, setMode] = useState<Mode | null>(null);
   /**
-   * Whether the menu is open over the match. Opening it leaves the match as it is, paused, so
-   * ゲームに戻る can pick it up again; abandoning it goes back to the title menu (issue #116).
+   * Whether the menu is open over the match. The ☰ button opens it and leaves the match as it is, paused, so
+   * ゲームに戻る can pick it up again; メニューに戻る throws it away for the title menu (issues #116, #126).
    */
   const [menuOpen, setMenuOpen] = useState(true);
+  /** Whether the settings opened by the ⚙ button are over everything else (issue #126). */
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const lesson = practice && LESSONS[practice.step];
   const progress = lesson && judge(lesson, match);
-  /** The match on screen stands still while the menu is over it; the practice is never under the menu. */
-  const paused = practice === null && menuOpen;
+  /** The match on screen stands still while the menu or the settings are over it; the practice is never under them. */
+  const paused = practice === null && (menuOpen || settingsOpen);
   /** Kept between matches; the scene shows it while it is being picked. */
   const [stage, setStage] = useState<StageId>(DEFAULT_STAGE);
   const [stageChosen, setStageChosen] = useState(false);
@@ -111,7 +112,7 @@ export default function App() {
   const [watchers, setWatchers] = useState(() => chooseWatchers(SQUAD_SIZE));
   const label = LABELS[mode ?? 'versus'];
   const cpuTurn = practice === null && mode === 'cpu' && rules.turn === CPU_TEAM;
-  const cpuAim = useCpuPlayer(game, mode === 'cpu' && cast && !menuOpen && !practice ? CPU_TEAM : null);
+  const cpuAim = useCpuPlayer(game, mode === 'cpu' && cast && !paused && !practice ? CPU_TEAM : null);
   /** Each team's members as thrown on screen: the practice's own, or the game's once chosen. */
   const teams = practice ? PRACTICE_TEAMS : cast;
   const [setup, setSetup] = useState<Setup>({ x: INITIAL_AIM.x, pitch: INITIAL_AIM.pitch });
@@ -129,9 +130,6 @@ export default function App() {
    * null until the court is tapped.
    */
   const [placement, setPlacement] = useState<{ at: Spot; clamped: boolean } | null>(null);
-  /** Whether the sound settings are open over everything else. */
-  const [soundOpen, setSoundOpen] = useState(false);
-  const sound = useSoundSettings();
 
   const canThrow =
     teams !== null && !paused && phase === 'aiming' && !cpuTurn && (progress === null || progress.kind === 'playing');
@@ -396,23 +394,6 @@ export default function App() {
               {stageName(STAGES[stage])}・{GROUNDS[STAGES[stage].ground].name}
             </Text>
           </View>
-          {/* Before a match the menu is already up, and this corner belongs to the 「？」 button. */}
-          {!preGame && (
-            <View style={styles.hudButtons}>
-              <Pressable style={styles.hudButton} onPress={toMenu}>
-                <Text style={styles.hudButtonText}>メニュー</Text>
-              </Pressable>
-              <Pressable
-                style={styles.hudButton}
-                onPress={() => setSoundSettings({ ...sound, muted: !sound.muted })}
-                accessibilityRole="switch"
-                accessibilityState={{ checked: !sound.muted }}
-                accessibilityLabel="サウンド"
-              >
-                <Text style={styles.hudButtonText}>{sound.muted ? '音 オフ' : '音 オン'}</Text>
-              </Pressable>
-            </View>
-          )}
         </View>
       )}
 
@@ -565,17 +546,13 @@ export default function App() {
           <View style={styles.resultCard}>
             <Text style={styles.resultTitle}>Kubb</Text>
             {resumable ? (
-              // During a match the menu only goes back to it or abandons it (issue #116).
+              // During a match the menu only goes back to it or abandons it, with nothing else to read (issues #116, #126).
               <>
                 <Pressable style={[styles.button, styles.menuButton, styles.resume]} onPress={() => setMenuOpen(false)}>
                   <Text style={styles.buttonText}>ゲームに戻る</Text>
-                  <Text style={styles.menuSub}>
-                    {mode === 'cpu' ? 'CPU対戦' : '2人対戦'}・ターン {rules.turnNumber}の続きから
-                  </Text>
                 </Pressable>
                 <Pressable style={[styles.button, styles.menuButton]} onPress={abandon}>
-                  <Text style={[styles.buttonText, styles.centered]}>ゲームを中断し新しいゲームを始める</Text>
-                  <Text style={styles.menuSub}>この試合は破棄され、最初の画面に戻ります</Text>
+                  <Text style={styles.buttonText}>メニューに戻る</Text>
                 </Pressable>
               </>
             ) : (
@@ -592,29 +569,25 @@ export default function App() {
                   <Text style={styles.buttonText}>2人対戦</Text>
                   <Text style={styles.menuSub}>1台の端末を交互に渡して遊ぶ</Text>
                 </Pressable>
-                <Pressable style={[styles.button, styles.menuButton]} onPress={() => setSoundOpen(true)}>
-                  <Text style={styles.buttonText}>サウンド設定</Text>
-                  <Text style={styles.menuSub}>
-                    {sound.muted
-                      ? 'ミュート中'
-                      : `BGM ${Math.round(sound.music * 100)}%・効果音 ${Math.round(sound.effects * 100)}%`}
-                  </Text>
-                </Pressable>
               </>
             )}
           </View>
         </View>
       )}
 
-      {helpShown && (
-        <View style={styles.helpCorner}>
-          <HelpButton onPress={() => practise(0)} />
+      {/* The practice has its own panel up here; everywhere else ⚙ opens the settings (issue #126). */}
+      {!practice && (
+        <View style={styles.corner}>
+          <RoundButton icon="settings" onPress={() => setSettingsOpen(true)} />
+          {helpShown && <RoundButton icon="help" onPress={() => practise(0)} />}
+          {/* Before a match the menu is already up; in play or on the result ☰ opens it. */}
+          {!preGame && <RoundButton icon="menu" onPress={toMenu} />}
         </View>
       )}
 
-      {soundOpen && (
+      {settingsOpen && (
         <View style={styles.resultLayer}>
-          <SoundSettingsPanel onClose={() => setSoundOpen(false)} />
+          <SettingsPanel onClose={() => setSettingsOpen(false)} />
         </View>
       )}
     </View>
@@ -669,18 +642,8 @@ const styles = StyleSheet.create({
   thrower: { fontWeight: '800' },
   inkasterLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   hudFooter: { color: HUD_MUTED, fontSize: 11, lineHeight: 15 },
-  hudButton: {
-    backgroundColor: HUD_BG,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: HUD_EDGE,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-  },
-  hudButtonText: { color: '#fff', fontSize: 14, fontWeight: '700', textAlign: 'center' },
-  hudButtons: { gap: 8, alignItems: 'stretch' },
   practicePanel: { position: 'absolute', top: HUD_TOP, left: HUD_INSET, right: HUD_INSET, alignItems: 'flex-start' },
-  helpCorner: { position: 'absolute', top: HUD_TOP, right: HUD_INSET },
+  corner: { position: 'absolute', top: HUD_TOP, right: HUD_INSET, flexDirection: 'row', gap: 10 },
   bottom: { position: 'absolute', bottom: 40, left: 16, right: 16, alignItems: 'center', gap: 10 },
   hint: {
     // Hints sit over the pull area; let touches through.
@@ -726,6 +689,5 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 10 },
   menuButton: { alignSelf: 'stretch', alignItems: 'center' },
   menuSub: { color: '#fff', fontSize: 12, marginTop: 2 },
-  centered: { textAlign: 'center' },
   resultSub: { color: '#fff', fontSize: 15, textAlign: 'center' },
 });
