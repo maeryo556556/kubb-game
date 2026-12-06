@@ -1,5 +1,5 @@
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useGameAudio } from './src/audio/useGameAudio';
@@ -34,6 +34,9 @@ import { chooseWatchers } from './src/game/spectators';
 import { DEFAULT_STAGE, GROUNDS, STAGES, StageId, stageName } from './src/game/stages';
 import { LESSONS, progress as judge } from './src/game/tutorial';
 import { useCpuPlayer } from './src/hooks/useCpuPlayer';
+
+/** No dotted guides: one empty list, so the scene sees no change from one render to the next. */
+const NO_COLUMNS: readonly Spot[] = [];
 
 const TEAM_COLOR: Record<Team, string> = { 0: '#e0662f', 1: '#2f7fe0' };
 
@@ -281,9 +284,12 @@ export default function App() {
   const turn = rules.turn;
   const thrower = teams && CHARACTERS[teams[turn][match.thrower]];
   /** A few of the team not throwing watch from around the court and applaud hits (issues #98, #113). */
-  const spectators: Spectator[] = teams
-    ? watchers.map(({ member, x, z }) => ({ character: CHARACTERS[teams[other(turn)][member]], x, z }))
-    : [];
+  // Kept the same between renders while the watchers do not change, so the scene does not redraw them (issue #134).
+  const spectators: readonly Spectator[] = useMemo(
+    () =>
+      teams ? watchers.map(({ member, x, z }) => ({ character: CHARACTERS[teams[other(turn)][member]], x, z })) : [],
+    [teams, watchers, turn],
+  );
   const advanced = !inkast && world.throwLine < PLAYER_BASELINE_Z - 1e-3;
   const result = !practice && phase === 'over' ? rules.winner : null;
   useGameAudio({
@@ -295,7 +301,8 @@ export default function App() {
     music: preGame ? 'menu' : result ? null : 'match',
   });
   // Baton throws only: a dotted line down each column of the opponent's baseline, where its kubbs started.
-  const columns = phase === 'aiming' && !inkast ? TARGET_BASELINE_SPOTS : [];
+  const columns = phase === 'aiming' && !inkast ? TARGET_BASELINE_SPOTS : NO_COLUMNS;
+  const settle = useCallback(() => match.settle(), [match]);
 
   return (
     <View style={styles.root}>
@@ -303,7 +310,7 @@ export default function App() {
       <KubbScene
         world={world}
         view={view}
-        onSettled={() => match.settle()}
+        onSettled={settle}
         thrower={thrower}
         stage={stage}
         columns={columns}
