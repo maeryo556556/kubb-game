@@ -1,8 +1,10 @@
+import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { useGameAudio } from './src/audio/useGameAudio';
+import { FONTS, Text } from './src/components/AppText';
 import { CharacterSelect } from './src/components/CharacterSelect';
 import { HitEffect } from './src/components/HitEffect';
 import { Lineup } from './src/components/Lineup';
@@ -81,6 +83,14 @@ const LABELS: Record<Mode, Labels> = {
 };
 
 export default function App() {
+  const [fontsLoaded, fontError] = useFonts(FONTS);
+  // Hold the first frame until the typeface is in, so no screen flashes in the system font. If it fails to load, the
+  // game still runs in the system font.
+  if (!fontsLoaded && !fontError) return null;
+  return <Game />;
+}
+
+function Game() {
   const [game] = useState(() => new Match());
   /** The guided practice, opened by the 「？」 button before a match; null while it is closed. */
   const [practice, setPractice] = useState<Practice | null>(null);
@@ -594,8 +604,8 @@ const styles = StyleSheet.create({
   },
   hudHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   teamDot: { width: 10, height: 10, borderRadius: 5 },
-  hudTitle: { color: '#fff', fontSize: 16, fontWeight: '800', letterSpacing: 0.3 },
-  hudThrower: { color: HUD_MUTED, fontSize: 13, fontWeight: '700' },
+  hudTitle: { color: '#fff', fontSize: 16, letterSpacing: 0.3 },
+  hudThrower: { color: HUD_MUTED, fontSize: 13 },
   hudSection: { gap: 4 },
   hudDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: HUD_EDGE, paddingTop: 6 },
   practicePanel: { position: 'absolute', top: HUD_TOP, left: HUD_INSET, right: HUD_INSET, alignItems: 'flex-start' },
@@ -613,13 +623,14 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     textAlign: 'center',
   },
-  notice: { backgroundColor: 'rgba(160,60,20,0.8)', fontWeight: '700' },
-  placer: { fontWeight: '700' },
+  notice: { backgroundColor: 'rgba(160,60,20,0.8)' },
+  // The font has one weight, so the hint that names who acts stands out by size and colour.
+  placer: { fontSize: 16, color: '#ffd27a' },
   button: { backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 12, paddingHorizontal: 18, paddingVertical: 10 },
   primary: { backgroundColor: '#e0662f' },
   disabled: { opacity: 0.45 },
   resume: { backgroundColor: '#2f9e5a' },
-  buttonText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  buttonText: { color: '#fff', fontSize: 16 },
   resultLayer: {
     position: 'absolute',
     top: 0,
@@ -641,7 +652,7 @@ const styles = StyleSheet.create({
     gap: 12,
     maxWidth: 340,
   },
-  resultTitle: { color: '#fff', fontSize: 32, fontWeight: '900' },
+  resultTitle: { color: '#fff', fontSize: 32 },
   row: { flexDirection: 'row', gap: 10 },
   menuButton: { alignSelf: 'stretch', alignItems: 'center' },
   menuSub: { color: '#fff', fontSize: 12, marginTop: 2 },

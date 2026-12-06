@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
-import { StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 
+import { Text } from './AppText';
 import { Lesson, Progress } from '../game/tutorial';
 import { Pressable } from './TapPressable';
 
@@ -98,20 +99,19 @@ const styles = StyleSheet.create({
     maxWidth: 420,
   },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  step: { color: '#ffb48a', fontSize: 12, fontWeight: '700', marginRight: 'auto' },
+  step: { color: '#ffb48a', fontSize: 12, marginRight: 'auto' },
   small: {
     backgroundColor: 'rgba(255,255,255,0.15)',
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
-  smallText: { color: '#fff', fontSize: 13, fontWeight: '700' },
-  title: { color: '#fff', fontSize: 18, fontWeight: '900' },
+  smallText: { color: '#fff', fontSize: 13 },
+  title: { color: '#fff', fontSize: 18 },
   line: { color: '#fff', fontSize: 13, lineHeight: 19 },
   goal: {
     color: '#fff',
     fontSize: 14,
-    fontWeight: '800',
     backgroundColor: 'rgba(224,102,47,0.85)',
     borderRadius: 8,
     paddingHorizontal: 8,
@@ -137,12 +137,12 @@ const styles = StyleSheet.create({
     gap: 12,
     maxWidth: 340,
   },
-  result: { fontSize: 30, fontWeight: '900' },
+  result: { fontSize: 30 },
   cleared: { color: '#ffd54a' },
   failed: { color: '#ff8a65' },
   sub: { color: '#fff', fontSize: 15, textAlign: 'center' },
   row: { flexDirection: 'row', gap: 10 },
   button: { backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 12, paddingHorizontal: 18, paddingVertical: 10 },
   primary: { backgroundColor: '#e0662f' },
-  buttonText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  buttonText: { color: '#fff', fontSize: 16 },
 });

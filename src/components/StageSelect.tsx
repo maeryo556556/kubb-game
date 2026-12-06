@@ -1,5 +1,6 @@
-import { Image, ImageSourcePropType, StyleSheet, Text, View } from 'react-native';
+import { Image, ImageSourcePropType, StyleSheet, View } from 'react-native';
 
+import { Text } from './AppText';
 import { GROUNDS, STAGE_LIST, STAGES, StageId } from '../game/stages';
 import { Pressable } from './TapPressable';
 
@@ -78,7 +79,7 @@ const styles = StyleSheet.create({
     gap: 10,
     maxWidth: 480,
   },
-  title: { color: '#fff', fontSize: 22, fontWeight: '900' },
+  title: { color: '#fff', fontSize: 22 },
   list: { alignSelf: 'stretch', flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   stage: {
     flexBasis: '45%',
@@ -97,15 +98,15 @@ const styles = StyleSheet.create({
    * Small enough that the longest place, 「ゴットランド・フォーレ島」 (12 full-width characters), stays on
    * one line in a half-width card on a 375px-wide phone (issue #117). Narrower phones shrink it to fit.
    */
-  stageName: { color: '#1d2a33', fontSize: 11, lineHeight: 15, fontWeight: '900' },
-  country: { color: '#1d2a33', fontSize: 11, fontWeight: '700' },
+  stageName: { color: '#1d2a33', fontSize: 11, lineHeight: 15 },
+  country: { color: '#1d2a33', fontSize: 11 },
   groundRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
   swatch: { width: 14, height: 14, borderRadius: 4, borderWidth: 1, borderColor: 'rgba(0,0,0,0.25)' },
-  groundText: { color: '#1d2a33', fontSize: 11, fontWeight: '700' },
+  groundText: { color: '#1d2a33', fontSize: 11 },
   selected: { borderColor: '#e0662f' },
   row: { flexDirection: 'row', gap: 10 },
   feel: { color: '#fff', fontSize: 13, textAlign: 'center' },
   button: { backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 12, paddingHorizontal: 18, paddingVertical: 10 },
   primary: { backgroundColor: '#e0662f' },
-  buttonText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  buttonText: { color: '#fff', fontSize: 16 },
 });

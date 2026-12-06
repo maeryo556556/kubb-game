@@ -1,6 +1,7 @@
 import { memo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
+import { Text } from './AppText';
 import { Pressable } from './TapPressable';
 
 /** Diameter of a button; the touch area reaches further through hitSlop. */
@@ -64,10 +65,10 @@ const styles = StyleSheet.create({
   },
   pill: { width: 'auto', paddingLeft: 10, paddingRight: 14 },
   pillContent: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  pillText: { color: '#fff', fontSize: 15, fontWeight: '800' },
-  mark: { color: '#fff', fontSize: 22, fontWeight: '800' },
+  pillText: { color: '#fff', fontSize: 15 },
+  mark: { color: '#fff', fontSize: 22 },
   // The ⚙ glyph sits small in its em box, so it is set larger to fill the button like the ☰ and the ？ (issue #141).
-  gear: { color: '#fff', fontSize: 28, lineHeight: 32, fontWeight: '800' },
+  gear: { color: '#fff', fontSize: 28, lineHeight: 32 },
   bars: { gap: 4 },
   bar: { width: 20, height: 3, borderRadius: 1.5, backgroundColor: '#fff' },
 });

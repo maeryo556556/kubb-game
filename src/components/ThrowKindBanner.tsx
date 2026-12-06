@@ -1,4 +1,6 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+
+import { Text } from './AppText';
 
 export type ThrowKind = 'inkast' | 'baton';
 
@@ -60,6 +62,6 @@ const styles = StyleSheet.create({
   // A baton lies diagonally; a kubb stands upright as a block.
   baton: { width: 7, height: 28, borderRadius: 3.5, backgroundColor: '#8a5a2b', transform: [{ rotate: '35deg' }] },
   kubb: { width: 14, height: 24, borderRadius: 2, backgroundColor: '#d8b27a', borderWidth: 1.5, borderColor: '#6b4a1f' },
-  title: { color: '#fff', fontSize: 20, fontWeight: '900' },
-  count: { fontSize: 15, fontWeight: '700' },
+  title: { color: '#fff', fontSize: 20 },
+  count: { fontSize: 15 },
 });

@@ -1,5 +1,6 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
+import { Text } from './AppText';
 import { CHARACTERS, Squad } from '../game/characters';
 import { lineup } from '../game/formation';
 import { Team } from '../game/rules';
@@ -93,7 +94,7 @@ const styles = StyleSheet.create({
     gap: 10,
     maxWidth: 380,
   },
-  title: { color: '#fff', fontSize: 22, fontWeight: '900' },
+  title: { color: '#fff', fontSize: 22 },
   sub: { color: '#fff', fontSize: 13, textAlign: 'center' },
   place: { flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '100%' },
   placeName: { flexShrink: 1 },
@@ -108,13 +109,12 @@ const styles = StyleSheet.create({
     marginBottom: 2,
     borderBottomWidth: 2,
   },
-  teamName: { fontSize: 15, fontWeight: '900', flexShrink: 1 },
-  orderName: { color: 'rgba(255,255,255,0.72)', fontSize: 11, fontWeight: '700' },
+  teamName: { fontSize: 15, flexShrink: 1 },
+  orderName: { color: 'rgba(255,255,255,0.72)', fontSize: 11 },
   member: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 24 },
   number: {
     color: '#fff',
     fontSize: 11,
-    fontWeight: '800',
     width: 18,
     height: 18,
     lineHeight: 18,
@@ -123,12 +123,12 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   swatch: { width: 16, height: 16, borderRadius: 8, borderWidth: 3 },
-  name: { color: '#fff', fontSize: 12, fontWeight: '700', flexShrink: 1 },
+  name: { color: '#fff', fontSize: 12, flexShrink: 1 },
   mark: { marginLeft: 'auto' },
   legend: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   legendText: { color: 'rgba(255,255,255,0.72)', fontSize: 11 },
   row: { flexDirection: 'row', gap: 10 },
   button: { backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 12, paddingHorizontal: 18, paddingVertical: 10 },
   primary: { backgroundColor: '#e0662f' },
-  buttonText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  buttonText: { color: '#fff', fontSize: 16 },
 });

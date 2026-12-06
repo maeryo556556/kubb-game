@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
-import { GestureResponderEvent, StyleSheet, Text, View } from 'react-native';
+import { GestureResponderEvent, StyleSheet, View } from 'react-native';
 
+import { Text } from './AppText';
 import { DEFAULT_SOUND_SETTINGS, VOLUME_STEPS, stepVolume } from '../audio/settings';
 import { setSoundSettings } from '../audio/sound';
 import { useSoundSettings } from '../audio/useGameAudio';
@@ -181,7 +182,7 @@ const styles = StyleSheet.create({
     boxShadow: '0 4px 16px rgba(0,0,0,0.35)',
   },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: 32 },
-  title: { color: INK, fontSize: 20, fontWeight: '900' },
+  title: { color: INK, fontSize: 20 },
   close: {
     position: 'absolute',
     right: 0,
@@ -204,7 +205,7 @@ const styles = StyleSheet.create({
     boxShadow: '0 1px 3px rgba(0,0,0,0.12)',
   },
   cardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  label: { color: INK, fontSize: 18, fontWeight: '900' },
+  label: { color: INK, fontSize: 18 },
   labelOff: { color: GREY },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   switch: { width: 48, height: 28, borderRadius: 14, padding: 3, justifyContent: 'center' },
@@ -280,5 +281,5 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: '#d9dee5',
   },
-  resetText: { color: INK, fontSize: 15, fontWeight: '800' },
+  resetText: { color: INK, fontSize: 15 },
 });

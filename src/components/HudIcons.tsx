@@ -1,6 +1,7 @@
 import { memo } from 'react';
-import { StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 
+import { Text } from './AppText';
 import { MatchState, Team, countIn } from '../game/rules';
 import { THROW_KIND } from './ThrowKindBanner';
 
@@ -83,5 +84,7 @@ const styles = StyleSheet.create({
     backgroundColor: THROW_KIND.inkast.color,
   },
   half: { color: 'rgba(255,255,255,0.72)', fontSize: 12, width: 44 },
-  count: { color: '#fff', fontSize: 12, fontWeight: '700', marginLeft: 4, fontVariant: ['tabular-nums'] },
+  // Yusei Magic has proportional digits only (no tnum), so the count gets room for its widest value ("6/6", about
+  // 21px at this size) instead, keeping the HUD from changing width as the numbers change.
+  count: { color: '#fff', fontSize: 12, marginLeft: 4, minWidth: 22 },
 });
