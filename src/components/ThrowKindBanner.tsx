@@ -6,9 +6,9 @@ export type ThrowKind = 'inkast' | 'baton';
  * How each kind of throw looks, so a glance at the screen says which one is up: the banner, the hint
  * and the aim marks in the 3D scene all take their colour from here.
  */
-export const THROW_KIND: Record<ThrowKind, { title: string; goal: string; color: string }> = {
-  baton: { title: 'バトン投擲', goal: '相手陣地のクッブを倒す', color: '#c97a1e' },
-  inkast: { title: 'インカスト', goal: '倒されたクッブを相手陣地へ投げ入れる', color: '#8e44c9' },
+export const THROW_KIND: Record<ThrowKind, { title: string; color: string }> = {
+  baton: { title: 'バトン投擲', color: '#c97a1e' },
+  inkast: { title: 'インカスト', color: '#8e44c9' },
 };
 
 interface Props {
@@ -22,7 +22,7 @@ interface Props {
 
 /** A large coloured label naming the throw that is up: a baton at the kubbs, or a kubb thrown in. */
 export function ThrowKindBanner({ kind, count, total, retry }: Props) {
-  const { title, goal, color } = THROW_KIND[kind];
+  const { title, color } = THROW_KIND[kind];
   return (
     <View style={[styles.banner, { backgroundColor: color }]} pointerEvents="none">
       <View style={styles.iconBox}>
@@ -35,8 +35,7 @@ export function ThrowKindBanner({ kind, count, total, retry }: Props) {
             {kind === 'baton' ? `  ${count}本目 / ${total}` : `  残り ${count}個`}
           </Text>
         </Text>
-        <Text style={styles.goal}>{goal}</Text>
-        {retry && <Text style={styles.retry}>場外のため投げ直し（2回目）</Text>}
+        {retry && <Text style={styles.retry}>投げ直し（2回目）</Text>}
       </View>
     </View>
   );
@@ -66,6 +65,5 @@ const styles = StyleSheet.create({
   kubb: { width: 14, height: 24, borderRadius: 2, backgroundColor: '#d8b27a', borderWidth: 1.5, borderColor: '#6b4a1f' },
   title: { color: '#fff', fontSize: 20, fontWeight: '900' },
   count: { fontSize: 15, fontWeight: '700' },
-  goal: { color: '#fff', fontSize: 13, fontWeight: '600' },
   retry: { color: '#fff', fontSize: 13, fontWeight: '800', marginTop: 2 },
 });

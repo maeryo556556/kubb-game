@@ -7,8 +7,8 @@ import { MatchState, newMatch, other, standingIn } from './rules';
 
 export interface Lesson {
   title: string;
-  /** What the lesson teaches, a sentence or two each. */
-  lines: readonly string[];
+  /** What the lesson teaches, in one short sentence (issue #125). */
+  line: string;
   /** What to do to clear it. */
   goal: string;
   /** The field the lesson starts on, always with team 0 (the player) to move. */
@@ -34,31 +34,22 @@ const fieldTargets = (match: Match) =>
 export const LESSONS: readonly Lesson[] = [
   {
     title: 'バトンを投げてみよう',
-    lines: [
-      'Kubb は木の棒「バトン」を投げて、相手陣地の駒「クッブ」を倒していくゲームです。',
-      '画面を上へ引っ張って離すと投げます。引っ張る長さがパワー、左右の傾きが向きです。',
-    ],
+    line: '画面を上へ引っ張って離すと投げます。長さがパワー、左右の傾きが向きです。',
     goal: 'バトンを1本投げる',
     position: opening,
     reached: (m) => m.rules.batonsLeft < BATONS_PER_TURN,
   },
   {
     title: 'クッブを倒そう',
-    lines: [
-      `相手のベースライン（いちばん奥の線）に並ぶクッブを狙います。1ターンに投げられるバトンは${BATONS_PER_TURN}本です。`,
-      '投げる人を左右にドラッグすると立ち位置、右の射角ボタンで低く転がすか山なりに投げるかを変えられます。',
-    ],
+    line: `奥の線に並ぶ相手のクッブを狙います（1ターン${BATONS_PER_TURN}本）。投げる人のドラッグで立ち位置、右のボタンで射角を変えられます。`,
     goal: 'クッブを1本倒す',
     position: opening,
     reached: (m) => m.rules.down.length > 0,
   },
   {
     title: 'インカスト',
-    lines: [
-      '自分のクッブが倒されたら、次のターンのはじめに相手陣地（センターラインの向こう）へ投げ入れます。これが「インカスト」です。',
-      '入ったクッブはその場に立てられ「フィールドクッブ」になります。場外なら1回だけ投げ直せ、2回続けて場外なら相手陣地の好きな場所に置きます。',
-    ],
-    goal: '倒された2本を相手陣地に投げ入れる（2回続けて場外ならやり直し）',
+    line: '倒された自分のクッブは、センターラインの向こうへ投げ入れます。',
+    goal: '倒された2本を相手陣地に投げ入れる',
     // Two of the player's kubbs were felled last turn: they wait to be thrown into the opponent half.
     position: () => {
       const felled = ['a0', 'a1'];
@@ -68,10 +59,7 @@ export const LESSONS: readonly Lesson[] = [
   },
   {
     title: 'フィールドクッブから倒す',
-    lines: [
-      'フィールドクッブが立っている間は、ベースラインのクッブを倒しても数えられず立て直されます。先にフィールドクッブを狙いましょう。',
-      '相手が自陣のフィールドクッブを倒しきれなかったときは、いちばん前のクッブの位置（黄色いアドバンテージライン）から投げられます。',
-    ],
+    line: '投げ入れたクッブ（フィールドクッブ）が残っている間は、奥のクッブを倒しても数えられません。',
     goal: 'フィールドクッブを倒す',
     // One kubb the player threw in stands in the opponent half; one of theirs, left standing in the
     // player's half, moves the throwing line up.
@@ -83,10 +71,7 @@ export const LESSONS: readonly Lesson[] = [
   },
   {
     title: 'キングを倒して勝つ',
-    lines: [
-      '相手陣地のクッブを全部倒したら、真ん中のキングを狙えます。倒せば勝ちです。',
-      'クッブが1本でも残っているのにキングを倒すと、その場で反則負けになります。',
-    ],
+    line: 'クッブを全部倒したらキングを狙えます。クッブが残っているうちに倒すと反則負けです。',
     goal: 'キングを倒す',
     // Every kubb in the opponent half is down already.
     position: () => {
