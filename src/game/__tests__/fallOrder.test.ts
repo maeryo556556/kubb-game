@@ -73,7 +73,7 @@ describe('the last field kubb and a base kubb felled by one baton (real physics)
     expect(m.rules.down).toEqual(['a0', 'b3']);
     expect(m.world.knockedKubbs()).toEqual(expect.arrayContaining(['a0', 'b3']));
     expect(m.hit).toEqual({ kind: 'multi', count: 2, cleared: false });
-    expect(m.notice).toBe('最後のフィールドクッブを先に倒したので、ベースクッブも有効');
+    expect(m.notice).toBeNull();
     // No field kubb stands in team 1's half any more, so later batons count base kubbs as usual.
     expect(countIn(m.rules, 1)).toEqual({ base: 4, field: 0 });
   });
@@ -86,7 +86,7 @@ describe('the last field kubb and a base kubb felled by one baton (real physics)
     expect(m.world.knockedKubbs()).toEqual(['a0']);
     expect(m.world.positionOf('b3')).toEqual({ x: B3.x, z: B3.z });
     expect(m.hit).toEqual({ kind: 'single' });
-    expect(m.notice).toBe('フィールドクッブが残っているので、倒れたベースクッブは立て直し');
+    expect(m.notice).toBe('ベースクッブは立て直し（フィールドクッブが先）');
     expect(countIn(m.rules, 1)).toEqual({ base: 5, field: 0 });
   });
 

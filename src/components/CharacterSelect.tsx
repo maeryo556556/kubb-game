@@ -78,7 +78,7 @@ export function CharacterSelect({ pickers, teamName, teamColor, initial, onDone,
         <Text style={{ color }}>{teamName[team]}</Text>のチーム
       </Text>
       <Text style={styles.sub}>
-        {SQUAD_SIZE}人選んでください。選んだ順に1本ずつ投げます。順番はドラッグで入れ替えられます
+        {SQUAD_SIZE}人選ぶ・ドラッグで順番を入れ替え
       </Text>
       <View style={styles.previewRow}>
         <View style={styles.preview}>

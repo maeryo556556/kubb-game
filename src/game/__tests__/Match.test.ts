@@ -121,7 +121,7 @@ describe('a turn of batons', () => {
     const m = new Match();
     throwWith(m, () => moveTo(m, 'b0', -2, -4 - BATON.length - 0.5));
     expect(m.rules.down).toEqual(['b0']);
-    expect(m.notice).toBe('エリア外に出たクッブは倒れた扱い');
+    expect(m.notice).toBeNull();
   });
 
   test('a kubb nudged just behind its baseline stays in play', () => {
@@ -420,7 +420,8 @@ describe('handing the turn over', () => {
       expect(m.rules.down).toEqual([]);
       expect(m.world.positionOf('a2')).toEqual(before);
       expect(m.world.knockedKubbs()).toEqual([]);
-      expect(m.notice).toBe('フィールドクッブが残っているので、倒れたベースクッブは立て直し');
+      expect(m.hit).toEqual({ kind: 'restand' });
+      expect(m.notice).toBeNull();
       m.nextThrow();
       throwWith(m, () => tip(m, 'b0'));
       expect(m.rules.down).toEqual(['b0']);
