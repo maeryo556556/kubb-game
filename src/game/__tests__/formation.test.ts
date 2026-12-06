@@ -3,7 +3,7 @@
 import { describe, expect, test } from '@jest/globals';
 
 import { CHARACTERS, CharacterId, SQUAD_SIZE, Squad } from '../characters';
-import { dropSlot, moveMember, ratingLines, slotShift, statTags, toggleMember } from '../formation';
+import { dropSlot, lineup, moveMember, ratingLines, slotShift, statTags, toggleMember } from '../formation';
 import { Match } from '../Match';
 
 const SQUAD: Squad = ['viking', 'robot', 'witch', 'chef', 'ninja', 'rabbit'];
@@ -113,5 +113,26 @@ describe('the ratings panel', () => {
   test('changes with the character shown', () => {
     const shown = (['viking', 'robot'] as const).map((id) => ratingLines(CHARACTERS[id].stats));
     expect(shown[0]).not.toEqual(shown[1]);
+  });
+});
+
+// Issue #96: before the match both teams are shown in throwing order, with who throws the kubbs in.
+describe('the pre-match lineup', () => {
+  test('lists every member in throwing order, numbered from 1', () => {
+    expect(lineup(SQUAD).map(({ order, id }) => [order, id])).toEqual(SQUAD.map((id, i) => [i + 1, id]));
+  });
+
+  test('marks exactly one inkaster: the member the match has throw every kubb in', () => {
+    const match = new Match();
+    match.setTeams({ 0: SQUAD.map((id) => CHARACTERS[id].stats), 1: SQUAD.map((id) => CHARACTERS[id].stats) });
+    const marked = lineup(SQUAD).filter((m) => m.inkaster);
+    expect(marked).toHaveLength(1);
+    expect(marked[0].order - 1).toBe(match.inkaster);
+    expect(marked[0].id).toBe('witch');
+  });
+
+  test('follows the inkaster when the order changes', () => {
+    const reordered = moveMember(SQUAD, 2, 5);
+    expect(lineup(reordered).find((m) => m.inkaster)).toEqual({ order: 6, id: 'witch', inkaster: true });
   });
 });

@@ -27,6 +27,8 @@ interface Props {
   /** What to call each team. */
   teamName: Record<Team, string>;
   teamColor: Record<Team, string>;
+  /** Squads picked before, to pick again from when coming back from the lineup; null starts empty. */
+  initial: Record<Team, Squad> | null;
   onDone: (squads: Record<Team, Squad>) => void;
   onBack: () => void;
 }
@@ -35,10 +37,10 @@ interface Props {
  * Each person in turn picks SQUAD_SIZE characters for their team. The order picked is the throwing order,
  * and dragging a slot changes it. The ratings of the character last tapped show under the slots.
  */
-export function CharacterSelect({ pickers, teamName, teamColor, onDone, onBack }: Props) {
+export function CharacterSelect({ pickers, teamName, teamColor, initial, onDone, onBack }: Props) {
   /** Squads of the teams that have finished picking, in `pickers` order. */
-  const [done, setDone] = useState<Squad[]>([]);
-  const [squad, setSquad] = useState<CharacterId[]>([]);
+  const [done, setDone] = useState<Squad[]>(() => (initial ? pickers.slice(0, -1).map((t) => initial[t]) : []));
+  const [squad, setSquad] = useState<CharacterId[]>(() => (initial ? [...initial[pickers[pickers.length - 1]]] : []));
   /** Shown in the preview and the ratings panel: the character or slot last tapped. */
   const [shown, setShown] = useState<CharacterId>(CHARACTER_LIST[0].id);
   /** The character whose ratings are open, after a long press. */
@@ -122,7 +124,7 @@ export function CharacterSelect({ pickers, teamName, teamColor, onDone, onBack }
         </Pressable>
         {full ? (
           <Pressable style={[styles.button, { backgroundColor: color }]} onPress={confirm}>
-            <Text style={styles.buttonText}>{done.length + 1 < pickers.length ? '決定' : '試合開始'}</Text>
+            <Text style={styles.buttonText}>{done.length + 1 < pickers.length ? '決定' : 'メンバー確認へ'}</Text>
           </Pressable>
         ) : (
           <Pressable style={styles.button} onPress={() => setSquad(fillSquad(squad))}>
