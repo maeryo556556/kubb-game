@@ -1,12 +1,13 @@
 import { Canvas, useFrame } from '@react-three/fiber/native';
 import { useRef, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { GestureResponderEvent, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Group } from 'three';
 
 import { CHARACTER_LIST, CHARACTERS, Character, CharacterId, SQUAD_SIZE, Squad, fillSquad } from '../game/characters';
+import { dropSlot, moveMember, ratingLines, slotShift, statTags, toggleMember } from '../game/formation';
 import { Team } from '../game/rules';
-import { GROUNDS } from '../game/stages';
-import { RANGE_NAME, RATING_KEYS, RATING_NAME, Stats } from '../game/stats';
+import { Stats } from '../game/stats';
+import { NO_BROWSER_PAN } from './PullToThrow';
 import { ThrowerModel, ThrowerRig } from './ThrowerModel';
 
 /** A full preview loop: holding, then a throw and its follow-through. */
@@ -15,6 +16,10 @@ const DEMO_HOLD_S = 1.1;
 const PREVIEW_SIZE = 150;
 /** How long a character is held before their ratings open instead of picking them. */
 const LONG_PRESS_MS = 400;
+/** Height of a throwing-order slot, and the distance from one slot to the next, pixels. */
+const SLOT_HEIGHT = 24;
+const SLOT_GAP = 3;
+const SLOT_PITCH = SLOT_HEIGHT + SLOT_GAP;
 
 interface Props {
   /** Teams that people pick for, in order; any other team gets a squad picked for it. */
@@ -26,12 +31,15 @@ interface Props {
   onBack: () => void;
 }
 
-/** Each person in turn picks SQUAD_SIZE characters for their team; the order picked is the throwing order. */
+/**
+ * Each person in turn picks SQUAD_SIZE characters for their team. The order picked is the throwing order,
+ * and dragging a slot changes it. The ratings of the character last tapped show under the slots.
+ */
 export function CharacterSelect({ pickers, teamName, teamColor, onDone, onBack }: Props) {
   /** Squads of the teams that have finished picking, in `pickers` order. */
   const [done, setDone] = useState<Squad[]>([]);
   const [squad, setSquad] = useState<CharacterId[]>([]);
-  /** Shown in the preview: the character last tapped. */
+  /** Shown in the preview and the ratings panel: the character or slot last tapped. */
   const [shown, setShown] = useState<CharacterId>(CHARACTER_LIST[0].id);
   /** The character whose ratings are open, after a long press. */
   const [detail, setDetail] = useState<CharacterId | null>(null);
@@ -41,8 +49,7 @@ export function CharacterSelect({ pickers, teamName, teamColor, onDone, onBack }
 
   const toggle = (id: CharacterId) => {
     setShown(id);
-    if (squad.includes(id)) setSquad(squad.filter((s) => s !== id));
-    else if (!full) setSquad([...squad, id]);
+    setSquad(toggleMember(squad, id));
   };
   const confirm = () => {
     const next = [...done, squad];
@@ -68,7 +75,7 @@ export function CharacterSelect({ pickers, teamName, teamColor, onDone, onBack }
         <Text style={{ color }}>{teamName[team]}</Text>のチーム
       </Text>
       <Text style={styles.sub}>
-        {SQUAD_SIZE}人選んでください。選んだ順に1本ずつ投げます。長押しで能力値を見られます
+        {SQUAD_SIZE}人選んでください。選んだ順に1本ずつ投げます。順番はドラッグで入れ替えられます
       </Text>
       <View style={styles.previewRow}>
         <View style={styles.preview}>
@@ -78,22 +85,15 @@ export function CharacterSelect({ pickers, teamName, teamColor, onDone, onBack }
             <Turntable character={CHARACTERS[shown]} />
           </Canvas>
         </View>
-        <View style={styles.order}>
-          {Array.from({ length: SQUAD_SIZE }, (_, i) => {
-            const id = squad[i];
-            return (
-              <View key={i} style={styles.slot}>
-                <Text style={[styles.slotNumber, { backgroundColor: id ? color : 'rgba(255,255,255,0.15)' }]}>
-                  {i + 1}
-                </Text>
-                <Text style={styles.slotName} numberOfLines={1}>
-                  {id ? CHARACTERS[id].name : '—'}
-                </Text>
-              </View>
-            );
-          })}
-        </View>
+        <Slots
+          squad={squad}
+          focus={shown}
+          color={color}
+          onFocus={setShown}
+          onMove={(from, to) => setSquad(moveMember(squad, from, to))}
+        />
       </View>
+      <StatsPanel character={CHARACTERS[shown]} color={color} />
       <View style={styles.choices}>
         {CHARACTER_LIST.map((c) => {
           const at = squad.indexOf(c.id);
@@ -148,7 +148,7 @@ function StatsPopup({ character, color, onClose }: { character: Character; color
             />
             <Text style={styles.popupTitle}>{character.name}</Text>
           </View>
-          <StatsPanel name={character.name} stats={character.stats} color={color} />
+          <StatsBars name={character.name} stats={character.stats} color={color} />
           <Pressable style={styles.button} onPress={onClose}>
             <Text style={styles.buttonText}>閉じる</Text>
           </Pressable>
@@ -158,27 +158,130 @@ function StatsPopup({ character, color, onClose }: { character: Character; color
   );
 }
 
-/** The shown character's six ratings as bars of five, their range and their favorite ground. */
-function StatsPanel({ name, stats, color }: { name: string; stats: Stats; color: string }) {
+interface SlotsProps {
+  squad: Squad;
+  /** The character whose ratings are showing; their slot is marked. */
+  focus: CharacterId;
+  color: string;
+  onFocus: (id: CharacterId) => void;
+  /** A member was dragged from one slot and let go over another. */
+  onMove: (from: number, to: number) => void;
+}
+
+/**
+ * The throwing order. A filled slot can be pressed to show that member's ratings, or dragged up or down
+ * to another place in the order, the members in between stepping aside. Touch and mouse alike drag it.
+ */
+function Slots({ squad, focus, color, onFocus, onMove }: SlotsProps) {
+  const [drag, setDrag] = useState<{ from: number; dy: number } | null>(null);
+  /** The page y the drag started at, and the drag itself for the release, which may outrun a render. */
+  const startY = useRef(0);
+  const dragRef = useRef(drag);
+  const update = (next: typeof drag) => {
+    dragRef.current = next;
+    setDrag(next);
+  };
+  const to = drag ? dropSlot(drag.from, drag.dy, SLOT_PITCH, squad.length) : -1;
+
+  const grant = (i: number, e: GestureResponderEvent) => {
+    startY.current = e.nativeEvent.pageY;
+    update({ from: i, dy: 0 });
+    onFocus(squad[i]);
+  };
+  const move = (e: GestureResponderEvent) => {
+    const d = dragRef.current;
+    if (!d) return;
+    // The held slot goes no further than the first and last filled slots.
+    const dy = e.nativeEvent.pageY - startY.current;
+    const min = -d.from * SLOT_PITCH;
+    const max = (squad.length - 1 - d.from) * SLOT_PITCH;
+    update({ ...d, dy: Math.min(Math.max(dy, min), max) });
+  };
+  const release = () => {
+    const d = dragRef.current;
+    update(null);
+    if (d) onMove(d.from, dropSlot(d.from, d.dy, SLOT_PITCH, squad.length));
+  };
+
+  return (
+    <View style={styles.order}>
+      {Array.from({ length: SQUAD_SIZE }, (_, i) => {
+        const id = squad[i];
+        const held = drag?.from === i;
+        const shift = !drag ? 0 : held ? to - i : slotShift(i, drag.from, to);
+        const offset = held ? drag.dy : shift * SLOT_PITCH;
+        const handlers = id && {
+          onStartShouldSetResponder: () => true,
+          onMoveShouldSetResponder: () => true,
+          onResponderTerminationRequest: () => false,
+          onResponderGrant: (e: GestureResponderEvent) => grant(i, e),
+          onResponderMove: move,
+          onResponderRelease: release,
+          onResponderTerminate: () => update(null),
+        };
+        return (
+          <View
+            key={i}
+            style={[
+              styles.slot,
+              id && styles.filledSlot,
+              id === focus && { borderColor: color },
+              held && styles.heldSlot,
+              { transform: [{ translateY: offset }] },
+            ]}
+            accessibilityLabel={id ? `${i + 1}番目 ${CHARACTERS[id].name}` : `${i + 1}番目 空き`}
+            accessibilityHint={id ? 'ドラッグで投げる順番を入れ替え' : undefined}
+            testID={`slot-${i}`}
+            {...handlers}
+          >
+            <Text style={[styles.slotNumber, { backgroundColor: id ? color : 'rgba(255,255,255,0.15)' }]}>
+              {/* While dragging, each member is numbered for the place they would throw in if let go now. */}
+              {i + shift + 1}
+            </Text>
+            <Text style={styles.slotName} numberOfLines={1}>
+              {id ? CHARACTERS[id].name : '—'}
+            </Text>
+            {id && <Text style={styles.grip}>≡</Text>}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+/** The ratings of the character last tapped, under the preview and the slots. */
+function StatsPanel({ character, color }: { character: Character; color: string }) {
+  return (
+    <View style={styles.panel}>
+      <Text style={styles.panelTitle} numberOfLines={1}>
+        {character.name}の能力値
+      </Text>
+      <StatsBars name={character.name} stats={character.stats} color={color} />
+    </View>
+  );
+}
+
+/** A character's six ratings as bars of five, their range and their favorite ground. */
+function StatsBars({ name, stats, color }: { name: string; stats: Stats; color: string }) {
   return (
     <View style={styles.stats} accessibilityLabel={`${name}の能力値`}>
-      {RATING_KEYS.map((key) => (
-        <View key={key} style={styles.statRow} accessibilityLabel={`${RATING_NAME[key]} ${stats[key]}`}>
-          <Text style={styles.statName}>{RATING_NAME[key]}</Text>
+      {ratingLines(stats).map(({ key, name: rating, value }) => (
+        <View key={key} style={styles.statRow} accessibilityLabel={`${rating} ${value}`}>
+          <Text style={styles.statName}>{rating}</Text>
           <View style={styles.bar}>
             {[1, 2, 3, 4, 5].map((n) => (
-              <View
-                key={n}
-                style={[styles.pip, n <= stats[key] && { backgroundColor: color }]}
-              />
+              <View key={n} style={[styles.pip, n <= value && { backgroundColor: color }]} />
             ))}
           </View>
-          <Text style={styles.statValue}>{stats[key]}</Text>
+          <Text style={styles.statValue}>{value}</Text>
         </View>
       ))}
       <View style={styles.tags}>
-        <Text style={styles.tag}>{RANGE_NAME[stats.range]}</Text>
-        <Text style={styles.tag}>得意：{stats.favorite ? GROUNDS[stats.favorite].name : 'なし'}</Text>
+        {statTags(stats).map((tag) => (
+          <Text key={tag} style={styles.tag}>
+            {tag}
+          </Text>
+        ))}
       </View>
     </View>
   );
@@ -215,8 +318,28 @@ const styles = StyleSheet.create({
   title: { color: '#fff', fontSize: 22, fontWeight: '900' },
   sub: { color: '#fff', fontSize: 13, textAlign: 'center' },
   previewRow: { flexDirection: 'row', gap: 12, alignItems: 'center' },
-  order: { gap: 3, width: 140 },
-  slot: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  order: { gap: SLOT_GAP, width: 150 },
+  slot: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: SLOT_HEIGHT,
+    paddingHorizontal: 3,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'transparent',
+  },
+  filledSlot: { backgroundColor: 'rgba(255,255,255,0.08)', cursor: 'pointer', ...NO_BROWSER_PAN },
+  heldSlot: { zIndex: 1, backgroundColor: 'rgba(255,255,255,0.25)' },
+  grip: { color: 'rgba(255,255,255,0.6)', fontSize: 14, marginLeft: 'auto' },
+  panel: {
+    alignSelf: 'stretch',
+    gap: 4,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+  },
+  panelTitle: { color: '#fff', fontSize: 13, fontWeight: '800', textAlign: 'center' },
   slotNumber: {
     color: '#fff',
     fontSize: 11,
@@ -228,7 +351,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     textAlign: 'center',
   },
-  slotName: { color: '#fff', fontSize: 12, flexShrink: 1 },
+  slotName: { color: '#fff', fontSize: 12, flexShrink: 1, userSelect: 'none' },
   preview: {
     width: PREVIEW_SIZE,
     height: PREVIEW_SIZE,
