@@ -1,8 +1,9 @@
 // Issue #99: plays the music and the sound effects with expo-audio, at the volumes the player set.
 // One set of players serves the whole app; `startAudio` makes them, once, when the app first renders.
+// Issue #115: while the app is in the background, or its browser tab is hidden, nothing plays.
 
 import { AudioPlayer, createAudioPlayer, setAudioModeAsync } from 'expo-audio';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import type { WorldSound } from '../game/KubbWorld';
 import { SoundSettings, parseSoundSettings, serializeSoundSettings } from './settings';
@@ -48,6 +49,8 @@ let settings: SoundSettings | null = null;
 const settingsListeners = new Set<() => void>();
 let players: { effects: Map<Effect, Voices>; music: Map<Music, AudioPlayer> } | null = null;
 let wanted: Music | null = null;
+/** True while the app is not in front: in the background, inactive, or its browser tab hidden. */
+let away = false;
 
 export function getSoundSettings(): SoundSettings {
   settings ??= parseSoundSettings(readSettings());
@@ -83,9 +86,23 @@ export function startAudio(): void {
     music.set(name, player);
   }
   players = { effects, music };
+  AppState.addEventListener('change', checkAway);
   if (Platform.OS === 'web' && typeof document !== 'undefined') {
     // Browsers refuse to play before the page is first touched: start the music on the first touch or key.
     for (const event of ['pointerdown', 'keydown', 'touchend']) document.addEventListener(event, applyMusic, true);
+    document.addEventListener('visibilitychange', checkAway);
+  }
+  checkAway();
+}
+
+/** Pauses everything when the app leaves the front, and resumes the music when it comes back. */
+function checkAway(): void {
+  const hidden = Platform.OS === 'web' && typeof document !== 'undefined' && document.visibilityState === 'hidden';
+  // currentState is null on Android until the first change: the app is starting, so in front.
+  const state = AppState.currentState;
+  away = hidden || state === 'background' || state === 'inactive';
+  if (away && players) {
+    for (const voices of players.effects.values()) for (const player of voices.players) if (player.playing) player.pause();
   }
   applyMusic();
 }
@@ -94,7 +111,7 @@ export function startAudio(): void {
 export function playEffect(effect: Effect, strength = 1): void {
   const { muted, effects: volume } = getSoundSettings();
   const voices = players?.effects.get(effect);
-  if (!voices || muted || volume === 0) return;
+  if (!voices || away || muted || volume === 0) return;
   const now = Date.now();
   if (now - voices.lastAt < REPEAT_MS) return;
   voices.lastAt = now;
@@ -111,12 +128,12 @@ export function playMusic(music: Music | null): void {
   applyMusic();
 }
 
-/** Plays the music wanted at the volume set, and pauses every other tune. */
+/** Plays the music wanted at the volume set, unless the app is away, and pauses every other tune. */
 function applyMusic(): void {
   if (!players) return;
   const { muted, music: volume } = getSoundSettings();
   for (const [name, player] of players.music) {
-    if (name === wanted && !muted && volume > 0) {
+    if (name === wanted && !away && !muted && volume > 0) {
       player.volume = MUSIC[name].gain * volume;
       if (!player.playing) player.play();
     } else if (player.playing) {
