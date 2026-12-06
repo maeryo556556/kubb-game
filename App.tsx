@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { CharacterSelect } from './src/components/CharacterSelect';
 import { HitEffect } from './src/components/HitEffect';
+import { Lineup } from './src/components/Lineup';
 import { BatonIcons, InkastIcons, InkastMark, KubbIcons, SquadIcons } from './src/components/HudIcons';
 import { GroundAt, KubbScene, SceneView, ThrowerOnScreen } from './src/components/KubbScene';
 import { PitchControl } from './src/components/PitchControl';
@@ -96,6 +97,10 @@ export default function App() {
   const [stageChosen, setStageChosen] = useState(false);
   /** Each team's members in throwing order; null while they are being chosen. Kept for もう一試合. */
   const [cast, setCast] = useState<Record<Team, Squad> | null>(null);
+  /** The squads last picked, kept so going back from the lineup picks again from them. */
+  const [picked, setPicked] = useState<Record<Team, Squad> | null>(null);
+  /** Whether the picked squads are on the lineup screen, waiting for 試合開始. */
+  const [reviewing, setReviewing] = useState(false);
   const label = LABELS[mode ?? 'versus'];
   const cpuTurn = practice === null && mode === 'cpu' && rules.turn === CPU_TEAM;
   const cpuAim = useCpuPlayer(game, mode === 'cpu' && cast && !menuOpen && !practice ? CPU_TEAM : null);
@@ -220,7 +225,23 @@ export default function App() {
     setMode(next);
     setStageChosen(false);
     setCast(null);
+    setPicked(null);
+    setReviewing(false);
     setMenuOpen(false);
+  };
+  /** Shows both teams before the match; もう一試合 comes back here with the same squads. */
+  const review = (squads: Record<Team, Squad>) => {
+    setPicked(squads);
+    setCast(null);
+    setReviewing(true);
+  };
+  const start = () => {
+    setCast(picked);
+    setReviewing(false);
+  };
+  const rematch = () => {
+    game.restart();
+    if (cast) review(cast);
   };
   const toMenu = () => setMenuOpen(true);
   const pickStage = (next: StageId) => {
@@ -416,7 +437,7 @@ export default function App() {
                 : `${label.team[other(rules.winner.team)]}がクッブを残したままキングを倒したため反則負け`}
             </Text>
             <View style={styles.row}>
-              <Pressable style={[styles.button, styles.primary]} onPress={() => game.restart()}>
+              <Pressable style={[styles.button, styles.primary]} onPress={rematch}>
                 <Text style={styles.buttonText}>もう一試合</Text>
               </Pressable>
               <Pressable style={styles.button} onPress={toMenu}>
@@ -438,7 +459,7 @@ export default function App() {
         </View>
       )}
 
-      {!practice && !menuOpen && mode !== null && stageChosen && cast === null && (
+      {!practice && !menuOpen && mode !== null && stageChosen && cast === null && !reviewing && (
         <View style={styles.resultLayer}>
           {/* Scrolls when the screen is too short for the whole select. */}
           <ScrollView style={styles.scrollLayer} contentContainerStyle={styles.scrollContent}>
@@ -446,8 +467,24 @@ export default function App() {
               pickers={PICKERS[mode]}
               teamName={label.team}
               teamColor={TEAM_COLOR}
-              onDone={setCast}
+              initial={picked}
+              onDone={review}
               onBack={() => setStageChosen(false)}
+            />
+          </ScrollView>
+        </View>
+      )}
+
+      {!practice && !menuOpen && mode !== null && stageChosen && cast === null && reviewing && picked && (
+        <View style={styles.resultLayer}>
+          <ScrollView style={styles.scrollLayer} contentContainerStyle={styles.scrollContent}>
+            <Lineup
+              squads={picked}
+              teamName={label.team}
+              teamColor={TEAM_COLOR}
+              place={`${stageName(STAGES[stage])}・${GROUNDS[STAGES[stage].ground].name}`}
+              onStart={start}
+              onBack={() => setReviewing(false)}
             />
           </ScrollView>
         </View>

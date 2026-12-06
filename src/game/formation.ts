@@ -1,9 +1,9 @@
 // Putting a team together (issue #94): tapping adds or drops a member, and the slots can then be dragged
 // into another throwing order. The squad's order is the order its members throw in.
 
-import { CharacterId, SQUAD_SIZE, Squad } from './characters';
+import { CHARACTERS, CharacterId, SQUAD_SIZE, Squad } from './characters';
 import { GROUNDS } from './stages';
-import { RANGE_NAME, RATING_KEYS, RATING_NAME, RatingKey, Stats } from './stats';
+import { RANGE_NAME, RATING_KEYS, RATING_NAME, RatingKey, Stats, inkastSpecialist } from './stats';
 
 /** `squad` with `id` dropped if it is in it, else added at the end while there is room. */
 export function toggleMember(squad: Squad, id: CharacterId): CharacterId[] {
@@ -53,4 +53,18 @@ export function ratingLines(stats: Stats): RatingLine[] {
 /** What a character's ratings panel says under the bars: their range and their favorite ground. */
 export function statTags(stats: Stats): string[] {
   return [RANGE_NAME[stats.range], `得意：${stats.favorite ? GROUNDS[stats.favorite].name : 'なし'}`];
+}
+
+export interface LineupMember {
+  /** Place in the throwing order, from 1. */
+  order: number;
+  id: CharacterId;
+  /** Whether this member throws every kubb in (issue #95). */
+  inkaster: boolean;
+}
+
+/** A team as the pre-match lineup shows it (issue #96): its members in throwing order, its inkaster marked. */
+export function lineup(squad: Squad): LineupMember[] {
+  const inkaster = inkastSpecialist(squad.map((id) => CHARACTERS[id].stats));
+  return squad.map((id, i) => ({ order: i + 1, id, inkaster: i === inkaster }));
 }
