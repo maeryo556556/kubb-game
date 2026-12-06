@@ -1,7 +1,7 @@
 // The computer opponent: decides each throw from the field as it stands, then throws it with the same
 // Aim a person would set, so it plays by the same physics and rules.
 
-import { Aim, THROW, ThrowSpread, previewTrajectory, scatter, throwOrigin } from './court';
+import { Aim, Projectile, THROW, ThrowSpread, handSpot, previewTrajectory, scatter } from './court';
 import type { Match } from './Match';
 import { Spot, other, standingIn } from './rules';
 import type { RollModel } from './stages';
@@ -79,10 +79,10 @@ export function aimAtKubb(match: Match, id: string): Aim {
 }
 
 function batonAim(spot: Spot, stand: Stand, lineZ: number, roll: RollModel): Aim {
-  const o = throwOrigin(stand.x, lineZ);
+  const o = handSpot(stand.x, lineZ);
   const distance = Math.hypot(spot.x - o.x, spot.z - o.z) - BATON_SHORT;
   const aim = { x: stand.x, yaw: stand.yaw, pitch: BATON_PITCH };
-  return { ...aim, power: powerFor(aim, lineZ, roll, distance, 'landing') };
+  return { ...aim, power: powerFor(aim, lineZ, 'baton', roll, distance, 'landing') };
 }
 
 /**
@@ -93,7 +93,7 @@ function standFor(target: Spot, lineZ: number, king: Spot | null): Stand {
   let best: Stand = { x: 0, yaw: 0, clearance: -Infinity };
   const rank = (s: Stand) => [Math.min(s.clearance, KING_CLEARANCE), -Math.abs(s.x - target.x)];
   for (let x = -THROW.maxStandX; x <= THROW.maxStandX + 1e-9; x += STAND_STEP) {
-    const o = throwOrigin(x, lineZ);
+    const o = handSpot(x, lineZ);
     const yaw = Math.atan2(target.x - o.x, o.z - target.z);
     if (Math.abs(yaw) > THROW.maxYaw) continue;
     const stand = { x, yaw, clearance: king ? distanceToSegment(king, o, target) : Infinity };
@@ -116,25 +116,26 @@ export function planPlacement(random: Random = Math.random): Spot {
 function planInkast(lineZ: number, roll: RollModel, random: Random): Aim {
   const target = planPlacement(random);
   const x = clamp(target.x, -THROW.maxStandX, THROW.maxStandX);
-  const o = throwOrigin(x, lineZ);
+  const o = handSpot(x, lineZ);
   const aim = { x, yaw: Math.atan2(target.x - o.x, o.z - target.z), pitch: INKAST_PITCH };
-  return { ...aim, power: powerFor(aim, lineZ, roll, Math.hypot(target.x - o.x, target.z - o.z), 'rest') };
+  return { ...aim, power: powerFor(aim, lineZ, 'kubb', roll, Math.hypot(target.x - o.x, target.z - o.z), 'rest') };
 }
 
 /**
- * The power at which the path predicted on ground `roll` reaches `distance` from the hand, measured to where it first
- * touches the grass or to where it comes to rest. Both grow with power, so a bisection finds it.
+ * The power at which the path of `projectile` predicted on ground `roll` reaches `distance` from the hand, measured to
+ * where it first touches the grass or to where it comes to rest. Both grow with power, so a bisection finds it.
  */
 function powerFor(
   aim: Omit<Aim, 'power'>,
   lineZ: number,
+  projectile: Projectile,
   roll: RollModel,
   distance: number,
   to: 'landing' | 'rest',
 ): number {
-  const o = throwOrigin(aim.x, lineZ);
+  const o = handSpot(aim.x, lineZ);
   const reach = (power: number) => {
-    const slide = previewTrajectory({ ...aim, power }, lineZ, roll, 2, 1).roll;
+    const slide = previewTrajectory({ ...aim, power }, lineZ, projectile, roll, 2, 1).roll;
     const p = to === 'landing' ? slide[0] : slide[slide.length - 1];
     return Math.hypot(p.x - o.x, p.z - o.z);
   };

@@ -25,6 +25,7 @@ import {
   HOLD,
   KUBB_SIZE,
   PLAYER_BASELINE_Z,
+  Projectile,
   ThrowSpread,
   previewTrajectory,
   spreadPreview,
@@ -36,7 +37,7 @@ import { GROUNDS, RollModel, STAGES, StageId } from '../game/stages';
 import { makeGroundTexture, TILE_METRES } from './groundTexture';
 import { KingModel } from './KingModel';
 import { Scenery } from './Scenery';
-import { ThrowerModel, armAngle, handOffset } from './ThrowerModel';
+import { ThrowerModel, ThrowerRig, handOffset, shownCrouch } from './ThrowerModel';
 import { THROW_KIND } from './ThrowKindBanner';
 
 const WOOD = '#d8b27a';
@@ -163,7 +164,7 @@ function Simulation({ world, view, onSettled, thrower, throwerOnScreen: throwerO
   /** The camera and canvas size as of the last frame, for `groundAt`. */
   const screen = useRef<{ camera: Camera; size: { width: number; height: number } } | null>(null);
   const throwerBody = useRef<Group>(null);
-  const throwerArm = useRef<Group>(null);
+  const throwerRig = useRef<ThrowerRig>(null);
   /** Clock time the projectile last left the hand, or null while it is held. */
   const thrownAt = useRef<number | null>(null);
   const look = useRef(HOME_LOOK.clone());
@@ -223,22 +224,22 @@ function Simulation({ world, view, onSettled, thrower, throwerOnScreen: throwerO
     const shown = holding ? preview : null;
     const aim = shown?.aim ?? null;
     const spread = shown?.spread ?? null;
-    const land = showPreview(aim, line, world.roll, flightDots.current, rollDots.current, landing.current);
+    // A soft baton throw is set up crouched, so it leaves the hand low; the arc and band start from there.
+    if (holding) world.crouchFor(aim?.power ?? null);
+    const projectile = world.projectileKind;
+    const land = showPreview(aim, line, projectile, world.roll, flightDots.current, rollDots.current, landing.current);
     showSpread(spread, aim, line, spreadFor, band.current, landingArea.current, landing.current, flightDots.current);
     stand.current?.position.set(world.standingAt, 0.003, handZ);
     if (world.state === 'holding') thrownAt.current = null;
     else thrownAt.current ??= clock.elapsedTime;
     throwerOnScreenRef.current = null;
+    const sinceThrow = thrownAt.current === null ? null : clock.elapsedTime - thrownAt.current;
     if (thrower && throwerBody.current) {
-      const offset = handOffset(thrower);
+      const offset = handOffset(thrower, shownCrouch(world.crouch, sinceThrow));
       const body = throwerBody.current.position.set(world.standingAt + offset.x, 0, handZ + offset.z);
       if (holding) throwerOnScreenRef.current = screenBox(body, camera, size, scratch.a, scratch.b);
     }
-    throwerArm.current?.rotation.set(
-      armAngle(thrownAt.current === null ? null : clock.elapsedTime - thrownAt.current),
-      0,
-      0,
-    );
+    throwerRig.current?.pose(world.crouch, sinceThrow);
     if (advantageLine.current) {
       advantageLine.current.visible = line < PLAYER_BASELINE_Z - 1e-3;
       advantageLine.current.position.z = line;
@@ -297,7 +298,7 @@ function Simulation({ world, view, onSettled, thrower, throwerOnScreen: throwerO
       </mesh>
       {thrower && (
         <group ref={throwerBody}>
-          <ThrowerModel character={thrower} arm={throwerArm} />
+          <ThrowerModel character={thrower} rig={throwerRig} />
         </group>
       )}
       <mesh ref={stand} rotation-x={-Math.PI / 2}>
@@ -424,12 +425,13 @@ function screenBox(
 function showPreview(
   aim: Aim | null,
   line: number,
+  projectile: Projectile,
   ground: RollModel,
   flight: (Object3D | null)[],
   roll: (Object3D | null)[],
   landing: Object3D | null,
 ) {
-  const path = aim ? previewTrajectory(aim, line, ground, FLIGHT_POINTS, ROLL_POINTS) : null;
+  const path = aim ? previewTrajectory(aim, line, projectile, ground, FLIGHT_POINTS, ROLL_POINTS) : null;
   const place = (objects: (Object3D | null)[], points: { x: number; y: number; z: number }[] | undefined) =>
     objects.forEach((o, i) => {
       if (!o) return;

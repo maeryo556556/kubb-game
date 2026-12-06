@@ -36,7 +36,7 @@ function sample(ground: Ground, thrown: Thrown, pitch: number, power: number): S
   for (const p of PIECES) world.park(p.id);
   if (thrown === 'kubb') world.holdKubb(PIECES[0].id);
   const aim = { x: 0, yaw: 0, pitch, power };
-  const path = previewTrajectory(aim, world.throwLine, { keep: 1, decel: 1 });
+  const path = previewTrajectory(aim, world.throwLine, thrown, { keep: 1, decel: 1 });
   const land = path.flight[path.flight.length - 1];
   const v = launchVelocity(aim);
   const horizontal = Math.hypot(v.x, v.z);

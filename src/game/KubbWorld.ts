@@ -9,7 +9,9 @@ import {
   PIECES,
   PLAYER_BASELINE_Z,
   PieceSpec,
+  Projectile,
   THROW,
+  crouchFor,
   launchVelocity,
   throwOrigin,
 } from './court';
@@ -100,6 +102,8 @@ export class KubbWorld {
   private flightTime = 0;
   private stillTime = 0;
   private standX = 0;
+  /** How far the thrower crouches: as the pull calls for while holding, and as they let go after a throw. */
+  private crouchLevel = 0;
   private lineZ = PLAYER_BASELINE_Z;
   private readonly groundBody: CANNON.Body;
   private readonly groundContact: CANNON.ContactMaterial;
@@ -346,6 +350,31 @@ export class KubbWorld {
     return this.held;
   }
 
+  /** What is in hand or in the air: the baton, or a kubb being thrown in. */
+  get projectileKind(): Projectile {
+    return this.held === this.baton ? 'baton' : 'kubb';
+  }
+
+  /**
+   * How far the thrower crouches, 0 standing to 1 fully crouched: while holding, as last set by `crouchFor`;
+   * once thrown, as they let go.
+   */
+  get crouch(): number {
+    return this.crouchLevel;
+  }
+
+  /**
+   * Crouches the thrower as a throw at `power` calls for while it is set up, or stands them up for null; what is
+   * in hand goes with them.
+   */
+  crouchFor(power: number | null): void {
+    if (this.throwState !== 'holding') return;
+    const crouch = power === null ? 0 : crouchFor(power, this.projectileKind);
+    if (crouch === this.crouchLevel) return;
+    this.crouchLevel = crouch;
+    this.placeInHand();
+  }
+
   /** Puts every piece back on its starting spot and the baton back in hand. */
   resetAll(): void {
     this.parked.clear();
@@ -364,6 +393,7 @@ export class KubbWorld {
     this.setSolid(this.baton, CANNON.Body.KINEMATIC);
     this.held = this.baton;
     this.throwState = 'holding';
+    this.crouchLevel = 0;
     this.placeInHand();
   }
 
@@ -375,6 +405,7 @@ export class KubbWorld {
     setGhost(body);
     this.held = body;
     this.throwState = 'holding';
+    this.crouchLevel = 0;
     this.placeInHand();
   }
 
@@ -390,7 +421,7 @@ export class KubbWorld {
   }
 
   private placeInHand(): void {
-    const o = throwOrigin(this.standX, this.lineZ);
+    const o = throwOrigin(this.standX, this.lineZ, this.crouchLevel);
     placeAt(this.held, o.x, o.y, o.z);
   }
 
@@ -422,8 +453,12 @@ export class KubbWorld {
     this.launch(aim, INKAST_SPIN);
   }
 
-  /** Lets go of what is in hand with `aim`'s launch velocity, spinning end over end at `spin` rad/s. */
+  /**
+   * Lets go of what is in hand with `aim`'s launch velocity, spinning end over end at `spin` rad/s, from as low
+   * as `aim`'s power crouches the thrower.
+   */
   private launch(aim: Aim, spin: number): void {
+    this.crouchFor(aim.power);
     this.standAt(aim.x);
     const v = launchVelocity(aim);
     const body = this.held;

@@ -43,7 +43,7 @@ console.log('---: | ---: | ---: | ---: | ---: | ---:');
 for (const deg of PITCHES) {
   for (const power of POWERS) {
     const aim = { x: 0, yaw: 0, pitch: deg * DEG, power };
-    const { roll } = previewTrajectory(aim, PLAYER_BASELINE_Z, GROUNDS.grass.roll);
+    const { roll } = previewTrajectory(aim, PLAYER_BASELINE_Z, 'baton', GROUNDS.grass.roll);
     const sim = simulate(aim.pitch, power);
     console.log(
       [`${deg}°`, power.toFixed(2), fmt(past(roll[0].z)), fmt(past(roll[roll.length - 1].z)), fmt(sim.land), fmt(sim.rest)].join(

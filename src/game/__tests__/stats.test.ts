@@ -158,7 +158,7 @@ describe('range', () => {
     const fromBaseline = m.throwSpread(far, PLAYER_SPREAD).yaw;
     m.world.setThrowLine(PLAYER_BASELINE_Z - 4);
     const near = aimAtKubb(m, 'b2');
-    expect(throwDistance(near, m.world.throwLine)).toBeLessThan(throwDistance(far, PLAYER_BASELINE_Z));
+    expect(throwDistance(near, m.world.throwLine, 'baton')).toBeLessThan(throwDistance(far, PLAYER_BASELINE_Z, 'baton'));
     expect(m.throwSpread(near, PLAYER_SPREAD).yaw).toBeGreaterThan(fromBaseline);
   });
 });
@@ -236,12 +236,14 @@ describe('stability', () => {
 /**
  * Soft knocks: a baton dropped from a line just in front of b2 tumbles into it at the slowest speed a throw
  * can have, `dx` m to the side of its centre. Returns how many of them felled b2, and how far b2 slid in all.
+ * The slowest throw is let go from a crouch, low (issue #88), so the knocks that only just fell b2 lie in narrow
+ * bands of distance: the line is stepped finely enough to sample them.
  */
 function softKnocks(stats: Stats, dxs: readonly number[]): { felled: number; slid: number } {
   let felled = 0;
   let slid = 0;
   for (const dx of dxs) {
-    for (let gap = 0.3; gap <= 1.0 + 1e-9; gap += 0.02) {
+    for (let gap = 0.3; gap <= 1.0 + 1e-9; gap += 0.01) {
       const m = matchFor(stats);
       const b2 = m.world.positionOf('b2');
       m.world.setThrowLine(b2.z + gap - 0.4);

@@ -1,6 +1,6 @@
 import { describe, expect, test } from '@jest/globals';
 
-import { Aim, BATON, PLAYER_BASELINE_Z, THROW, ThrowSpread, previewTrajectory, throwOrigin } from '../court';
+import { Aim, BATON, PLAYER_BASELINE_Z, THROW, ThrowSpread, handSpot, previewTrajectory } from '../court';
 import { CPU_NORMAL, planThrow } from '../cpu';
 import { Match } from '../Match';
 import { Spot, inTargetHalf } from '../rules';
@@ -12,7 +12,7 @@ const B = ['b0', 'b1', 'b2', 'b3', 'b4'];
 
 /** Where the aim's line, from the hand, passes closest to; and how far from `p` it passes. */
 function missBy(aim: Aim, lineZ: number, p: Spot): number {
-  const o = throwOrigin(aim.x, lineZ);
+  const o = handSpot(aim.x, lineZ);
   const dir = { x: Math.sin(aim.yaw), z: -Math.cos(aim.yaw) };
   const along = (p.x - o.x) * dir.x + (p.z - o.z) * dir.z;
   return Math.hypot(p.x - (o.x + dir.x * along), p.z - (o.z + dir.z * along));
@@ -28,13 +28,13 @@ function targetOf(match: Match, aim: Aim, ids: string[]): string {
 
 /** Where the predicted path first touches the grass, and where it comes to rest. */
 function predicted(match: Match, aim: Aim): { landing: Spot; rest: Spot } {
-  const roll = previewTrajectory(aim, match.world.throwLine, match.world.roll).roll;
+  const roll = previewTrajectory(aim, match.world.throwLine, match.world.projectileKind, match.world.roll).roll;
   return { landing: roll[0], rest: roll[roll.length - 1] };
 }
 
 /** Distance from the hand along the ground. */
 function reach(match: Match, aim: Aim, p: Spot): number {
-  const o = throwOrigin(aim.x, match.world.throwLine);
+  const o = handSpot(aim.x, match.world.throwLine);
   return Math.hypot(p.x - o.x, p.z - o.z);
 }
 
