@@ -1,6 +1,6 @@
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { CharacterSelect } from './src/components/CharacterSelect';
 import { HitEffect } from './src/components/HitEffect';
@@ -428,13 +428,16 @@ export default function App() {
 
       {!practice && !menuOpen && mode !== null && stageChosen && cast === null && (
         <View style={styles.resultLayer}>
-          <CharacterSelect
-            pickers={PICKERS[mode]}
-            teamName={label.team}
-            teamColor={TEAM_COLOR}
-            onDone={setCast}
-            onBack={() => setStageChosen(false)}
-          />
+          {/* Scrolls when the screen is too short for the whole select. */}
+          <ScrollView style={styles.scrollLayer} contentContainerStyle={styles.scrollContent}>
+            <CharacterSelect
+              pickers={PICKERS[mode]}
+              teamName={label.team}
+              teamColor={TEAM_COLOR}
+              onDone={setCast}
+              onBack={() => setStageChosen(false)}
+            />
+          </ScrollView>
         </View>
       )}
 
@@ -565,6 +568,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: 'rgba(0,0,0,0.35)',
   },
+  scrollLayer: { alignSelf: 'stretch' },
+  scrollContent: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 12 },
   resultCard: {
     backgroundColor: 'rgba(20,20,20,0.85)',
     borderRadius: 16,
