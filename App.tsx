@@ -273,6 +273,8 @@ export default function App() {
   const preGame = !practice && (menuOpen || (mode !== null && cast === null));
   /** The 「？ 遊び方」 button: on the title menu only, where a mode is chosen (issue #130). */
   const helpShown = !practice && menuOpen && !resumable;
+  /** The ⚙ button: on the menu and in or after a match, not on the screens that set a match up (issue #141). */
+  const settingsShown = !practice && (menuOpen || cast !== null);
   const pickStage = (next: StageId) => {
     setStage(next);
     match.world.setGround(GROUNDS[STAGES[next].ground]);
@@ -547,10 +549,10 @@ export default function App() {
         </View>
       )}
 
-      {/* The practice has its own panel up here; everywhere else ⚙ opens the settings (issue #126). */}
+      {/* The practice has its own panel up here; elsewhere ⚙ opens the settings (issues #126, #141). */}
       {!practice && (
         <View style={styles.corner}>
-          <RoundButton icon="settings" onPress={openSettings} />
+          {settingsShown && <RoundButton icon="settings" onPress={openSettings} />}
           {helpShown && <RoundButton icon="help" onPress={() => practise(0)} />}
           {/* Before a match the menu is already up; in play or on the result ☰ opens it. */}
           {!preGame && <RoundButton icon="menu" onPress={toMenu} />}
