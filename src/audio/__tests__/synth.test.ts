@@ -1,6 +1,6 @@
 /// <reference types="node" />
-// Issue #99: the sounds in assets/sounds/ are rendered by src/audio/synth.ts, and nothing else.
-import { describe, expect, test } from '@jest/globals';
+// Issue #99: the sound effects and jingles in assets/sounds/*.wav are rendered by src/audio/synth.ts, and nothing else.
+import { expect, test } from '@jest/globals';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
@@ -25,21 +25,6 @@ test.each(names)('%s is heard, and never clips', (name) => {
 
 test('the applause lasts as long as the spectators clap', () => {
   expect(rendered.applause.length / RATE).toBeGreaterThanOrEqual(APPLAUSE.seconds);
-});
-
-describe.each(['music-menu', 'music-match'] as const)('%s', (name) => {
-  const s = rendered[name];
-
-  test('loops for a while before it repeats', () => {
-    expect(s.length / RATE).toBeGreaterThan(15);
-  });
-
-  test('joins its end to its start without a click', () => {
-    // No bigger a step from the last sample to the first than the tune takes between neighbours anyway.
-    let step = 0;
-    for (let i = 1; i < s.length; i++) step = Math.max(step, Math.abs(s[i] - s[i - 1]));
-    expect(Math.abs(s[0] - s[s.length - 1])).toBeLessThan(step / 2);
-  });
 });
 
 test('a WAV file is mono 16-bit PCM at the given rate, clamped', () => {

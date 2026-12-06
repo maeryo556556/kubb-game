@@ -28,10 +28,15 @@ const EFFECTS: Record<Effect, { source: number; gain: number; voices: number }> 
   tap: { source: require('../../assets/sounds/tap.wav'), gain: 0.4, voices: 2 },
 };
 
-/** The music plays well under the effects, so it never gets in the way of the game. */
+/**
+ * Each tune's file and its level at full volume: the music plays well under the effects, so it never gets in
+ * the way of the game. Issue #124: licensed tracks from OpenTracks (credited in the README), looped.
+ */
 const MUSIC: Record<Music, { source: number; gain: number }> = {
-  menu: { source: require('../../assets/sounds/music-menu.wav'), gain: 0.4 },
-  match: { source: require('../../assets/sounds/music-match.wav'), gain: 0.35 },
+  // 『ほっこり村のなつやすみ』 by 蒲鉾さちこ, https://opentracks.com/bgm/detail/21288
+  menu: { source: require('../../assets/sounds/bgm-menu.mp3'), gain: 0.4 },
+  // 『優しい海辺』 by 蒲鉾さちこ, https://opentracks.com/bgm/detail/20733
+  match: { source: require('../../assets/sounds/bgm-match.mp3'), gain: 0.35 },
 };
 
 /** The same effect again sooner than this, in ms, is not played: the physics can report one contact twice. */
