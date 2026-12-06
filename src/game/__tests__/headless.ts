@@ -1,4 +1,5 @@
-import { ThrowSpread, scatter } from '../court';
+import { BATONS_PER_TURN, ThrowSpread, scatter } from '../court';
+import { STANDARD_STATS, Stats } from '../stats';
 import { aimAtKubb, planPlacement, planThrow } from '../cpu';
 import { Match } from '../Match';
 
@@ -92,16 +93,26 @@ export interface HitRate {
 
 /**
  * How often an opening baton aimed exactly at one of the opponent's base kubbs (as `aimAtKubb` aims it)
- * fells that kubb once thrown with `spread`. Each target gets `perKubb` throws on a fresh court.
+ * fells that kubb once thrown by a member rated `stats` with `spread`, the spread of a standard thrower, as
+ * those ratings change it. Each target gets `perKubb` throws on a fresh court.
  */
-export function baseKubbHitRate(spread: ThrowSpread, perKubb: number, seed: number): HitRate {
+export function baseKubbHitRate(
+  spread: ThrowSpread,
+  perKubb: number,
+  seed: number,
+  stats: Stats = STANDARD_STATS,
+): HitRate {
   const random = seeded(seed);
+  // Its own sequence, so a lucky roll never shifts the throws that follow it.
+  const luck = seeded(seed + 1);
   const rate: HitRate = { hits: 0, throws: 0, byKubb: {} };
   for (const id of BASE_TARGETS) {
     const mine = { hits: 0, throws: 0 };
     for (let i = 0; i < perKubb; i++) {
-      const match = new Match();
-      const aim = scatter(aimAtKubb(match, id), spread, random);
+      const match = new Match(luck);
+      match.setTeams(everyone(stats));
+      const meant = aimAtKubb(match, id);
+      const aim = scatter(meant, match.throwSpread(meant, spread), random);
       match.world.standAt(aim.x);
       match.throw(aim);
       runToRest(match);
@@ -116,3 +127,9 @@ export function baseKubbHitRate(spread: ThrowSpread, perKubb: number, seed: numb
 }
 
 const BASE_TARGETS = ['b0', 'b1', 'b2', 'b3', 'b4'];
+
+/** Both teams made up of members rated `stats`. */
+export function everyone(stats: Stats): Record<0 | 1, readonly Stats[]> {
+  const squad = Array.from({ length: BATONS_PER_TURN }, () => stats);
+  return { 0: squad, 1: squad };
+}

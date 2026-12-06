@@ -1,4 +1,4 @@
-import { Aim, BATONS_PER_TURN, PLAYER_BASELINE_Z } from './court';
+import { Aim, BATONS_PER_TURN, PLAYER_BASELINE_Z, Team, ThrowSpread, throwDistance } from './court';
 import { KubbWorld, Spot } from './KubbWorld';
 import {
   Falls,
@@ -16,6 +16,7 @@ import {
   standingIn,
   throwLine,
 } from './rules';
+import { STANDARD_STATS, Stats, luckChance, throwSpread } from './stats';
 
 /**
  * aiming: something is in hand. flying: it is in the air. placing: an inkast kubb went out twice in a row
@@ -57,9 +58,28 @@ export class Match {
   private downBefore = new Set<string>();
   private standingBefore = new Map<string, Spot>();
   private readonly listeners = new Set<() => void>();
+  /** Each team's members' ratings in throwing order; null plays everyone as standard, as the practice does. */
+  private teams: Record<Team, readonly Stats[]> | null = null;
 
-  constructor() {
+  /** `random` decides whether luck tips a leaning kubb over; seed it to replay a match. */
+  constructor(private readonly random: () => number = Math.random) {
     this.startThrowing();
+  }
+
+  /** Gives each team its members' ratings in throwing order, which then shape their throws; null for standard. */
+  setTeams(teams: Record<Team, readonly Stats[]> | null): void {
+    this.teams = teams;
+    this.changed();
+  }
+
+  /** The ratings of the member about to throw, or who just threw until the next throw is up. */
+  get throwerStats(): Stats {
+    return this.teams?.[this.rules.turn][this.thrower] ?? STANDARD_STATS;
+  }
+
+  /** How far a baton `aim`ed by the member to throw strays, from `base`, the spread of a standard thrower. */
+  throwSpread(aim: Aim, base: ThrowSpread): ThrowSpread {
+    return throwSpread(this.throwerStats, base, throwDistance(aim, this.world.throwLine), this.world.ground.id);
   }
 
   /** What the next throw is: a kubb into the opponent half, or a baton at it. */
@@ -152,6 +172,7 @@ export class Match {
   }
 
   private settleBaton(): void {
+    this.tryLuck();
     const knocked = this.world
       .knockedKubbs()
       .filter((id) => !this.downBefore.has(id) && !this.rules.down.includes(id));
@@ -179,6 +200,17 @@ export class Match {
       this.notice = 'エリア外に出たクッブは倒れた扱い';
     }
     this.phase = this.rules.winner ? 'over' : this.rules.batonsLeft > 0 ? 'settled' : 'turnOver';
+  }
+
+  /**
+   * Luck (issue #87): each kubb the baton left leaning, short of going down, tips over with the thrower's
+   * luck chance. Each gets its own roll, so a lucky multi-kubb hit can gain more than one.
+   */
+  private tryLuck(): void {
+    const chance = luckChance(this.throwerStats);
+    for (const id of this.world.leaningKubbs()) {
+      if (this.random() < chance) this.world.topple(id);
+    }
   }
 
   /** Whether the throw from `before` to `after` counted a base kubb while field kubbs stood before it. */
@@ -256,6 +288,8 @@ export class Match {
   }
 
   private changed(): void {
+    // Whoever is up next throws with their own ratings.
+    this.world.setThrower(this.throwerStats);
     this.version += 1;
     for (const l of this.listeners) l();
   }

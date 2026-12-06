@@ -54,9 +54,11 @@ interface Labels {
   /** Each team's half. */
   half: Record<Team, string>;
 }
-/** Who throws in the guided practice: the first of the roster, in order. */
+/** Who throws in the guided practice, for looks only: the practice match plays everyone with the standard ratings. */
 const PRACTICE_SQUAD: Squad = CHARACTER_IDS.slice(0, SQUAD_SIZE);
 const PRACTICE_TEAMS: Record<Team, Squad> = { 0: PRACTICE_SQUAD, 1: PRACTICE_SQUAD };
+
+const squadStats = (squad: Squad) => squad.map((id) => CHARACTERS[id].stats);
 
 /** 「ルールを学ぶ」 under way: a match of its own on a practice field, set up for lesson `step`. */
 interface Practice {
@@ -125,6 +127,9 @@ export default function App() {
   // A pick belongs to the kubb being placed: drop it once that kubb is down.
   if (phase !== 'placing' && placement !== null) setPlacement(null);
 
+  // The game's throwers throw with their own ratings; the practice's match never gets any, so plays standard.
+  useEffect(() => game.setTeams(cast && { 0: squadStats(cast[0]), 1: squadStats(cast[1]) }), [game, cast]);
+
   // The computer moves the thrower while it aims; put them back where the player left them.
   useEffect(() => {
     if (!cpuTurn) world.standAt(setup.x);
@@ -139,21 +144,23 @@ export default function App() {
 
   // The 3D scene reads the view every frame; this ref hands it the latest state without re-rendering it.
   const placing = phase === 'placing' ? { at: placement?.at ?? null } : null;
-  const live = useRef({ setup, canThrow, cpuAim, standing, inkast, paused, placing });
+  const live = useRef({ match, setup, canThrow, cpuAim, standing, inkast, paused, placing });
   useLayoutEffect(() => {
-    live.current = { setup, canThrow, cpuAim, standing, inkast, paused, placing };
+    live.current = { match, setup, canThrow, cpuAim, standing, inkast, paused, placing };
   });
   // Nothing is previewed until a pull starts; the arc appears once a pull chooses a power and
   // direction, and the camera narrows onto it. The arc is what the player aims for: batons stray
-  // from it by up to PLAYER_SPREAD, so their arc is drawn as the band and area that spread covers. A
-  // kubb thrown in goes exactly where aimed, and so does the CPU's arc, which shows its intent.
+  // from it by up to PLAYER_SPREAD as the thrower's ratings change it, so their arc is drawn as the
+  // band and area that spread covers. A kubb thrown in goes exactly where aimed, and so does the
+  // CPU's arc, which shows its intent.
   const view = useCallback((): SceneView => {
-    const { setup, canThrow, cpuAim, standing, inkast, paused, placing } = live.current;
+    const { match, setup, canThrow, cpuAim, standing, inkast, paused, placing } = live.current;
     if (cpuAim) return { preview: { aim: cpuAim, spread: null }, zoom: false, dragging: false, paused, placing };
     if (!canThrow) return { preview: null, zoom: false, dragging: false, paused, placing };
     if (pull.current === null) return { preview: null, zoom: false, dragging: standing, paused, placing };
     const aim = { ...setup, ...pull.current };
-    return { preview: { aim, spread: inkast ? null : PLAYER_SPREAD }, zoom: true, dragging: false, paused, placing };
+    const spread = inkast ? null : match.throwSpread(aim, PLAYER_SPREAD);
+    return { preview: { aim, spread }, zoom: true, dragging: false, paused, placing };
   }, []);
 
   // The scene writes where the thrower is on screen every frame; a press inside that box drags them.
@@ -193,7 +200,7 @@ export default function App() {
   const throwWith = (aim: PullAim) => {
     setThrownPower(aim.power);
     const meant = { ...setup, ...aim };
-    match.throw(inkast ? meant : scatter(meant, PLAYER_SPREAD));
+    match.throw(inkast ? meant : scatter(meant, match.throwSpread(meant, PLAYER_SPREAD)));
   };
 
   /** Sets the practice field up for lesson `step`, on the stage the game is played on. */

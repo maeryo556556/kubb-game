@@ -14,6 +14,7 @@ import {
   throwOrigin,
 } from './court';
 import { DEFAULT_STAGE, GROUNDS, Ground, RollModel, STAGES } from './stages';
+import { STANDARD_STATS, Stats, deflectionFactor, hitFactor, inkastRollFactor } from './stats';
 
 const FIXED_STEP = 1 / 450; // Small step so a 22 m/s baton (THROW.maxSpeed) cannot tunnel through a 7 cm kubb.
 const MAX_SUBSTEPS = 20;
@@ -26,6 +27,8 @@ const SETTLE_HOLD = 0.4;
 const FLIGHT_TIMEOUT = 6;
 /** A piece counts as knocked down once its up axis tilts past ~60°. */
 const KNOCKED_UP_Y = 0.5;
+/** A kubb at rest that tilts past ~20° without going down is leaning: luck may tip it over (issue #87). */
+const LEANING_UP_Y = Math.cos((20 * Math.PI) / 180);
 
 /** Where pieces out of play wait: under the grass, out of sight and out of the simulation's way. */
 const PARK_Y = -5;
@@ -58,6 +61,11 @@ export interface Piece {
   body: CANNON.Body;
 }
 
+interface BodyPair {
+  bodyA: CANNON.Body;
+  bodyB: CANNON.Body;
+}
+
 export type ThrowState = 'holding' | 'flying' | 'settled';
 
 export interface Spot {
@@ -78,6 +86,7 @@ export class KubbWorld {
   readonly baton: CANNON.Body;
 
   private readonly byId: Map<string, Piece>;
+  private readonly kubbBodies: Set<CANNON.Body>;
   /** Kubbs off the field: felled at the end of a turn and waiting to be thrown in. */
   private readonly parked = new Set<string>();
   /** The baton, or the kubb being thrown in. */
@@ -104,6 +113,16 @@ export class KubbWorld {
   /** Kubbs down so far during the baton in flight, and the order they went down in. */
   private readonly downDuringThrow = new Set<string>();
   private readonly falls: string[][] = [];
+  /** Who throws next, set by Match: their ratings shape the baton and the inkast kubb. */
+  private thrower: Stats = STANDARD_STATS;
+  /** Which way the baton in flight was thrown, along the ground. */
+  private heading = { x: 0, z: -1 };
+  /** Each kubb's velocity and spin at the end of the last physics step, to tell what a strike changed. */
+  private readonly lastMotion = new Map<CANNON.Body, { v: CANNON.Vec3; w: CANNON.Vec3 }>();
+  /** Whether the baton just came off a kubb. */
+  private struck = false;
+  /** Whether the kubb thrown in has touched the ground yet. */
+  private inkastTouched = false;
 
   constructor() {
     this.world = new CANNON.World({ gravity: new CANNON.Vec3(0, -GRAVITY, 0), allowSleep: true });
@@ -142,6 +161,7 @@ export class KubbWorld {
       return { spec, body };
     });
     this.byId = new Map(this.pieces.map((p) => [p.spec.id, p]));
+    this.kubbBodies = new Set(this.pieces.filter((p) => p.spec.kind === 'kubb').map((p) => p.body));
 
     // cannon-es cylinders are aligned with the Y axis, like three's CylinderGeometry.
     this.baton = new CANNON.Body({
@@ -155,8 +175,16 @@ export class KubbWorld {
     this.held = this.baton;
     this.setGround(this.groundKind);
     // After the contacts are solved and before the bodies move.
-    this.world.addEventListener('preStep', () => this.resistGround());
+    this.world.addEventListener('endContact', (e: BodyPair) => {
+      if (this.struckKubb(e)) this.struck = true;
+    });
+    this.world.addEventListener('preStep', () => {
+      this.strike();
+      this.deflect();
+      this.resistGround();
+    });
     this.world.addEventListener('postStep', () => {
+      this.noteMotion();
       this.simTime += FIXED_STEP;
       this.recordFalls();
     });
@@ -169,6 +197,11 @@ export class KubbWorld {
     return this.groundKind;
   }
 
+  /** The ratings of whoever throws next. */
+  setThrower(stats: Stats): void {
+    this.thrower = stats;
+  }
+
   /** Lays the court on `ground`: changes how wood bounces, slides and rolls on it. */
   setGround(ground: Ground): void {
     this.groundKind = ground;
@@ -176,6 +209,79 @@ export class KubbWorld {
     this.groundContact.restitution = ground.restitution;
     this.inkastContact.friction = ground.friction;
     this.inkastContact.restitution = ground.restitution * INKAST_BOUNCE;
+  }
+
+  /** How far this thrower's inkast kubb rolls on this ground, as a share of the standard. */
+  private get inkastRoll(): number {
+    return inkastRollFactor(this.thrower, this.groundKind.id);
+  }
+
+  /** The kubb in a contact between the baton in flight and a kubb, or null for any other contact. */
+  private struckKubb({ bodyA, bodyB }: BodyPair): CANNON.Body | null {
+    if (this.held !== this.baton || this.throwState !== 'flying') return null;
+    const other = bodyA === this.baton ? bodyB : bodyB === this.baton ? bodyA : null;
+    return other && this.kubbBodies.has(other) ? other : null;
+  }
+
+  /** How far off the baton's line `kubb` stands, from 0 (dead centre) to 1 (the baton's edge on the kubb's). */
+  private offCentre(kubb: CANNON.Body): number {
+    const { heading: d } = this;
+    const dx = kubb.position.x - this.baton.position.x;
+    const dz = kubb.position.z - this.baton.position.z;
+    const off = Math.abs(dx * -d.z + dz * d.x);
+    return Math.min(1, off / (KUBB_SIZE.w / 2 + BATON.radius));
+  }
+
+  /** After each physics step of a baton throw: how every kubb moves, for `strike` on the next step. */
+  private noteMotion(): void {
+    if (this.held !== this.baton || this.throwState !== 'flying') return;
+    for (const body of this.kubbBodies) {
+      const m = this.lastMotion.get(body) ?? { v: new CANNON.Vec3(), w: new CANNON.Vec3() };
+      m.v.copy(body.velocity);
+      m.w.copy(body.angularVelocity);
+      this.lastMotion.set(body, m);
+    }
+  }
+
+  /**
+   * Power and spin (issue #87): on every step the baton touches a kubb, once the physics has solved the
+   * contact, what the contact did to the kubb's sliding and turning is scaled by the thrower's hit factor.
+   */
+  private strike(): void {
+    for (const c of this.world.contacts) {
+      const kubb = this.struckKubb({ bodyA: c.bi, bodyB: c.bj });
+      const before = kubb && this.lastMotion.get(kubb);
+      if (!kubb || !before) continue;
+      const extra = hitFactor(this.thrower, this.offCentre(kubb)) - 1;
+      if (extra === 0) continue;
+      const v = kubb.velocity;
+      v.x += extra * (v.x - before.v.x);
+      v.z += extra * (v.z - before.v.z);
+      const w = kubb.angularVelocity;
+      w.vadd(w.vsub(before.w).scale(extra), w);
+      // A kubb touched by the baton on two contact points this step is scaled once.
+      before.v.copy(v);
+      before.w.copy(w);
+    }
+  }
+
+  /**
+   * Spin (issue #87): right after the baton strikes a kubb, its sideways deflection from the line it was
+   * thrown on, and any rebound back along it, are scaled by the thrower's deflection factor.
+   */
+  private deflect(): void {
+    if (!this.struck) return;
+    this.struck = false;
+    const k = deflectionFactor(this.thrower);
+    if (k === 1) return;
+    const v = this.baton.velocity;
+    const d = this.heading;
+    let along = v.x * d.x + v.z * d.z;
+    const perpX = (v.x - along * d.x) * k;
+    const perpZ = (v.z - along * d.z) * k;
+    if (along < 0) along *= k;
+    v.x = along * d.x + perpX;
+    v.z = along * d.z + perpZ;
   }
 
   /**
@@ -193,8 +299,12 @@ export class KubbWorld {
     if (!touching || held.type !== CANNON.Body.DYNAMIC) return;
     const v = held.velocity;
     if (landed) {
-      v.scale(1 - this.groundKind.absorb, v);
-      held.angularVelocity.scale(1 - this.groundKind.absorb, held.angularVelocity);
+      // Backspin: the inkast kubb's first landing keeps √factor of its speed, so it rolls `factor` as far.
+      const first = held !== this.baton && !this.inkastTouched;
+      const keep = (1 - this.groundKind.absorb) * (first ? Math.sqrt(this.inkastRoll) : 1);
+      if (held !== this.baton) this.inkastTouched = true;
+      v.scale(keep, v);
+      held.angularVelocity.scale(keep, held.angularVelocity);
     }
     if (held !== this.baton) {
       // A block landing on a corner picks up far more spin than a real kubb keeps on grass or sand.
@@ -225,7 +335,10 @@ export class KubbWorld {
 
   /** How far what is in hand, the baton or a kubb, is predicted to roll on after landing on this ground. */
   get roll(): RollModel {
-    return this.held === this.baton ? this.groundKind.roll : this.groundKind.inkastRoll;
+    if (this.held === this.baton) return this.groundKind.roll;
+    // Rolling distance goes with the square of the speed kept on landing.
+    const { keep, decel } = this.groundKind.inkastRoll;
+    return { keep: keep * Math.sqrt(this.inkastRoll), decel };
   }
 
   /** The body in hand or in the air: the baton, or a kubb being thrown in. */
@@ -283,6 +396,9 @@ export class KubbWorld {
 
   throwBaton(aim: Aim): void {
     if (this.throwState !== 'holding' || this.held !== this.baton) return;
+    this.heading = { x: Math.sin(aim.yaw), z: -Math.cos(aim.yaw) };
+    this.struck = false;
+    this.lastMotion.clear();
     this.launch(aim, THROW.spin);
     this.downDuringThrow.clear();
     for (const id of this.knockedKubbs()) this.downDuringThrow.add(id);
@@ -302,6 +418,7 @@ export class KubbWorld {
     body.angularDamping = INKAST_ANGULAR_DAMPING;
     body.collisionFilterGroup = GROUP.inkast;
     body.collisionFilterMask = GROUP.ground;
+    this.inkastTouched = false;
     this.launch(aim, INKAST_SPIN);
   }
 
@@ -379,6 +496,28 @@ export class KubbWorld {
     return this.onField()
       .filter((p) => p.spec.kind === 'kubb' && this.isKnocked(p))
       .map((p) => p.spec.id);
+  }
+
+  /** Ids of the kubbs on the field that lean past ~20° but are not down. */
+  leaningKubbs(): string[] {
+    return this.onField()
+      .filter((p) => p.spec.kind === 'kubb' && !this.isKnocked(p) && upY(p.body) < LEANING_UP_Y)
+      .map((p) => p.spec.id);
+  }
+
+  /** Lays a kubb flat on the ground, fallen the way it leans. */
+  topple(id: string): void {
+    const { body } = this.piece(id);
+    const up = body.quaternion.vmult(new CANNON.Vec3(0, 1, 0));
+    const lean = Math.hypot(up.x, up.z) > 1e-6 ? new CANNON.Vec3(up.x, 0, up.z).unit() : new CANNON.Vec3(0, 0, -1);
+    // A quarter turn about the horizontal axis that tips up onto the lean.
+    const axis = new CANNON.Vec3(0, 1, 0).cross(lean);
+    const { x, z } = body.position;
+    placeAt(body, x + (lean.x * KUBB_SIZE.h) / 2, KUBB_SIZE.w / 2, z + (lean.z * KUBB_SIZE.h) / 2);
+    body.quaternion.setFromAxisAngle(axis, Math.PI / 2);
+    body.previousQuaternion.copy(body.quaternion);
+    body.interpolatedQuaternion.copy(body.quaternion);
+    body.wakeUp();
   }
 
   kingKnocked(): boolean {
@@ -459,6 +598,11 @@ function placeAt(body: CANNON.Body, x: number, y: number, z: number): void {
   body.angularVelocity.setZero();
   body.force.setZero();
   body.torque.setZero();
+}
+
+/** The y component of a body's up axis: 1 upright, 0 lying. */
+function upY(body: CANNON.Body): number {
+  return body.quaternion.vmult(new CANNON.Vec3(0, 1, 0)).y;
 }
 
 function atRest(body: CANNON.Body): boolean {
