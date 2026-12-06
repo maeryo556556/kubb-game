@@ -10,7 +10,7 @@ import { GroundAt, KubbScene, SceneView, ThrowerOnScreen } from './src/component
 import { PitchControl } from './src/components/PitchControl';
 import { PlaceOnCourt } from './src/components/PlaceOnCourt';
 import { PullAim, PullToThrow, StandDrag } from './src/components/PullToThrow';
-import { HELP_BUTTON_SIZE, HelpButton } from './src/components/HelpButton';
+import { HelpButton } from './src/components/HelpButton';
 import { PracticeGuide } from './src/components/PracticeGuide';
 import { StageSelect } from './src/components/StageSelect';
 import { ThrowKindBanner } from './src/components/ThrowKindBanner';
@@ -74,7 +74,7 @@ const LABELS: Record<Mode, Labels> = {
 
 export default function App() {
   const [game] = useState(() => new Match());
-  /** The guided practice, opened by the 「？」 button over any screen; null while it is closed. */
+  /** The guided practice, opened by the 「？」 button before a match; null while it is closed. */
   const [practice, setPractice] = useState<Practice | null>(null);
   /** What is on screen and played: the practice while it is open, else the game, which waits under it. */
   const match = practice?.match ?? game;
@@ -244,6 +244,8 @@ export default function App() {
     if (cast) review(cast);
   };
   const toMenu = () => setMenuOpen(true);
+  /** The menu and the screens that set a match up; the 「？」 button shows only on these, never in play or on the result. */
+  const preGame = !practice && (menuOpen || (mode !== null && cast === null));
   const pickStage = (next: StageId) => {
     setStage(next);
     match.world.setGround(GROUNDS[STAGES[next].ground]);
@@ -350,9 +352,12 @@ export default function App() {
               {stageName(STAGES[stage])}・{GROUNDS[STAGES[stage].ground].name}
             </Text>
           </View>
-          <Pressable style={styles.hudButton} onPress={toMenu}>
-            <Text style={styles.hudButtonText}>メニュー</Text>
-          </Pressable>
+          {/* Before a match the menu is already up, and this corner belongs to the 「？」 button. */}
+          {!preGame && (
+            <Pressable style={styles.hudButton} onPress={toMenu}>
+              <Text style={styles.hudButtonText}>メニュー</Text>
+            </Pressable>
+          )}
         </View>
       )}
 
@@ -520,7 +525,7 @@ export default function App() {
         </View>
       )}
 
-      {!practice && (
+      {preGame && (
         <View style={styles.helpCorner}>
           <HelpButton onPress={() => practise(0)} />
         </View>
@@ -542,8 +547,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: HUD_TOP,
     left: HUD_INSET,
-    // Leaves the top-right corner to the 「？」 button.
-    right: HUD_INSET + HELP_BUTTON_SIZE + 8,
+    right: HUD_INSET,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',

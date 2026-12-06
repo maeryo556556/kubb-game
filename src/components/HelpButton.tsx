@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, Text } from 'react-native';
 
 /** Diameter of the button; the touch area reaches further through hitSlop. */
-export const HELP_BUTTON_SIZE = 36;
+const SIZE = 40;
 
 interface Props {
   onPress: () => void;
@@ -24,14 +24,16 @@ export function HelpButton({ onPress }: Props) {
 
 const styles = StyleSheet.create({
   button: {
-    width: HELP_BUTTON_SIZE,
-    height: HELP_BUTTON_SIZE,
-    borderRadius: HELP_BUTTON_SIZE / 2,
-    backgroundColor: 'rgba(16,22,30,0.55)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.18)',
+    width: SIZE,
+    height: SIZE,
+    borderRadius: SIZE / 2,
+    // Opaque, ringed and lifted so it stays legible over the sky, the scenery and the dimmed menu.
+    backgroundColor: '#1f6feb',
+    borderWidth: 2,
+    borderColor: '#fff',
+    boxShadow: '0 2px 6px rgba(0,0,0,0.45)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  mark: { color: '#fff', fontSize: 18, fontWeight: '800' },
+  mark: { color: '#fff', fontSize: 20, fontWeight: '800' },
 });
