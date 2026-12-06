@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 
 import { Lesson, Progress } from '../game/tutorial';
+import { Pressable } from './TapPressable';
 
 interface Props {
   lesson: Lesson;

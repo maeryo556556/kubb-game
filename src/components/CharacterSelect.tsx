@@ -1,6 +1,6 @@
 import { Canvas, useFrame } from '@react-three/fiber/native';
 import { useRef, useState } from 'react';
-import { GestureResponderEvent, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { GestureResponderEvent, Modal, StyleSheet, Text, View, Pressable as Inert } from 'react-native';
 import { Group } from 'three';
 
 import { CHARACTER_LIST, CHARACTERS, Character, CharacterId, SQUAD_SIZE, Squad, fillSquad } from '../game/characters';
@@ -9,6 +9,7 @@ import { Team } from '../game/rules';
 import { Stats } from '../game/stats';
 import { NO_BROWSER_PAN } from './PullToThrow';
 import { ThrowerModel, ThrowerRig } from './ThrowerModel';
+import { Pressable } from './TapPressable';
 
 /** A full preview loop: holding, then a throw and its follow-through. */
 const DEMO_PERIOD_S = 2.6;
@@ -143,7 +144,7 @@ function StatsPopup({ character, color, onClose }: { character: Character; color
     <Modal transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="能力値を閉じる">
         {/* A press on the panel itself stays on it rather than reaching the backdrop. */}
-        <Pressable style={styles.popup} onPress={() => {}}>
+        <Inert style={styles.popup} onPress={() => {}}>
           <View style={styles.popupHeader}>
             <View
               style={[styles.swatch, { backgroundColor: character.colors.body, borderColor: character.colors.headwear }]}
@@ -154,7 +155,7 @@ function StatsPopup({ character, color, onClose }: { character: Character; color
           <Pressable style={styles.button} onPress={onClose}>
             <Text style={styles.buttonText}>閉じる</Text>
           </Pressable>
-        </Pressable>
+        </Inert>
       </Pressable>
     </Modal>
   );

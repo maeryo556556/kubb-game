@@ -1,4 +1,6 @@
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
+
+import { Pressable } from './TapPressable';
 
 /** Diameter of the button; the touch area reaches further through hitSlop. */
 const SIZE = 40;

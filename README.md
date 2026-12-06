@@ -51,6 +51,11 @@ npx expo export --platform web   # dist/ に静的ファイルを出力
 - `src/components/AimControls.tsx` — 画面右端の立ち位置・射角の丸ボタン（押すとその項目のシークバーが開く）
 - `src/components/SeekBar.tsx` — ネイティブと Web で同じように動く自作のシークバー
 - `src/components/PullToThrow.tsx` — 画面を上へ引っ張る距離でパワー、左右の傾きで向きを決め、離すと投げる全画面のタッチ領域
+- `src/audio/synth.ts` — BGM（メニュー用・試合用のループ曲）と効果音（バトンの風切り、木の当たる音、クッブが倒れる音、インカストの着地・転がる音、拍手、勝利・敗北のジングル、タップ音）をサイン波とノイズから合成するコード。外部の楽曲・録音は使っていません。`scripts/make-sounds.ts` が `assets/sounds/*.wav` に書き出します（`npx tsc -p scripts/tsconfig.json && node scripts/out/scripts/make-sounds.js`）。音を変えたら再生成してください（ファイルと合成結果が違うとテストが失敗します）
+- `src/audio/sound.ts` — expo-audio による再生（BGM のループ切り替え、効果音の同時発音、音量バランス）とサウンド設定（BGM・効果音の音量、ミュート）。設定はネイティブでは expo-file-system、Web では localStorage に保存（`settingsFile.ts` / `settingsFile.web.ts`）。Web はブラウザの自動再生制限のため、最初のタップ／キー入力で BGM が始まります
+- `src/audio/useGameAudio.ts` — 物理（`KubbWorld.onSound`）の音、拍手（観戦チームの拍手アニメーションと同じヒットで鳴る）、勝敗ジングル、BGM を試合の状態に合わせて鳴らすフック
+- `src/components/SoundSettingsPanel.tsx` — メニューの「サウンド設定」から開く音量・ミュート設定。試合中は HUD の「音 オン／オフ」でもミュートを切り替えられます
+- `src/components/TapPressable.tsx` — 押すとタップ音が鳴る Pressable（ゲーム内のボタンはすべてこれ）
 - `App.tsx` — モード選択（とガイド付き練習への入口。練習中は練習用の試合を同じ3Dシーンと投擲操作で動かす）、HUD（手番、投げる人とチームの並び、残りバトン／インカスト数、両陣の残りクッブ数）、ターン交代、結果表示
 
 ## 操作
