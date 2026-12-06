@@ -107,7 +107,8 @@ export function CharacterSelect({ pickers, teamName, teamColor, onDone, onBack }
               accessibilityHint="長押しで能力値を表示"
             >
               <View style={[styles.swatch, { backgroundColor: c.colors.body, borderColor: c.colors.headwear }]} />
-              <Text style={styles.choiceText} numberOfLines={1}>
+              {/* The longest name, やきゅうせんしゅ, takes a second line rather than being cut. */}
+              <Text style={styles.choiceText} numberOfLines={2}>
                 {c.name}
               </Text>
               {at >= 0 && <Text style={[styles.badge, { backgroundColor: color }]}>{at + 1}</Text>}
@@ -276,7 +277,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.08)',
   },
   swatch: { width: 26, height: 26, borderRadius: 13, borderWidth: 4 },
-  choiceText: { color: '#fff', fontSize: 9, fontWeight: '700' },
+  choiceText: { color: '#fff', fontSize: 9, fontWeight: '700', textAlign: 'center', alignSelf: 'stretch' },
   unavailable: { opacity: 0.4 },
   badge: {
     position: 'absolute',
