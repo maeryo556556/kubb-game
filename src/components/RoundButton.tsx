@@ -5,10 +5,10 @@ import { Pressable } from './TapPressable';
 /** Diameter of a button; the touch area reaches further through hitSlop. */
 const SIZE = 40;
 
-/** What a corner button shows: ？ opens the rules, ☰ the menu, ⚙ the settings (issue #126). */
+/** What a corner button shows: ？ 遊び方 opens the rules, ☰ the menu, ⚙ the settings (issues #126, #130). */
 export type RoundIcon = 'help' | 'menu' | 'settings';
 
-const LABEL: Record<RoundIcon, string> = { help: 'ルールを学ぶ', menu: 'メニュー', settings: '設定' };
+const LABEL: Record<RoundIcon, string> = { help: '遊び方', menu: 'メニュー', settings: '設定' };
 const COLOR: Record<RoundIcon, string> = { help: '#1f6feb', menu: '#2b3440', settings: '#2b3440' };
 
 interface Props {
@@ -16,11 +16,11 @@ interface Props {
   onPress: () => void;
 }
 
-/** A small round button in a corner of the screen. */
+/** A small round button in a corner of the screen; the help one is a pill that spells out what it opens. */
 export function RoundButton({ icon, onPress }: Props) {
   return (
     <Pressable
-      style={[styles.button, { backgroundColor: COLOR[icon] }]}
+      style={[styles.button, icon === 'help' && styles.pill, { backgroundColor: COLOR[icon] }]}
       onPress={onPress}
       hitSlop={8}
       accessibilityRole="button"
@@ -33,9 +33,14 @@ export function RoundButton({ icon, onPress }: Props) {
           <View style={styles.bar} />
           <View style={styles.bar} />
         </View>
+      ) : icon === 'help' ? (
+        <View style={styles.pillContent}>
+          <Text style={styles.mark}>？</Text>
+          <Text style={styles.pillText}>遊び方</Text>
+        </View>
       ) : (
         // U+FE0E asks for the plain glyph rather than the emoji.
-        <Text style={styles.mark}>{icon === 'help' ? '？' : '⚙︎'}</Text>
+        <Text style={styles.mark}>⚙︎</Text>
       )}
     </Pressable>
   );
@@ -53,6 +58,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  pill: { width: 'auto', paddingLeft: 10, paddingRight: 14 },
+  pillContent: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  pillText: { color: '#fff', fontSize: 15, fontWeight: '800' },
   mark: { color: '#fff', fontSize: 20, fontWeight: '800' },
   bars: { gap: 4 },
   bar: { width: 18, height: 2.5, borderRadius: 1.25, backgroundColor: '#fff' },
