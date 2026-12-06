@@ -1,4 +1,4 @@
-import { Ref, useImperativeHandle, useRef } from 'react';
+import { Ref, useImperativeHandle, useMemo, useRef } from 'react';
 import { Group } from 'three';
 
 import { ApplausePose } from '../game/applause';
@@ -16,6 +16,11 @@ const SWING_S = 0.18;
 const RELAX_S = 0.9;
 /** Applauding: the arms reach `forward` rad up in front, and swing in from `open` rad apart to clap. */
 const CLAP = { forward: 1.2, open: 0.2 } as const;
+/**
+ * Arms folded while watching (issue #113): each hand rests `drop` m below its shoulder and `across` m past the
+ * middle on the other side, `ahead` m in front of the shoulders; the right arm lies over the left.
+ */
+const FOLD = { drop: 0.16, across: 0.07, ahead: { right: 0.3, left: 0.25 } } as const;
 
 /** Fully crouched, the hips drop `sink` m and the upper body leans `lean` rad forward from them. */
 const CROUCH_POSE = { sink: 0.2, lean: 0.4 } as const;
@@ -77,6 +82,19 @@ function armAngle(crouch: number, sinceThrow: number | null): number {
   return FOLLOW_THROUGH + (REST_ANGLE - FOLLOW_THROUGH) * t * t * (3 - 2 * t);
 }
 
+/**
+ * A folded arm's angles: `forward` from hanging toward the front, then `inward` across the body, so the hand
+ * lies where `FOLD` puts it, for shoulders `shoulderX` m either side of the middle.
+ */
+function foldedArm(shoulderX: number, side: 'right' | 'left'): { forward: number; inward: number } {
+  const across = shoulderX + FOLD.across;
+  const ahead = FOLD.ahead[side];
+  return {
+    forward: Math.atan2(ahead, FOLD.drop),
+    inward: Math.atan2(across, Math.hypot(ahead, FOLD.drop)),
+  };
+}
+
 /** Moves a thrower model's joints. */
 export interface ThrowerRig {
   /**
@@ -84,8 +102,8 @@ export interface ThrowerRig {
    * `sinceThrow` is null, else that many seconds after letting go.
    */
   pose(crouch: number, sinceThrow: number | null): void;
-  /** Poses a watcher standing with both arms hanging (null), or applauding as `applause` says. */
-  applaud(applause: ApplausePose | null): void;
+  /** Poses a watcher standing with arms folded (null), or unfolding them to applaud as `applause` says. */
+  watch(applause: ApplausePose | null): void;
 }
 
 interface Props {
@@ -98,6 +116,7 @@ interface Props {
 export function ThrowerModel({ character, rig }: Props) {
   const { colors } = character;
   const shoulderX = HALF_WIDTH[character.body] + ARM.radius;
+  const folded = useMemo(() => ({ right: foldedArm(shoulderX, 'right'), left: foldedArm(shoulderX, 'left') }), [shoulderX]);
   const upper = useRef<Group>(null);
   const arm = useRef<Group>(null);
   const otherArm = useRef<Group>(null);
@@ -121,17 +140,20 @@ export function ThrowerModel({ character, rig }: Props) {
         }
         arm.current?.rotation.set(armAngle(crouch, sinceThrow), 0, 0);
       },
-      applaud(applause) {
+      watch(applause) {
         const lift = applause?.lift ?? 0;
         // Fully closed, the arm swings in until the hand reaches the middle, less the hand's own radius.
         const shut = Math.asin(Math.min(1, (shoulderX - ARM.hand) / ARM.length));
-        const inward = lift * (CLAP.open + (shut - CLAP.open) * (applause?.closed ?? 0));
-        const forward = REST_ANGLE + (CLAP.forward - REST_ANGLE) * lift;
-        arm.current?.rotation.set(forward, 0, -inward);
-        otherArm.current?.rotation.set(forward, 0, inward);
+        const clapInward = CLAP.open + (shut - CLAP.open) * (applause?.closed ?? 0);
+        // Raising the hands to clap unfolds the arms, and lowering them folds the arms again.
+        const between = (from: number, to: number) => from + (to - from) * lift;
+        const right = folded.right;
+        const left = folded.left;
+        arm.current?.rotation.set(between(right.forward, CLAP.forward), 0, -between(right.inward, clapInward));
+        otherArm.current?.rotation.set(between(left.forward, CLAP.forward), 0, between(left.inward, clapInward));
       },
     }),
-    [shoulderX],
+    [shoulderX, folded],
   );
   const kneeRadius = LEG.radius * (0.85 + (0.15 * SHIN) / LEG.length);
   return (

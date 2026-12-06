@@ -8,7 +8,7 @@ import { CharacterSelect } from './src/components/CharacterSelect';
 import { HitEffect } from './src/components/HitEffect';
 import { Lineup } from './src/components/Lineup';
 import { BatonIcons, InkastIcons, InkastMark, KubbIcons, SquadIcons } from './src/components/HudIcons';
-import { GroundAt, KubbScene, SceneView, ThrowerOnScreen } from './src/components/KubbScene';
+import { GroundAt, KubbScene, SceneView, Spectator, ThrowerOnScreen } from './src/components/KubbScene';
 import { PitchControl } from './src/components/PitchControl';
 import { PlaceOnCourt } from './src/components/PlaceOnCourt';
 import { PullAim, PullToThrow, StandDrag } from './src/components/PullToThrow';
@@ -31,6 +31,7 @@ import {
 } from './src/game/court';
 import { Match } from './src/game/Match';
 import { Spot, Team, TEAM_NAME, other, placeInkast } from './src/game/rules';
+import { chooseWatchers } from './src/game/spectators';
 import { DEFAULT_STAGE, GROUNDS, STAGES, StageId, stageName } from './src/game/stages';
 import { LESSONS, progress as judge } from './src/game/tutorial';
 import { useCpuPlayer } from './src/hooks/useCpuPlayer';
@@ -106,6 +107,8 @@ export default function App() {
   const [picked, setPicked] = useState<Record<Team, Squad> | null>(null);
   /** Whether the picked squads are on the lineup screen, waiting for 試合開始. */
   const [reviewing, setReviewing] = useState(false);
+  /** Which few of the team not throwing watch, and where they stand: drawn anew for each match (issue #113). */
+  const [watchers, setWatchers] = useState(() => chooseWatchers(SQUAD_SIZE));
   const label = LABELS[mode ?? 'versus'];
   const cpuTurn = practice === null && mode === 'cpu' && rules.turn === CPU_TEAM;
   const cpuAim = useCpuPlayer(game, mode === 'cpu' && cast && !menuOpen && !practice ? CPU_TEAM : null);
@@ -244,6 +247,7 @@ export default function App() {
     setReviewing(true);
   };
   const start = () => {
+    setWatchers(chooseWatchers(SQUAD_SIZE));
     setCast(picked);
     setReviewing(false);
   };
@@ -261,8 +265,10 @@ export default function App() {
 
   const turn = rules.turn;
   const thrower = teams && CHARACTERS[teams[turn][match.thrower]];
-  /** The team not throwing watches from behind the far baseline and applauds hits (issue #98). */
-  const spectators = teams ? teams[other(turn)].map((id) => CHARACTERS[id]) : [];
+  /** A few of the team not throwing watch from around the court and applaud hits (issues #98, #113). */
+  const spectators: Spectator[] = teams
+    ? watchers.map(({ member, x, z }) => ({ character: CHARACTERS[teams[other(turn)][member]], x, z }))
+    : [];
   const advanced = !inkast && world.throwLine < PLAYER_BASELINE_Z - 1e-3;
   const result = !practice && phase === 'over' ? rules.winner : null;
   useGameAudio({
