@@ -1,0 +1,117 @@
+// Issue #94: tapping picks the team in throwing order, dragging a slot reorders it, and the ratings of the
+// character last tapped are what the panel beside the slots shows.
+import { describe, expect, test } from '@jest/globals';
+
+import { CHARACTERS, CharacterId, SQUAD_SIZE, Squad } from '../characters';
+import { dropSlot, moveMember, ratingLines, slotShift, statTags, toggleMember } from '../formation';
+import { Match } from '../Match';
+
+const SQUAD: Squad = ['viking', 'robot', 'witch', 'chef', 'ninja', 'rabbit'];
+const PITCH = 27;
+
+/** Picks `ids` by tapping each in turn, as the select does. */
+const tapAll = (ids: readonly CharacterId[]) => ids.reduce<CharacterId[]>((squad, id) => toggleMember(squad, id), []);
+
+describe('picking by tapping', () => {
+  test('members join in the order they are tapped, which is the throwing order', () => {
+    expect(tapAll(['witch', 'viking', 'robot'])).toEqual(['witch', 'viking', 'robot']);
+  });
+
+  test('tapping a member again drops them and the rest close up', () => {
+    expect(toggleMember(['witch', 'viking', 'robot'], 'viking')).toEqual(['witch', 'robot']);
+  });
+
+  test('a full team takes no one more', () => {
+    expect(SQUAD).toHaveLength(SQUAD_SIZE);
+    expect(toggleMember(SQUAD, 'knight')).toEqual(SQUAD);
+  });
+});
+
+describe('reordering by dragging a slot', () => {
+  test('a member dragged down lands in the slot let go over, and those between move up', () => {
+    expect(moveMember(SQUAD, 0, 3)).toEqual(['robot', 'witch', 'chef', 'viking', 'ninja', 'rabbit']);
+  });
+
+  test('a member dragged up lands in the slot let go over, and those between move down', () => {
+    expect(moveMember(SQUAD, 5, 1)).toEqual(['viking', 'rabbit', 'robot', 'witch', 'chef', 'ninja']);
+  });
+
+  test('letting go where the drag started changes nothing', () => {
+    expect(moveMember(SQUAD, 2, 2)).toEqual(SQUAD);
+  });
+
+  test('reordering leaves the squad it was given as it was', () => {
+    const squad = [...SQUAD];
+    moveMember(squad, 0, 5);
+    expect(squad).toEqual(SQUAD);
+  });
+
+  test('the slot let go over is the nearest one to where the held slot is', () => {
+    expect(dropSlot(0, 0, PITCH, 6)).toBe(0);
+    expect(dropSlot(0, PITCH * 0.4, PITCH, 6)).toBe(0);
+    expect(dropSlot(0, PITCH * 0.6, PITCH, 6)).toBe(1);
+    expect(dropSlot(4, -PITCH * 2.2, PITCH, 6)).toBe(2);
+  });
+
+  test('a drag past either end stops at the first or last filled slot', () => {
+    expect(dropSlot(1, -PITCH * 5, PITCH, 6)).toBe(0);
+    expect(dropSlot(1, PITCH * 9, PITCH, 6)).toBe(5);
+    // With three picked, the empty slots below cannot be dropped on.
+    expect(dropSlot(0, PITCH * 5, PITCH, 3)).toBe(2);
+  });
+
+  test('while a slot is held over another, the members between step aside towards where it came from', () => {
+    // Holding slot 1 over slot 3: slots 2 and 3 move up one, the rest stay.
+    expect([0, 1, 2, 3, 4, 5].map((i) => slotShift(i, 1, 3))).toEqual([0, 0, -1, -1, 0, 0]);
+    // Holding slot 4 over slot 1: slots 1 to 3 move down one.
+    expect([0, 1, 2, 3, 4, 5].map((i) => slotShift(i, 4, 1))).toEqual([0, 1, 1, 1, 0, 0]);
+    // Every slot ends up where the reorder puts its member.
+    const from = 4;
+    const to = 1;
+    const moved = moveMember(SQUAD, from, to);
+    SQUAD.forEach((id, i) => expect(moved[i === from ? to : i + slotShift(i, from, to)]).toBe(id));
+  });
+
+  test('the reordered team throws in its new order', () => {
+    const squad = moveMember(SQUAD, 3, 0);
+    expect(squad[0]).toBe('chef');
+    const stats = squad.map((id) => CHARACTERS[id].stats);
+    const m = new Match();
+    m.setTeams({ 0: stats, 1: stats });
+    const throwers = [];
+    for (let i = 0; i < SQUAD_SIZE; i++) {
+      throwers.push(m.throwerStats);
+      m.throw({ x: 0, yaw: 0, pitch: 0, power: 0 });
+      m.settle();
+      if (i < SQUAD_SIZE - 1) m.nextThrow();
+    }
+    expect(throwers).toEqual(squad.map((id) => CHARACTERS[id].stats));
+  });
+});
+
+describe('the ratings panel', () => {
+  test('lists every rating of the character shown, by name, with its value', () => {
+    const { stats } = CHARACTERS.viking;
+    expect(ratingLines(stats)).toEqual([
+      { key: 'accuracy', name: '投擲精度', value: stats.accuracy },
+      { key: 'power', name: 'パワー', value: stats.power },
+      { key: 'inkast', name: 'インカスト', value: stats.inkast },
+      { key: 'luck', name: '運', value: stats.luck },
+      { key: 'spin', name: '回転', value: stats.spin },
+      { key: 'stability', name: '安定感', value: stats.stability },
+    ]);
+  });
+
+  test('says the range and the favorite ground', () => {
+    expect(statTags(CHARACTERS.viking.stats)).toEqual(['遠距離型', '得意：雪']);
+    expect(statTags({ ...CHARACTERS.viking.stats, range: 'allround', favorite: null })).toEqual([
+      '万能型',
+      '得意：なし',
+    ]);
+  });
+
+  test('changes with the character shown', () => {
+    const shown = (['viking', 'robot'] as const).map((id) => ratingLines(CHARACTERS[id].stats));
+    expect(shown[0]).not.toEqual(shown[1]);
+  });
+});
