@@ -37,6 +37,7 @@ import type { Hit, Spot } from '../game/rules';
 import { GROUNDS, RollModel, STAGES, StageId } from '../game/stages';
 import { makeGroundTexture, TILE_METRES } from './groundTexture';
 import { KingModel } from './KingModel';
+import { Pebbles } from './Pebbles';
 import { Scenery } from './Scenery';
 import { ThrowerModel, ThrowerRig, handOffset, shownCrouch } from './ThrowerModel';
 import { THROW_KIND } from './ThrowKindBanner';
@@ -151,6 +152,7 @@ export function KubbScene(props: Props) {
       <directionalLight position={[4, 8, 5]} intensity={1.4} />
       <Court stage={props.stage} />
       <Scenery stage={props.stage} />
+      <Pebbles world={props.world} />
       <Simulation {...props} />
       <ColumnGuides columns={props.columns} fromZ={props.world.throwLine} />
       <Spectators team={props.spectators} hit={props.hit} />
