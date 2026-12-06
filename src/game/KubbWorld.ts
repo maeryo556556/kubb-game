@@ -10,12 +10,10 @@ import {
   PLAYER_BASELINE_Z,
   PieceSpec,
   THROW,
-  Vec3,
   launchVelocity,
-  previewTrajectory,
   throwOrigin,
 } from './court';
-import { DEFAULT_STAGE, GROUNDS, Ground, STAGES } from './stages';
+import { DEFAULT_STAGE, GROUNDS, Ground, RollModel, STAGES } from './stages';
 
 const FIXED_STEP = 1 / 450; // Small step so a 22 m/s baton (THROW.maxSpeed) cannot tunnel through a 7 cm kubb.
 const MAX_SUBSTEPS = 20;
@@ -33,8 +31,27 @@ const KNOCKED_UP_Y = 0.5;
 const PARK_Y = -5;
 /** Half a turn about the vertical axis: maps one team's frame onto the other's. */
 const HALF_TURN = new CANNON.Quaternion(0, 1, 0, 0);
-const INKAST_FLIGHT_POINTS = 30;
-const INKAST_ROLL_POINTS = 10;
+/** End-over-end spin of a kubb thrown in, rad/s: slower than a baton's, as a kubb is tossed rather than whipped. */
+const INKAST_SPIN = THROW.spin * 0.5;
+
+/**
+ * Collision groups. A kubb thrown in collides with the ground only: it passes through the other pieces, so
+ * it never fells, pushes or is stopped by a kubb standing on the field. Everything else collides with all.
+ */
+const GROUP = { piece: 1, ground: 2, inkast: 4 } as const;
+const ALL = -1;
+/** cannon-es's default, which the pieces keep on the field. */
+const PIECE_ANGULAR_DAMPING = 0.01;
+/**
+ * How a kubb thrown in behaves on the ground, tuned so it tumbles and rolls on a little after landing as a
+ * real one does instead of a rigid block's bounding off its corners. It keeps `INKAST_BOUNCE` of the
+ * ground's restitution; while it touches the ground its spin is capped at `INKAST_SPIN_FLOOR` plus its
+ * speed over `INKAST_SPIN_RADIUS`; its spin dies away by `INKAST_ANGULAR_DAMPING`.
+ */
+const INKAST_BOUNCE = 0.3;
+const INKAST_SPIN_FLOOR = 2;
+const INKAST_SPIN_RADIUS = 0.15;
+const INKAST_ANGULAR_DAMPING = 0.3;
 
 export interface Piece {
   spec: PieceSpec;
@@ -46,15 +63,6 @@ export type ThrowState = 'holding' | 'flying' | 'settled';
 export interface Spot {
   x: number;
   z: number;
-}
-
-/** A kubb thrown in: it follows the predicted path instead of the physics, and passes through other pieces. */
-interface InkastFlight {
-  body: CANNON.Body;
-  points: Vec3[];
-  /** Seconds from release at which each point is reached. */
-  times: number[];
-  axis: CANNON.Vec3;
 }
 
 /**
@@ -74,7 +82,6 @@ export class KubbWorld {
   private readonly parked = new Set<string>();
   /** The baton, or the kubb being thrown in. */
   private held: CANNON.Body;
-  private inkast: InkastFlight | null = null;
   private throwState: ThrowState = 'holding';
   /**
    * Simulated seconds, not frame seconds: on a slow device cannon-es drops substeps, so the physics
@@ -87,9 +94,13 @@ export class KubbWorld {
   private lineZ = PLAYER_BASELINE_Z;
   private readonly groundBody: CANNON.Body;
   private readonly groundContact: CANNON.ContactMaterial;
+  /** Ground against a kubb being thrown in: deader than against a baton, see `setGround`. */
+  private readonly inkastContact: CANNON.ContactMaterial;
+  private readonly wood: CANNON.Material;
+  private readonly inkastWood: CANNON.Material;
   private groundKind: Ground = GROUNDS[STAGES[DEFAULT_STAGE].ground];
-  /** Whether the baton touched the ground on the last physics step. */
-  private batonOnGround = false;
+  /** Whether the thrown baton or kubb touched the ground on the last physics step. */
+  private heldOnGround = false;
   /** Kubbs down so far during the baton in flight, and the order they went down in. */
   private readonly downDuringThrow = new Set<string>();
   private readonly falls: string[][] = [];
@@ -99,13 +110,21 @@ export class KubbWorld {
 
     const earth = new CANNON.Material('ground');
     const wood = new CANNON.Material('wood');
+    this.wood = wood;
+    this.inkastWood = new CANNON.Material('inkast');
     this.groundContact = new CANNON.ContactMaterial(earth, wood, {});
     this.world.addContactMaterial(this.groundContact);
+    this.inkastContact = new CANNON.ContactMaterial(earth, this.inkastWood, {});
+    this.world.addContactMaterial(this.inkastContact);
     this.world.addContactMaterial(
       new CANNON.ContactMaterial(wood, wood, { friction: 0.3, restitution: 0.2 }),
     );
 
-    this.groundBody = new CANNON.Body({ type: CANNON.Body.STATIC, material: earth });
+    this.groundBody = new CANNON.Body({
+      type: CANNON.Body.STATIC,
+      material: earth,
+      collisionFilterGroup: GROUP.ground,
+    });
     this.groundBody.addShape(new CANNON.Plane());
     this.groundBody.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
     this.world.addBody(this.groundBody);
@@ -155,25 +174,33 @@ export class KubbWorld {
     this.groundKind = ground;
     this.groundContact.friction = ground.friction;
     this.groundContact.restitution = ground.restitution;
+    this.inkastContact.friction = ground.friction;
+    this.inkastContact.restitution = ground.restitution * INKAST_BOUNCE;
   }
 
   /**
-   * What cannon-es leaves out of wood on soft ground. On each landing the ground soaks up `absorb` of
-   * the baton's speed and spin; while it lies on the ground, rolling resistance slows it by `rolling`
-   * × g, never pushing it backward.
+   * What cannon-es leaves out of wood on soft ground, for the thrown baton or kubb. On each landing the
+   * ground soaks up `absorb` of its speed and spin; while it lies on the ground, rolling resistance slows
+   * it by `rolling` × g, never pushing it backward.
    */
   private resistGround(): void {
-    const { baton, groundBody } = this;
+    const { held, groundBody } = this;
     const touching = this.world.contacts.some(
-      (c) => (c.bi === baton && c.bj === groundBody) || (c.bj === baton && c.bi === groundBody),
+      (c) => (c.bi === held && c.bj === groundBody) || (c.bj === held && c.bi === groundBody),
     );
-    const landed = touching && !this.batonOnGround;
-    this.batonOnGround = touching;
-    if (!touching || baton.type !== CANNON.Body.DYNAMIC) return;
-    const v = baton.velocity;
+    const landed = touching && !this.heldOnGround;
+    this.heldOnGround = touching;
+    if (!touching || held.type !== CANNON.Body.DYNAMIC) return;
+    const v = held.velocity;
     if (landed) {
       v.scale(1 - this.groundKind.absorb, v);
-      baton.angularVelocity.scale(1 - this.groundKind.absorb, baton.angularVelocity);
+      held.angularVelocity.scale(1 - this.groundKind.absorb, held.angularVelocity);
+    }
+    if (held !== this.baton) {
+      // A block landing on a corner picks up far more spin than a real kubb keeps on grass or sand.
+      const w = held.angularVelocity;
+      const most = INKAST_SPIN_FLOOR + v.length() / INKAST_SPIN_RADIUS;
+      if (w.length() > most) w.scale(most / w.length(), w);
     }
     const speed = Math.hypot(v.x, v.z);
     if (speed === 0) return;
@@ -196,6 +223,11 @@ export class KubbWorld {
     return this.lineZ;
   }
 
+  /** How far what is in hand, the baton or a kubb, is predicted to roll on after landing on this ground. */
+  get roll(): RollModel {
+    return this.held === this.baton ? this.groundKind.roll : this.groundKind.inkastRoll;
+  }
+
   /** The body in hand or in the air: the baton, or a kubb being thrown in. */
   get projectile(): CANNON.Body {
     return this.held;
@@ -206,7 +238,7 @@ export class KubbWorld {
     this.parked.clear();
     for (const { spec, body } of this.pieces) {
       const size = spec.kind === 'king' ? KING_SIZE : KUBB_SIZE;
-      setSolid(body, CANNON.Body.DYNAMIC);
+      this.setSolid(body, CANNON.Body.DYNAMIC);
       placeAt(body, spec.x, size.h / 2, spec.z);
       body.wakeUp();
     }
@@ -216,9 +248,8 @@ export class KubbWorld {
 
   /** Brings the baton back to the thrower's hand, ready for the next throw. */
   returnBaton(): void {
-    setSolid(this.baton, CANNON.Body.KINEMATIC);
+    this.setSolid(this.baton, CANNON.Body.KINEMATIC);
     this.held = this.baton;
-    this.inkast = null;
     this.throwState = 'holding';
     this.placeInHand();
   }
@@ -230,7 +261,6 @@ export class KubbWorld {
     const body = this.piece(id).body;
     setGhost(body);
     this.held = body;
-    this.inkast = null;
     this.throwState = 'holding';
     this.placeInHand();
   }
@@ -253,38 +283,39 @@ export class KubbWorld {
 
   throwBaton(aim: Aim): void {
     if (this.throwState !== 'holding' || this.held !== this.baton) return;
-    this.standAt(aim.x);
-    const v = launchVelocity(aim);
-    const baton = this.baton;
-    baton.type = CANNON.Body.DYNAMIC;
-    baton.velocity.set(v.x, v.y, v.z);
-    // Spin end over end around the horizontal axis perpendicular to the throw, top tipping forward.
-    const { yaw } = aim;
-    baton.angularVelocity.set(-Math.cos(yaw) * THROW.spin, 0, -Math.sin(yaw) * THROW.spin);
-    baton.wakeUp();
+    this.launch(aim, THROW.spin);
     this.downDuringThrow.clear();
     for (const id of this.knockedKubbs()) this.downDuringThrow.add(id);
     this.falls.length = 0;
-    this.startFlight();
   }
 
-  /** Throws the kubb in hand along the same predicted path a baton with this aim would take. */
+  /**
+   * Throws the kubb in hand with the aim a baton would take: it tumbles end over end through the air,
+   * then bounces and rolls on the ground until it stops. It collides with the ground only, so it passes
+   * through every other piece and fells none of them.
+   */
   throwKubb(aim: Aim): void {
     if (this.throwState !== 'holding' || this.held === this.baton) return;
-    this.standAt(aim.x);
-    const path = previewTrajectory(aim, this.lineZ, this.groundKind.roll, INKAST_FLIGHT_POINTS, INKAST_ROLL_POINTS);
-    const points = [throwOrigin(aim.x, this.lineZ), ...path.flight, ...path.roll.slice(1)];
-    const times = points.map((_, i) =>
-      i <= INKAST_FLIGHT_POINTS
-        ? (path.flightTime * i) / INKAST_FLIGHT_POINTS
-        : path.flightTime + (path.rollTime * (i - INKAST_FLIGHT_POINTS)) / INKAST_ROLL_POINTS,
-    );
-    const axis = new CANNON.Vec3(-Math.cos(aim.yaw), 0, -Math.sin(aim.yaw));
-    this.inkast = { body: this.held, points, times, axis };
-    this.startFlight();
+    const body = this.held;
+    body.collisionResponse = true;
+    body.material = this.inkastWood;
+    body.angularDamping = INKAST_ANGULAR_DAMPING;
+    body.collisionFilterGroup = GROUP.inkast;
+    body.collisionFilterMask = GROUP.ground;
+    this.launch(aim, INKAST_SPIN);
   }
 
-  private startFlight(): void {
+  /** Lets go of what is in hand with `aim`'s launch velocity, spinning end over end at `spin` rad/s. */
+  private launch(aim: Aim, spin: number): void {
+    this.standAt(aim.x);
+    const v = launchVelocity(aim);
+    const body = this.held;
+    body.type = CANNON.Body.DYNAMIC;
+    body.velocity.set(v.x, v.y, v.z);
+    // Around the horizontal axis perpendicular to the throw, top tipping forward.
+    body.angularVelocity.set(-Math.cos(aim.yaw) * spin, 0, -Math.sin(aim.yaw) * spin);
+    body.wakeUp();
+    this.heldOnGround = false;
     this.throwState = 'flying';
     this.flightTime = 0;
     this.stillTime = 0;
@@ -298,21 +329,10 @@ export class KubbWorld {
 
     const simulated = this.simTime - before;
     this.flightTime += simulated;
-    // When the thrown thing stops moving by itself; a kubb thrown in stops at the end of its path.
-    let landedAt = 0;
-    let thrownStill: boolean;
-    if (this.inkast) {
-      const { times } = this.inkast;
-      this.moveInkast(this.flightTime);
-      landedAt = times[times.length - 1];
-      thrownStill = this.flightTime >= landedAt;
-    } else {
-      thrownStill = atRest(this.baton);
-    }
     // A kubb hit, or left leaning, may still be toppling after the throw stops: wait for it to stand or lie.
-    const still = thrownStill && this.onField().every((p) => atRest(p.body));
+    const still = atRest(this.held) && this.onField().every((p) => atRest(p.body));
     this.stillTime = still ? this.stillTime + simulated : 0;
-    return this.settleIf(this.stillTime >= SETTLE_HOLD || this.flightTime >= landedAt + FLIGHT_TIMEOUT);
+    return this.settleIf(this.stillTime >= SETTLE_HOLD || this.flightTime >= FLIGHT_TIMEOUT);
   }
 
   /**
@@ -337,22 +357,6 @@ export class KubbWorld {
   private settleIf(done: boolean): boolean {
     if (done) this.throwState = 'settled';
     return done;
-  }
-
-  private moveInkast(t: number): void {
-    const { body, points, times, axis } = this.inkast!;
-    const last = times.length - 1;
-    const i = Math.max(1, times.findIndex((time) => time >= t));
-    const j = t >= times[last] ? last : i;
-    const span = times[j] - times[j - 1];
-    const f = span > 0 ? Math.min(1, (t - times[j - 1]) / span) : 1;
-    const a = points[j - 1];
-    const b = points[j];
-    const y = Math.max(KUBB_SIZE.w / 2, a.y + (b.y - a.y) * f);
-    body.position.set(a.x + (b.x - a.x) * f, y, a.z + (b.z - a.z) * f);
-    // Tumbles end over end in the air, then slides on its side.
-    const angle = t < times[INKAST_FLIGHT_POINTS] ? t * THROW.spin * 0.5 : Math.PI / 2;
-    body.quaternion.setFromAxisAngle(axis, angle);
   }
 
   isKnocked(piece: Piece): boolean {
@@ -405,7 +409,7 @@ export class KubbWorld {
   standKubb(id: string, at: Spot): void {
     this.parked.delete(id);
     const { body } = this.piece(id);
-    setSolid(body, CANNON.Body.DYNAMIC);
+    this.setSolid(body, CANNON.Body.DYNAMIC);
     placeAt(body, at.x, KUBB_SIZE.h / 2, at.z);
     body.wakeUp();
   }
@@ -424,12 +428,18 @@ export class KubbWorld {
       body.interpolatedQuaternion.copy(body.quaternion);
     }
   }
-}
 
-/** Takes part in collisions as `type`. */
-function setSolid(body: CANNON.Body, type: typeof CANNON.Body.DYNAMIC | typeof CANNON.Body.KINEMATIC): void {
-  body.type = type;
-  body.collisionResponse = true;
+  /** Takes part in collisions with everything as `type`, as plain wood. */
+  private setSolid(body: CANNON.Body, type: typeof CANNON.Body.DYNAMIC | typeof CANNON.Body.KINEMATIC): void {
+    body.type = type;
+    body.collisionResponse = true;
+    body.collisionFilterGroup = GROUP.piece;
+    body.collisionFilterMask = ALL;
+    if (body !== this.baton) {
+      body.material = this.wood;
+      body.angularDamping = PIECE_ANGULAR_DAMPING;
+    }
+  }
 }
 
 /** Moved by hand and passes through everything. */

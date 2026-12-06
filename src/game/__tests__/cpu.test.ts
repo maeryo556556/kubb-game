@@ -28,7 +28,7 @@ function targetOf(match: Match, aim: Aim, ids: string[]): string {
 
 /** Where the predicted path first touches the grass, and where it comes to rest. */
 function predicted(match: Match, aim: Aim): { landing: Spot; rest: Spot } {
-  const roll = previewTrajectory(aim, match.world.throwLine, match.world.ground.roll).roll;
+  const roll = previewTrajectory(aim, match.world.throwLine, match.world.roll).roll;
   return { landing: roll[0], rest: roll[roll.length - 1] };
 }
 

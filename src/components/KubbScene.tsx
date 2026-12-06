@@ -223,7 +223,7 @@ function Simulation({ world, view, onSettled, thrower, throwerOnScreen: throwerO
     const shown = holding ? preview : null;
     const aim = shown?.aim ?? null;
     const spread = shown?.spread ?? null;
-    const land = showPreview(aim, line, world.ground.roll, flightDots.current, rollDots.current, landing.current);
+    const land = showPreview(aim, line, world.roll, flightDots.current, rollDots.current, landing.current);
     showSpread(spread, aim, line, spreadFor, band.current, landingArea.current, landing.current, flightDots.current);
     stand.current?.position.set(world.standingAt, 0.003, handZ);
     if (world.state === 'holding') thrownAt.current = null;
