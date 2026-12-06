@@ -10,5 +10,5 @@
     "outDir": "out",
     "types": ["node"]
   },
-  "files": ["fit-roll.ts", "throw-reach.ts", "make-sounds.ts"]
+  "files": ["fit-roll.ts", "throw-reach.ts", "make-sounds.ts", "bench-throw.ts"]
 }

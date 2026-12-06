@@ -1,3 +1,5 @@
+import { memo } from 'react';
+
 import { GROUNDS, STAGES, StageId } from '../game/stages';
 import { Garden } from './scenery/Garden';
 import { Gotland } from './scenery/Gotland';
@@ -8,7 +10,7 @@ import { Snowfield } from './scenery/Snowfield';
  * What surrounds the court at each place. Pure decoration: none of it takes part in the physics.
  * The camera always looks from the thrower toward -Z, so the far side is where most of the detail is.
  */
-export function Scenery({ stage }: { stage: StageId }) {
+export const Scenery = memo(function Scenery({ stage }: { stage: StageId }) {
   const { sky, ground } = STAGES[stage];
   const Place = PLACES[stage];
   return (
@@ -24,7 +26,7 @@ export function Scenery({ stage }: { stage: StageId }) {
       <Place />
     </>
   );
-}
+});
 
 const FOG = { near: 24, far: 92 } as const;
 

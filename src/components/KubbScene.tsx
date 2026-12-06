@@ -1,5 +1,5 @@
 import { Canvas, useFrame } from '@react-three/fiber/native';
-import { MutableRefObject, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { MutableRefObject, memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { Body } from 'cannon-es';
 import {
   BufferAttribute,
@@ -7,6 +7,8 @@ import {
   Camera,
   DoubleSide,
   Group,
+  InstancedMesh,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
   Object3D,
@@ -152,14 +154,32 @@ export function KubbScene(props: Props) {
       <Court stage={props.stage} />
       <Scenery stage={props.stage} />
       <Pebbles world={props.world} />
-      <Simulation {...props} />
+      <Simulation
+        world={props.world}
+        view={props.view}
+        onSettled={props.onSettled}
+        thrower={props.thrower}
+        throwerOnScreen={props.throwerOnScreen}
+        groundAt={props.groundAt}
+      />
       <ColumnGuides columns={props.columns} fromZ={props.world.throwLine} />
       <Spectators team={props.spectators} hit={props.hit} />
     </Canvas>
   );
 }
 
-function Simulation({ world, view, onSettled, thrower, throwerOnScreen: throwerOnScreenRef, groundAt: groundAtRef }: Props) {
+/**
+ * Everything in the scene that moves or changes with the throw. Its props hold still while a match is played, so
+ * the app re-rendering on a throw (issue #134) does not re-render it: it follows the match frame by frame instead.
+ */
+const Simulation = memo(function Simulation({
+  world,
+  view,
+  onSettled,
+  thrower,
+  throwerOnScreen: throwerOnScreenRef,
+  groundAt: groundAtRef,
+}: Pick<Props, 'world' | 'view' | 'onSettled' | 'thrower' | 'throwerOnScreen' | 'groundAt'>) {
   const objects = useRef<(Object3D | null)[]>([]);
   const batonObject = useRef<Object3D>(null);
   const flightDots = useRef<(Object3D | null)[]>([]);
@@ -400,7 +420,7 @@ function Simulation({ world, view, onSettled, thrower, throwerOnScreen: throwerO
       </group>
     </>
   );
-}
+});
 
 /**
  * Into `out`: where the camera goes to look down on the whole opponent half, from PLACE_FROM, far
@@ -553,7 +573,7 @@ const WATCHED = { x: 0, z: 0 } as const;
  * folded. Each new hit worth applause has them unfold their arms and clap for a moment, then fold them again.
  * They have no bodies in the physics.
  */
-function Spectators({ team, hit }: { team: readonly Spectator[]; hit: Hit | null }) {
+const Spectators = memo(function Spectators({ team, hit }: { team: readonly Spectator[]; hit: Hit | null }) {
   const rigs = useRef<(ThrowerRig | null)[]>([]);
   /** The hit last seen, and the clock time it was applauded from, or null while not applauding. */
   const seen = useRef<Hit | null>(null);
@@ -581,11 +601,14 @@ function Spectators({ team, hit }: { team: readonly Spectator[]; hit: Hit | null
       ))}
     </>
   );
-}
+});
 
-/** A dotted line from the throwing line down the column of each of the opponent's baseline kubbs. */
-function ColumnGuides({ columns, fromZ }: { columns: readonly Spot[]; fromZ: number }) {
-  const geometry = useMemo(() => new PlaneGeometry(DASH.width, DASH.length), []);
+/**
+ * A dotted line from the throwing line down the column of each of the opponent's baseline kubbs. Every dash is one
+ * instance of a single mesh, so the hundred or so of them cost one draw call (issue #134).
+ */
+const ColumnGuides = memo(function ColumnGuides({ columns, fromZ }: { columns: readonly Spot[]; fromZ: number }) {
+  const geometry = useMemo(() => new PlaneGeometry(DASH.width, DASH.length).rotateX(-Math.PI / 2), []);
   const material = useMemo(() => new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.55 }), []);
   useEffect(
     () => () => {
@@ -594,26 +617,30 @@ function ColumnGuides({ columns, fromZ }: { columns: readonly Spot[]; fromZ: num
     },
     [geometry, material],
   );
-  return (
-    <>
-      {columns.flatMap(({ x, z }) => {
+  const dashes = useMemo(
+    () =>
+      columns.flatMap(({ x, z }) => {
         const stop = z + KUBB_SIZE.d;
         const count = Math.max(0, Math.floor((fromZ - stop) / (DASH.length + DASH.gap)));
-        return Array.from({ length: count }, (_, i) => (
-          <mesh
-            key={`${x.toFixed(3)}:${i}`}
-            geometry={geometry}
-            material={material}
-            rotation-x={-Math.PI / 2}
-            position={[x, 0.0025, fromZ - (i + 0.5) * (DASH.length + DASH.gap)]}
-          />
-        ));
-      })}
-    </>
+        return Array.from({ length: count }, (_, i) => ({ x, z: fromZ - (i + 0.5) * (DASH.length + DASH.gap) }));
+      }),
+    [columns, fromZ],
   );
-}
+  const mesh = useRef<InstancedMesh>(null);
+  useLayoutEffect(() => {
+    const m = mesh.current;
+    if (!m) return;
+    const at = new Matrix4();
+    dashes.forEach(({ x, z }, i) => m.setMatrixAt(i, at.makeTranslation(x, 0.0025, z)));
+    m.instanceMatrix.needsUpdate = true;
+    m.computeBoundingSphere();
+  }, [dashes]);
+  if (dashes.length === 0) return null;
+  // A new mesh whenever the number of dashes changes: an instanced mesh's capacity is fixed when it is made.
+  return <instancedMesh key={dashes.length} ref={mesh} args={[geometry, material, dashes.length]} />;
+});
 
-function Court({ stage }: { stage: StageId }) {
+const Court = memo(function Court({ stage }: { stage: StageId }) {
   const halfL = COURT.length / 2;
   const groundId = STAGES[stage].ground;
   const { colors } = GROUNDS[groundId];
@@ -656,7 +683,7 @@ function Court({ stage }: { stage: StageId }) {
       ))}
     </>
   );
-}
+});
 
 function Line({ x, z, w, d, color }: { x: number; z: number; w: number; d: number; color: string }) {
   return (
