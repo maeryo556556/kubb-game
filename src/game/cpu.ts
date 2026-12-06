@@ -1,9 +1,9 @@
 // The computer opponent: decides each throw from the field as it stands, then throws it with the same
 // Aim a person would set, so it plays by the same physics and rules.
 
-import { Aim, Projectile, THROW, ThrowSpread, handSpot, previewTrajectory, scatter } from './court';
+import { Aim, COURT, Projectile, THROW, ThrowSpread, handSpot, previewTrajectory, scatter } from './court';
 import type { Match } from './Match';
-import { Spot, other, standingIn } from './rules';
+import { PENALTY_CLEARANCE, Spot, other, standingIn } from './rules';
 import type { RollModel } from './stages';
 
 const DEG = Math.PI / 180;
@@ -104,13 +104,31 @@ function standFor(target: Spot, lineZ: number, king: Spot | null): Stand {
   return best;
 }
 
-/** Where the CPU wants an inkast kubb: what it aims a throw at, and where it places one that went out twice. */
+/** Where the CPU wants an inkast kubb it throws in: what it aims the throw at. */
 export function planPlacement(random: Random = Math.random): Spot {
   const side = random() < 0.5 ? -1 : 1;
   return {
     x: side * (INKAST_KING_GAP + random() * (INKAST_MAX_X - INKAST_KING_GAP)),
     z: INKAST_Z.min + random() * (INKAST_Z.max - INKAST_Z.min),
   };
+}
+
+/** How much further than the clearance the CPU keeps a penalty kubb from the king or a stake, m. */
+const PENALTY_SLACK = 0.05;
+
+/**
+ * Where the CPU, defending, places the other team's penalty kubb in its own half (issue #114): where it is
+ * hardest to hit. Either right behind the king, so a baton thrown at it risks felling the king first and
+ * losing on a foul, or deep in a far corner, as far from the thrower as the rules allow. `king` is where the
+ * king stands; the spot keeps clear of it and of the stakes, as the rules require.
+ */
+export function planPenaltyPlacement(king: Spot, random: Random = Math.random): Spot {
+  const gap = PENALTY_CLEARANCE + PENALTY_SLACK;
+  if (random() < 0.5) return { x: king.x + (random() - 0.5) * 0.2, z: king.z - gap - random() * 0.1 };
+  const side = random() < 0.5 ? -1 : 1;
+  // Clear of the corner stake along the diagonal, so the baseline and sideline are both near.
+  const inset = gap / Math.SQRT2 + random() * 0.1;
+  return { x: side * (COURT.width / 2 - inset), z: -COURT.length / 2 + inset };
 }
 
 function planInkast(lineZ: number, roll: RollModel, random: Random): Aim {

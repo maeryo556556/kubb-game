@@ -1,8 +1,9 @@
 import { describe, expect, jest, test } from '@jest/globals';
 import * as CANNON from 'cannon-es';
 
-import { Aim, BATONS_PER_TURN, BATON, INITIAL_AIM, PIECES, PLAYER_BASELINE_Z, TARGET_BASELINE_SPOTS } from '../court';
+import { Aim, BATONS_PER_TURN, BATON, COURT, INITIAL_AIM, PIECES, PLAYER_BASELINE_Z, TARGET_BASELINE_SPOTS } from '../court';
 import { Match } from '../Match';
+import { PENALTY_CLEARANCE, other } from '../rules';
 import { Rating, STANDARD_STATS, Stats } from '../stats';
 
 /** Lays a piece on its side, so the world reports it as knocked down. */
@@ -307,12 +308,13 @@ describe('handing the turn over', () => {
       expect(m.thrower).toBe(0);
     });
 
-    test('out twice in a row: the thrower picks the spot, anywhere in the opponent half', () => {
+    test('out twice in a row: a penalty kubb, placed in their own half by the defending team', () => {
       const m = toInkast();
       throwWith(m);
       throwWith(m, () => moveTo(m, 'b0', 0.5, 3));
       expect(m.phase).toBe('placing');
-      expect(m.notice).toBe('2回続けて場外：相手陣地の好きな場所に置けます');
+      expect(m.notice).toBe('2回続けて場外：ペナルティクッブは相手チームが置きます');
+      expect(m.placer).toBe(other(m.rules.turn));
       expect(m.inkastPlacements).toBe(1);
       // Still to be placed: not stood anywhere yet, and no throw can be made meanwhile.
       expect(m.rules.inkast).toEqual(['b0', 'b3']);
@@ -329,6 +331,26 @@ describe('handing the turn over', () => {
       expect(m.inkastTry).toBe(1);
       expect(m.thrower).toBe(0);
       expect(m.world.projectile).toBe(m.world.piece('b3').body);
+    });
+
+    test('a spot picked within 30 cm of the king is moved to the edge of its circle', () => {
+      const m = toInkast();
+      throwWith(m);
+      throwWith(m);
+      expect(m.penaltySpot({ x: 0.05, z: -0.1 }).clamped).toBe(true);
+      m.place({ x: 0.05, z: -0.1 });
+      const at = m.world.positionOf('b0');
+      expect(Math.hypot(at.x - m.king.x, at.z - m.king.z)).toBeGreaterThanOrEqual(PENALTY_CLEARANCE);
+      expect(m.rules.inkast).toEqual(['b3']);
+    });
+
+    test('a spot picked within 30 cm of a stake is moved clear of it', () => {
+      const m = toInkast();
+      throwWith(m);
+      throwWith(m);
+      m.place({ x: -COURT.width / 2 + 0.1, z: -COURT.length / 2 + 0.1 });
+      const at = m.world.positionOf('b0');
+      expect(Math.hypot(at.x + COURT.width / 2, at.z + COURT.length / 2)).toBeGreaterThanOrEqual(PENALTY_CLEARANCE);
     });
 
     test('a spot picked outside the opponent half is pulled inside it', () => {

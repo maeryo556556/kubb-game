@@ -16,6 +16,14 @@ export const BATONS_PER_TURN = 6;
 export const PLAYER_BASELINE_Z = COURT.length / 2;
 export const TARGET_BASELINE_Z = -COURT.length / 2;
 
+/**
+ * The stakes marking the court: one at each corner and one at each end of the centre line. The layout is
+ * symmetric, so these are the same spots in either team's frame.
+ */
+export const STAKES: readonly { x: number; z: number }[] = [-1, 1].flatMap((sx) =>
+  [-1, 0, 1].map((sz) => ({ x: (sx * COURT.width) / 2, z: (sz * COURT.length) / 2 })),
+);
+
 const BASELINE_XS = [-2, -1, 0, 1, 2];
 
 export type PieceKind = 'kubb' | 'king';

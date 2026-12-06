@@ -1,9 +1,9 @@
 import { describe, expect, test } from '@jest/globals';
 
 import { Aim, BATON, PLAYER_BASELINE_Z, THROW, ThrowSpread, handSpot, previewTrajectory } from '../court';
-import { CPU_NORMAL, planThrow } from '../cpu';
+import { CPU_NORMAL, planPenaltyPlacement, planThrow } from '../cpu';
 import { Match } from '../Match';
-import { Spot, inTargetHalf } from '../rules';
+import { Spot, inTargetHalf, penaltyAllowed } from '../rules';
 import { GROUNDS, GROUND_IDS } from '../stages';
 import { seeded } from './headless';
 
@@ -163,5 +163,32 @@ describe('inkast throws', () => {
       const { rest } = predicted(m, planThrow(m, CPU_NORMAL, seeded(seed)));
       expect(inTargetHalf(rest, -BATON.length)).toBe(true);
     }
+  });
+});
+
+describe('planPenaltyPlacement (issue #114)', () => {
+  const KING = { x: 0, z: 0 };
+
+  test('always picks a spot the rules allow, so it is placed exactly there', () => {
+    const random = seeded(114);
+    for (let i = 0; i < 500; i++) {
+      expect(penaltyAllowed(planPenaltyPlacement(KING, random), KING)).toBe(true);
+    }
+  });
+
+  test('picks spots hard for the thrower: right behind the king, or deep in a far corner', () => {
+    const random = seeded(3);
+    const spots = Array.from({ length: 200 }, () => planPenaltyPlacement(KING, random));
+    const behindKing = spots.filter((s) => Math.abs(s.x) < 0.15 && s.z > -0.5);
+    const deepCorner = spots.filter((s) => Math.abs(s.x) > 2 && s.z < -3.5);
+    expect(behindKing.length + deepCorner.length).toBe(spots.length);
+    expect(behindKing.length).toBeGreaterThan(0);
+    expect(deepCorner.length).toBeGreaterThan(0);
+  });
+
+  test('follows the king where it stands', () => {
+    const king = { x: 0.3, z: -0.05 };
+    const random = seeded(9);
+    for (let i = 0; i < 200; i++) expect(penaltyAllowed(planPenaltyPlacement(king, random), king)).toBe(true);
   });
 });

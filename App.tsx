@@ -30,7 +30,7 @@ import {
   scatter,
 } from './src/game/court';
 import { Match } from './src/game/Match';
-import { Spot, Team, TEAM_NAME, other, placeInkast } from './src/game/rules';
+import { Spot, Team, TEAM_NAME, other } from './src/game/rules';
 import { chooseWatchers } from './src/game/spectators';
 import { DEFAULT_STAGE, GROUNDS, STAGES, StageId, stageName } from './src/game/stages';
 import { LESSONS, progress as judge } from './src/game/tutorial';
@@ -124,8 +124,9 @@ export default function App() {
   // Updated on every pointer move; a ref, so pulling does not re-render the app or the 3D scene.
   const pull = useRef<PullAim | null>(null);
   /**
-   * The spot picked for an inkast kubb that went out twice, and whether the pick was outside the opponent
-   * half and pulled inside it; null until the court is tapped.
+   * The spot picked for a penalty kubb (an inkast kubb that went out twice), and whether the pick was not
+   * allowed (outside the half, or too near the king or a stake) and moved to the nearest allowed spot;
+   * null until the court is tapped.
    */
   const [placement, setPlacement] = useState<{ at: Spot; clamped: boolean } | null>(null);
   /** Whether the sound settings are open over everything else. */
@@ -138,8 +139,11 @@ export default function App() {
   const resumable = mode !== null && cast !== null && phase !== 'over';
   const canPull = canThrow && !pitchOpen;
   const inkast = match.throwing === 'inkast';
+  /** The defending team places a penalty kubb (issue #114): against the computer, it places the player's. */
+  const placer = match.placer;
+  const cpuPlaces = practice === null && mode === 'cpu' && placer === CPU_TEAM;
   const canPlace =
-    teams !== null && !paused && phase === 'placing' && !cpuTurn && (progress === null || progress.kind === 'playing');
+    teams !== null && !paused && phase === 'placing' && !cpuPlaces && (progress === null || progress.kind === 'playing');
   // A pick belongs to the kubb being placed: drop it once that kubb is down.
   if (phase !== 'placing' && placement !== null) setPlacement(null);
 
@@ -182,10 +186,10 @@ export default function App() {
   // The scene writes where the thrower is on screen every frame; a press inside that box drags them.
   const throwerOnScreen = useRef<ThrowerOnScreen | null>(null);
   const groundAt = useRef<GroundAt | null>(null);
-  /** A tap or drag on the court while placing: the spot under it, pulled inside the opponent half. */
+  /** A tap or drag on the court while placing: the spot under it, moved to the nearest spot the rules allow. */
   const pickSpot = (x: number, y: number) => {
     const spot = groundAt.current?.(x, y);
-    if (spot) setPlacement(placeInkast(spot, world.occupiedSpots(rules.inkast[0])));
+    if (spot) setPlacement(match.penaltySpot(spot));
   };
   const grabThrower = (x: number, y: number): StandDrag | null => {
     const box = throwerOnScreen.current;
@@ -365,7 +369,7 @@ export default function App() {
               {inkast ? (
                 <>
                   <Text style={styles.hudLine}>
-                    インカスト{phase === 'placing' ? '（置く場所を選択）' : match.inkastTry === 2 ? '（投げ直し）' : ''}
+                    インカスト{phase === 'placing' ? '（ペナルティクッブ配置）' : match.inkastTry === 2 ? '（投げ直し）' : ''}
                   </Text>
                   <InkastIcons count={rules.inkast.length} color={TEAM_COLOR[other(turn)]} />
                 </>
@@ -427,15 +431,20 @@ export default function App() {
         )}
         {canPlace && (
           <>
+            <Text style={[styles.hint, styles.placer]}>
+              {mode === 'cpu'
+                ? 'CPUのペナルティクッブ：あなたが自陣に置く場所を決めます'
+                : `ペナルティクッブ：端末を${label.team[placer]}に渡してください\n${label.team[placer]}が自陣に置く場所を決めます`}
+            </Text>
             <Text style={styles.hint}>
               {placement === null
-                ? '相手陣地（紫のエリア）をタップして置く場所を選ぶ\nドラッグで位置を調整できます'
+                ? '紫のエリアの、赤い円（キング・杭から30cm以内）の外をタップ\nドラッグで位置を調整できます'
                 : placement.clamped
-                  ? '相手陣地の外は選べません：いちばん近い陣地内に寄せました'
+                  ? '陣地の外やキング・杭から30cm以内には置けません：いちばん近い置ける場所に寄せました'
                   : 'ドラッグで位置を調整して、確定してください'}
             </Text>
             <Pressable
-              style={[styles.button, styles.primary, placement === null && styles.disabled]}
+              style={[styles.button, { backgroundColor: TEAM_COLOR[placer] }, placement === null && styles.disabled]}
               disabled={placement === null}
               onPress={() => placement && match.place(placement.at)}
             >
@@ -443,7 +452,9 @@ export default function App() {
             </Pressable>
           </>
         )}
-        {cpuTurn && phase === 'placing' && <Text style={styles.hint}>CPUがクッブを置く場所を選んでいます…</Text>}
+        {cpuPlaces && phase === 'placing' && (
+          <Text style={styles.hint}>ペナルティクッブ：CPUが自陣に置く場所を選んでいます…</Text>
+        )}
         {cpuTurn && phase === 'aiming' && (
           <Text style={styles.hint}>{inkast ? 'CPUがクッブを投げ入れます…' : 'CPUがバトンで狙っています…'}</Text>
         )}
@@ -663,6 +674,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   notice: { backgroundColor: 'rgba(160,60,20,0.8)', fontWeight: '700' },
+  placer: { fontWeight: '700' },
   button: { backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 12, paddingHorizontal: 18, paddingVertical: 10 },
   primary: { backgroundColor: '#e0662f' },
   disabled: { opacity: 0.45 },

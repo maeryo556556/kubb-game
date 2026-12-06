@@ -26,6 +26,7 @@ import {
   KUBB_SIZE,
   PLAYER_BASELINE_Z,
   Projectile,
+  STAKES,
   ThrowSpread,
   previewTrajectory,
   spreadPreview,
@@ -33,7 +34,7 @@ import {
 import { applausePose, applauds } from '../game/applause';
 import { Character } from '../game/characters';
 import { KubbWorld } from '../game/KubbWorld';
-import type { Hit, Spot } from '../game/rules';
+import { Hit, PENALTY_CLEARANCE, Spot, penaltyKeepOut } from '../game/rules';
 import { GROUNDS, RollModel, STAGES, StageId } from '../game/stages';
 import { makeGroundTexture, TILE_METRES } from './groundTexture';
 import { KingModel } from './KingModel';
@@ -81,6 +82,8 @@ const PLACE_LOOK = new Vector3(0, 0, -COURT.length / 4);
 const PLACE_FROM = new Vector3(0, 0.88, 0.47).normalize();
 /** Room kept around the opponent half in that view, m. */
 const PLACE_MARGIN = 0.5;
+/** Where a penalty kubb may not be placed, around the king and each stake. */
+const KEEP_OUT_COLOR = '#e53935';
 /** The ground, for finding where on the court a point on screen lies. */
 const GROUND = new Plane(new Vector3(0, 1, 0), 0);
 
@@ -101,8 +104,9 @@ export interface SceneView {
   /** The match is left for the menu: the physics stands still until it is resumed. */
   paused: boolean;
   /**
-   * An inkast kubb that went out twice is being placed by hand: the camera looks down on the opponent
-   * half and the kubb is shown at `at`, once a spot is picked. Null otherwise.
+   * A penalty kubb (an inkast kubb that went out twice) is being placed by hand: the camera looks down on
+   * the opponent half, red circles mark where it may not stand, and the kubb is shown at `at`, once a spot
+   * is picked. Null otherwise.
    */
   placing: { at: Spot | null } | null;
 }
@@ -169,6 +173,8 @@ function Simulation({ world, view, onSettled, thrower, throwerOnScreen: throwerO
   const advantageLine = useRef<Object3D>(null);
   const inkastZone = useRef<Object3D>(null);
   const placedKubb = useRef<Object3D>(null);
+  /** One circle around the king and each stake, in `penaltyKeepOut` order. */
+  const keepOut = useRef<(Object3D | null)[]>([]);
   /** The camera and canvas size as of the last frame, for `groundAt`. */
   const screen = useRef<{ camera: Camera; size: { width: number; height: number } } | null>(null);
   const throwerBody = useRef<Group>(null);
@@ -228,6 +234,12 @@ function Simulation({ world, view, onSettled, thrower, throwerOnScreen: throwerO
       placedKubb.current.visible = placing?.at != null;
       if (placing?.at) placedKubb.current.position.set(placing.at.x, 0, placing.at.z);
     }
+    const keepOutAt = placing ? penaltyKeepOut(world.positionOf('king')) : [];
+    keepOut.current.forEach((o, i) => {
+      if (!o) return;
+      o.visible = placing !== null;
+      if (keepOutAt[i]) o.position.set(keepOutAt[i].x, 0, keepOutAt[i].z);
+    });
     const holding = world.state === 'holding';
     const shown = holding ? preview : null;
     const aim = shown?.aim ?? null;
@@ -318,7 +330,20 @@ function Simulation({ world, view, onSettled, thrower, throwerOnScreen: throwerO
         <planeGeometry args={[COURT.width, COURT.length / 2]} />
         <meshBasicMaterial color={THROW_KIND.inkast.color} transparent opacity={0.22} />
       </mesh>
-      {/* An inkast kubb being placed by hand, where the player picked, ringed so it stands out from above. */}
+      {/* While a penalty kubb is placed: the king and every stake, ringed by the area it may not stand in. */}
+      {Array.from({ length: STAKES.length + 1 }, (_, i) => (
+        <group key={`k${i}`} ref={(o) => void (keepOut.current[i] = o)} visible={false}>
+          <mesh rotation-x={-Math.PI / 2} position-y={0.0025} renderOrder={1}>
+            <circleGeometry args={[PENALTY_CLEARANCE, 40]} />
+            <meshBasicMaterial color={KEEP_OUT_COLOR} transparent opacity={0.35} depthWrite={false} />
+          </mesh>
+          <mesh rotation-x={-Math.PI / 2} position-y={0.003} renderOrder={1}>
+            <ringGeometry args={[PENALTY_CLEARANCE - 0.02, PENALTY_CLEARANCE, 40]} />
+            <meshBasicMaterial color={KEEP_OUT_COLOR} />
+          </mesh>
+        </group>
+      ))}
+      {/* A penalty kubb being placed by hand, where the placer picked, ringed so it stands out from above. */}
       <group ref={placedKubb} visible={false}>
         <mesh position-y={KUBB_SIZE.h / 2}>
           <boxGeometry args={[KUBB_SIZE.w, KUBB_SIZE.h, KUBB_SIZE.d]} />
@@ -622,14 +647,13 @@ function Court({ stage }: { stage: StageId }) {
       {[-COURT.width / 2, COURT.width / 2].map((x) => (
         <Line key={`v${x}`} x={x} z={0} w={LINE_WIDTH} d={COURT.length} color={colors.line} />
       ))}
-      {[-1, 1].flatMap((sx) =>
-        [-1, 1].map((sz) => (
-          <mesh key={`${sx}${sz}`} position={[(sx * COURT.width) / 2, 0.15, sz * halfL]}>
-            <cylinderGeometry args={[0.02, 0.02, 0.3, 8]} />
-            <meshStandardMaterial color={colors.line} />
-          </mesh>
-        )),
-      )}
+      {/* The stakes: one at each corner and one at each end of the centre line. */}
+      {STAKES.map(({ x, z }) => (
+        <mesh key={`${x}:${z}`} position={[x, 0.15, z]}>
+          <cylinderGeometry args={[0.02, 0.02, 0.3, 8]} />
+          <meshStandardMaterial color={colors.line} />
+        </mesh>
+      ))}
     </>
   );
 }

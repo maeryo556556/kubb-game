@@ -1,7 +1,7 @@
 // Match rules, free of physics and rendering. Positions are in the frame of the team to throw:
 // its own half is +Z, the half it throws at is -Z.
 
-import { BATON, BATONS_PER_TURN, COURT, KUBB_SIZE, PIECES, PLAYER_BASELINE_Z, Team } from './court';
+import { BATON, BATONS_PER_TURN, COURT, KUBB_SIZE, PIECES, PLAYER_BASELINE_Z, STAKES, Team } from './court';
 
 export type { Team };
 export const other = (t: Team): Team => (t === 0 ? 1 : 0);
@@ -146,7 +146,10 @@ export type InkastVerdict =
   | { kind: 'in'; at: Spot }
   /** Out on the first try: throw it again. */
   | { kind: 'retry' }
-  /** Out twice in a row: the thrower places it by hand anywhere in the opponent half (see `placeInkast`). */
+  /**
+   * Out twice in a row: a penalty kubb. The defending team places it by hand in its own half, clear of the
+   * king and the stakes (see `placePenaltyKubb`).
+   */
   | { kind: 'place' };
 
 const HALF_W = COURT.width / 2;
@@ -177,22 +180,82 @@ export function judgeInkast(rest: Spot, attempt: 1 | 2, occupied: readonly Spot[
 }
 
 /**
- * Where an inkast kubb placed by hand at `spot` is stood: the nearest spot whose footprint lies inside the
- * opponent half, nudged sideways off any piece in `occupied`. `clamped` says the chosen spot was outside it.
+ * How far a penalty kubb must stand from the king and from every stake: one baton length (issue #114,
+ * as the VM i Kubb and US national rules have it). Measured between centres.
  */
-export function placeInkast(spot: Spot, occupied: readonly Spot[]): { at: Spot; clamped: boolean } {
-  return { at: clearOf(spot, occupied), clamped: !inTargetHalf(spot) };
+export const PENALTY_CLEARANCE = BATON.length;
+
+/** The points a penalty kubb must keep PENALTY_CLEARANCE from: the king, standing at `king`, and every stake. */
+export function penaltyKeepOut(king: Spot): Spot[] {
+  return [king, ...STAKES];
 }
 
-/** Keeps the kubb's footprint on the court, then steps sideways until nothing is within MIN_GAP. */
-function clearOf(spot: Spot, occupied: readonly Spot[]): Spot {
-  const maxX = HALF_W - KUBB_SIZE.w / 2;
-  const z = Math.min(-KUBB_SIZE.d / 2, Math.max(-HALF_L + KUBB_SIZE.d / 2, spot.z));
-  const base = Math.min(maxX, Math.max(-maxX, spot.x));
+/** Whether a penalty kubb may stand at `spot`: its footprint inside the opponent half, clear of the king and the stakes. */
+export function penaltyAllowed(spot: Spot, king: Spot): boolean {
+  return (
+    Math.abs(spot.x) <= MAX_X + 1e-9 &&
+    spot.z <= MAX_Z + 1e-9 &&
+    spot.z >= MIN_Z - 1e-9 &&
+    penaltyKeepOut(king).every((p) => Math.hypot(spot.x - p.x, spot.z - p.z) >= PENALTY_CLEARANCE - 1e-9)
+  );
+}
+
+/**
+ * Where a penalty kubb the defenders picked `spot` for is stood: the nearest spot where `penaltyAllowed`, with
+ * the king at `king`, nudged sideways off any piece in `occupied` without leaving the allowed area.
+ * `clamped` says `spot` itself was not allowed and was moved.
+ */
+export function placePenaltyKubb(spot: Spot, occupied: readonly Spot[], king: Spot): { at: Spot; clamped: boolean } {
+  const allowed = (s: Spot) => penaltyAllowed(s, king);
+  return { at: clearOf(nearestAllowed(spot, king), occupied, allowed), clamped: !allowed(spot) };
+}
+
+/** Footprint of a kubb stood in the opponent half: the furthest its centre may be from the middle and the lines. */
+const MAX_X = HALF_W - KUBB_SIZE.w / 2;
+const MAX_Z = -KUBB_SIZE.d / 2;
+const MIN_Z = -HALF_L + KUBB_SIZE.d / 2;
+
+const toFootprint = (spot: Spot): Spot => ({
+  x: Math.min(MAX_X, Math.max(-MAX_X, spot.x)),
+  z: Math.min(MAX_Z, Math.max(MIN_Z, spot.z)),
+});
+
+/**
+ * The nearest spot to `spot` where a penalty kubb may stand: kept on the half, then pushed straight out of the
+ * circle around any keep-out point it falls in. The circles lie apart and the half is convex, so this settles.
+ */
+function nearestAllowed(spot: Spot, king: Spot): Spot {
+  let at = toFootprint(spot);
+  for (let i = 0; i < 8 && !penaltyAllowed(at, king); i++) {
+    for (const p of penaltyKeepOut(king)) {
+      const dx = at.x - p.x;
+      const dz = at.z - p.z;
+      const d = Math.hypot(dx, dz);
+      if (d >= PENALTY_CLEARANCE) continue;
+      // Right on the point: head for the middle of the half.
+      const [ux, uz] = d > 1e-9 ? [dx / d, dz / d] : unit(-p.x, -HALF_L / 2 - p.z);
+      const out = PENALTY_CLEARANCE + 1e-6;
+      at = toFootprint({ x: p.x + ux * out, z: p.z + uz * out });
+    }
+  }
+  return at;
+}
+
+function unit(x: number, z: number): [number, number] {
+  const d = Math.hypot(x, z);
+  return [x / d, z / d];
+}
+
+/**
+ * Keeps the kubb's footprint on the court, then steps sideways until nothing is within MIN_GAP, skipping
+ * any step that is not `allowed`.
+ */
+function clearOf(spot: Spot, occupied: readonly Spot[], allowed: (s: Spot) => boolean = () => true): Spot {
+  const { x: base, z } = toFootprint(spot);
   for (let i = 0; i < 40; i++) {
     const step = Math.ceil(i / 2) * MIN_GAP * (i % 2 === 0 ? 1 : -1);
     const x = base + step;
-    if (Math.abs(x) > maxX) continue;
+    if (Math.abs(x) > MAX_X || !allowed({ x, z })) continue;
     if (occupied.every((o) => Math.hypot(o.x - x, o.z - z) >= MIN_GAP)) return { x, z };
   }
   return { x: base, z };
