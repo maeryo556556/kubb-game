@@ -1,6 +1,6 @@
 import { Canvas, useFrame } from '@react-three/fiber/native';
 import { useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Group } from 'three';
 
 import { CHARACTER_LIST, CHARACTERS, Character, CharacterId, SQUAD_SIZE, Squad, fillSquad } from '../game/characters';
@@ -13,6 +13,8 @@ import { ThrowerModel, ThrowerRig } from './ThrowerModel';
 const DEMO_PERIOD_S = 2.6;
 const DEMO_HOLD_S = 1.1;
 const PREVIEW_SIZE = 150;
+/** How long a character is held before their ratings open instead of picking them. */
+const LONG_PRESS_MS = 400;
 
 interface Props {
   /** Teams that people pick for, in order; any other team gets a squad picked for it. */
@@ -31,6 +33,8 @@ export function CharacterSelect({ pickers, teamName, teamColor, onDone, onBack }
   const [squad, setSquad] = useState<CharacterId[]>([]);
   /** Shown in the preview: the character last tapped. */
   const [shown, setShown] = useState<CharacterId>(CHARACTER_LIST[0].id);
+  /** The character whose ratings are open, after a long press. */
+  const [detail, setDetail] = useState<CharacterId | null>(null);
   const team = pickers[done.length];
   const color = teamColor[team];
   const full = squad.length === SQUAD_SIZE;
@@ -64,7 +68,7 @@ export function CharacterSelect({ pickers, teamName, teamColor, onDone, onBack }
         <Text style={{ color }}>{teamName[team]}</Text>のチーム
       </Text>
       <Text style={styles.sub}>
-        {SQUAD_SIZE}人選んでください。選んだ順に1本ずつ投げます。能力値の合計はみんな同じです
+        {SQUAD_SIZE}人選んでください。選んだ順に1本ずつ投げます。長押しで能力値を見られます
       </Text>
       <View style={styles.previewRow}>
         <View style={styles.preview}>
@@ -90,7 +94,6 @@ export function CharacterSelect({ pickers, teamName, teamColor, onDone, onBack }
           })}
         </View>
       </View>
-      <StatsPanel name={CHARACTERS[shown].name} stats={CHARACTERS[shown].stats} color={color} />
       <View style={styles.choices}>
         {CHARACTER_LIST.map((c) => {
           const at = squad.indexOf(c.id);
@@ -99,6 +102,9 @@ export function CharacterSelect({ pickers, teamName, teamColor, onDone, onBack }
               key={c.id}
               style={[styles.choice, at >= 0 && { borderColor: color }, at < 0 && full && styles.unavailable]}
               onPress={() => toggle(c.id)}
+              onLongPress={() => setDetail(c.id)}
+              delayLongPress={LONG_PRESS_MS}
+              accessibilityHint="長押しで能力値を表示"
             >
               <View style={[styles.swatch, { backgroundColor: c.colors.body, borderColor: c.colors.headwear }]} />
               <Text style={styles.choiceText} numberOfLines={1}>
@@ -123,7 +129,31 @@ export function CharacterSelect({ pickers, teamName, teamColor, onDone, onBack }
           </Pressable>
         )}
       </View>
+      {detail && <StatsPopup character={CHARACTERS[detail]} color={color} onClose={() => setDetail(null)} />}
     </View>
+  );
+}
+
+/** A character's ratings over the select, closed by its button or a tap outside it. */
+function StatsPopup({ character, color, onClose }: { character: Character; color: string; onClose: () => void }) {
+  return (
+    <Modal transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="能力値を閉じる">
+        {/* A press on the panel itself stays on it rather than reaching the backdrop. */}
+        <Pressable style={styles.popup} onPress={() => {}}>
+          <View style={styles.popupHeader}>
+            <View
+              style={[styles.swatch, { backgroundColor: character.colors.body, borderColor: character.colors.headwear }]}
+            />
+            <Text style={styles.popupTitle}>{character.name}</Text>
+          </View>
+          <StatsPanel name={character.name} stats={character.stats} color={color} />
+          <Pressable style={styles.button} onPress={onClose}>
+            <Text style={styles.buttonText}>閉じる</Text>
+          </Pressable>
+        </Pressable>
+      </Pressable>
+    </Modal>
   );
 }
 
@@ -205,6 +235,18 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: '#9fd3f5',
   },
+  backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.5)' },
+  popup: {
+    backgroundColor: 'rgba(20,20,20,0.95)',
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 18,
+    alignItems: 'center',
+    gap: 12,
+    width: 300,
+  },
+  popupHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  popupTitle: { color: '#fff', fontSize: 20, fontWeight: '900' },
   stats: { alignSelf: 'stretch', gap: 3, paddingHorizontal: 8 },
   statRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   statName: { color: '#fff', fontSize: 11, fontWeight: '700', width: 64 },
