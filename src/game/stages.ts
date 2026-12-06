@@ -85,12 +85,15 @@ export const GROUNDS: Record<GroundId, Ground> = {
 export const STAGE_IDS = ['tachikawa', 'gotland', 'snowfield', 'garden'] as const;
 export type StageId = (typeof STAGE_IDS)[number];
 
+/** The countries the stages are in; each has its flag drawn in `CountryFlag`. */
+export type Country = 'Japan' | 'Sweden' | 'Norway';
+
 export interface Stage {
   id: StageId;
   /** A real place whose ground and scenery the stage takes after, e.g. 「立川・昭和記念公園」. */
   place: string;
-  /** In English, as it follows the place: 「… in Japan」. */
-  country: string;
+  /** In English, as the stage select card shows it after the place: 「… in Japan」. */
+  country: Country;
   /** The ground the court is laid on here. */
   ground: GroundId;
   sky: string;
@@ -126,11 +129,6 @@ export const STAGES: Record<StageId, Stage> = {
     sky: '#f3dcc0',
   },
 };
-
-/** How a stage is named wherever it is shown: 「立川・昭和記念公園 in Japan」. */
-export function stageName(stage: Stage): string {
-  return `${stage.place} in ${stage.country}`;
-}
 
 export const STAGE_LIST: readonly Stage[] = STAGE_IDS.map((id) => STAGES[id]);
 

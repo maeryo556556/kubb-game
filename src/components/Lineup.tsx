@@ -3,6 +3,8 @@ import { StyleSheet, Text, View } from 'react-native';
 import { CHARACTERS, Squad } from '../game/characters';
 import { lineup } from '../game/formation';
 import { Team } from '../game/rules';
+import { Stage } from '../game/stages';
+import { CountryFlag } from './CountryFlag';
 import { InkastMark } from './HudIcons';
 import { Pressable } from './TapPressable';
 
@@ -14,8 +16,8 @@ interface Props {
   squads: Record<Team, Squad>;
   teamName: Record<Team, string>;
   teamColor: Record<Team, string>;
-  /** Where the match is played, shown under the title. */
-  place: string;
+  /** Where the match is played, shown under the title: the place, then its country's flag. */
+  stage: Stage;
   onStart: () => void;
   onBack: () => void;
 }
@@ -24,13 +26,16 @@ interface Props {
  * Both teams side by side before the match (issue #96): each one's members in throwing order, with who
  * throws every kubb in marked. The match starts from here.
  */
-export function Lineup({ squads, teamName, teamColor, place, onStart, onBack }: Props) {
+export function Lineup({ squads, teamName, teamColor, stage, onStart, onBack }: Props) {
   return (
     <View style={styles.card}>
       <Text style={styles.title}>対戦メンバー</Text>
-      <Text style={styles.sub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-        {place}
-      </Text>
+      <View style={styles.place}>
+        <Text style={[styles.sub, styles.placeName]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+          {stage.place}
+        </Text>
+        <CountryFlag country={stage.country} />
+      </View>
       <View style={styles.teams}>
         {TEAMS.map((team) => (
           <View key={team} style={styles.team} testID={`lineup-${team}`}>
@@ -66,7 +71,6 @@ export function Lineup({ squads, teamName, teamColor, place, onStart, onBack }: 
         <InkastMark />
         <Text style={styles.legendText}>インカスト担当（クッブを投げ入れる人）</Text>
       </View>
-      <Text style={styles.sub}>バトンは番号順に1人1本ずつ投げます</Text>
       <View style={styles.row}>
         <Pressable style={styles.button} onPress={onBack}>
           <Text style={styles.buttonText}>メンバーを変える</Text>
@@ -91,6 +95,8 @@ const styles = StyleSheet.create({
   },
   title: { color: '#fff', fontSize: 22, fontWeight: '900' },
   sub: { color: '#fff', fontSize: 13, textAlign: 'center' },
+  place: { flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '100%' },
+  placeName: { flexShrink: 1 },
   teams: { flexDirection: 'row', gap: 10, alignSelf: 'stretch' },
   team: { flex: 1, gap: 4, padding: 8, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.06)' },
   header: {
