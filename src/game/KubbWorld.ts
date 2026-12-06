@@ -15,6 +15,7 @@ import {
   launchVelocity,
   throwOrigin,
 } from './court';
+import { PEBBLE, Pebble } from './pebbles';
 import { DEFAULT_STAGE, GROUNDS, Ground, RollModel, STAGES } from './stages';
 import { STANDARD_STATS, Stats, deflectionFactor, hitFactor, inkastRollFactor } from './stats';
 
@@ -40,10 +41,10 @@ const HALF_TURN = new CANNON.Quaternion(0, 1, 0, 0);
 const INKAST_SPIN = THROW.spin * 0.5;
 
 /**
- * Collision groups. A kubb thrown in collides with the ground only: it passes through the other pieces, so
- * it never fells, pushes or is stopped by a kubb standing on the field. Everything else collides with all.
+ * Collision groups. A kubb thrown in collides with the ground and the pebbles only: it passes through the other
+ * pieces, so it never fells, pushes or is stopped by a kubb standing on the field. Everything else collides with all.
  */
-const GROUP = { piece: 1, ground: 2, inkast: 4 } as const;
+const GROUP = { piece: 1, ground: 2, inkast: 4, pebble: 8 } as const;
 const ALL = -1;
 /** cannon-es's default, which the pieces keep on the field. */
 const PIECE_ANGULAR_DAMPING = 0.01;
@@ -57,6 +58,9 @@ const INKAST_BOUNCE = 0.3;
 const INKAST_SPIN_FLOOR = 2;
 const INKAST_SPIN_RADIUS = 0.15;
 const INKAST_ANGULAR_DAMPING = 0.3;
+
+/** Wood striking stone: a little livelier than wood on wood, and it slips. */
+const STONE_CONTACT = { friction: 0.25, restitution: 0.35 } as const;
 
 export interface Piece {
   spec: PieceSpec;
@@ -93,6 +97,9 @@ export interface Spot {
   z: number;
 }
 
+/** A pebble where it lies on the court, `y` being the height of the stone's centre (below the ground). */
+export type LaidPebble = Pebble & { y: number };
+
 /**
  * The physics side of the game. React components read body transforms each frame and call the
  * throw/reset methods; nothing here knows about rendering or the rules.
@@ -104,6 +111,9 @@ export class KubbWorld {
   readonly world: CANNON.World;
   readonly pieces: Piece[];
   readonly baton: CANNON.Body;
+  /** Pebbles on the court, each fixed in place, as `setPebbles` laid them; positions turn with `flip`. */
+  private stones: { pebble: Pebble; body: CANNON.Body }[] = [];
+  private readonly stone: CANNON.Material;
 
   private readonly byId: Map<string, Piece>;
   private readonly kubbBodies: Set<CANNON.Body>;
@@ -163,6 +173,9 @@ export class KubbWorld {
     this.world.addContactMaterial(
       new CANNON.ContactMaterial(wood, wood, { friction: 0.3, restitution: 0.2 }),
     );
+    this.stone = new CANNON.Material('stone');
+    this.world.addContactMaterial(new CANNON.ContactMaterial(this.stone, wood, STONE_CONTACT));
+    this.world.addContactMaterial(new CANNON.ContactMaterial(this.stone, this.inkastWood, STONE_CONTACT));
 
     this.groundBody = new CANNON.Body({
       type: CANNON.Body.STATIC,
@@ -512,7 +525,7 @@ export class KubbWorld {
     body.material = this.inkastWood;
     body.angularDamping = INKAST_ANGULAR_DAMPING;
     body.collisionFilterGroup = GROUP.inkast;
-    body.collisionFilterMask = GROUP.ground;
+    body.collisionFilterMask = GROUP.ground | GROUP.pebble;
     this.inkastTouched = false;
     this.launch(aim, INKAST_SPIN);
   }
@@ -632,11 +645,39 @@ export class KubbWorld {
     return { x, z };
   }
 
-  /** Where every piece on the field is, standing or not, except `except`. */
+  /** Where every piece on the field is, standing or not, except `except`, and every pebble: no kubb is stood on one. */
   occupiedSpots(except?: string): Spot[] {
-    return this.onField()
-      .filter((p) => p.spec.id !== except)
-      .map((p) => this.positionOf(p.spec.id));
+    return [
+      ...this.onField()
+        .filter((p) => p.spec.id !== except)
+        .map((p) => this.positionOf(p.spec.id)),
+      ...this.stones.map(({ body: { position: p } }) => ({ x: p.x, z: p.z })),
+    ];
+  }
+
+  /** The pebbles on the court, where they lie in the frame of the team to throw; `y` is the stone's centre. */
+  get pebbles(): LaidPebble[] {
+    return this.stones.map(({ pebble, body: { position: p } }) => ({ ...pebble, x: p.x, y: p.y, z: p.z }));
+  }
+
+  /**
+   * Lays `pebbles` on the court in the frame of the team to throw, in place of any there before. Each is a stone
+   * sunk part way into the ground that never moves: a baton or kubb that meets it bounces off or is turned aside.
+   */
+  setPebbles(pebbles: readonly Pebble[]): void {
+    for (const { body } of this.stones) this.world.removeBody(body);
+    this.stones = pebbles.map((pebble) => {
+      const body = new CANNON.Body({
+        type: CANNON.Body.STATIC,
+        material: this.stone,
+        shape: new CANNON.Sphere(pebble.radius),
+        collisionFilterGroup: GROUP.pebble,
+        collisionFilterMask: ALL,
+      });
+      body.position.set(pebble.x, -pebble.radius * PEBBLE.sunk, pebble.z);
+      this.world.addBody(body);
+      return { pebble, body };
+    });
   }
 
   /** Takes a kubb off the field. */
@@ -658,6 +699,10 @@ export class KubbWorld {
 
   /** Turns the field half a turn, into the frame of the other team. */
   flip(): void {
+    for (const { body } of this.stones) {
+      body.position.set(-body.position.x, body.position.y, -body.position.z);
+      body.aabbNeedsUpdate = true;
+    }
     for (const body of [...this.pieces.map((p) => p.body), this.baton]) {
       const turn = (v: CANNON.Vec3) => v.set(-v.x, v.y, -v.z);
       turn(body.position);

@@ -1,5 +1,6 @@
 import { Aim, BATONS_PER_TURN, PLAYER_BASELINE_Z, Team, ThrowSpread, throwDistance } from './court';
 import { KubbWorld, Spot } from './KubbWorld';
+import { Pebble, scatterPebbles } from './pebbles';
 import {
   Falls,
   Hit,
@@ -155,13 +156,18 @@ export class Match {
     this.changed();
   }
 
-  restart(): void {
-    this.load({ rules: newMatch(), moved: {}, off: [] });
+  /**
+   * Starts a new match from the opening position, with 0 to 2 pebbles strewn on the court by `random` (issue #103).
+   * They stay where they lie for the whole match, for both teams.
+   */
+  restart(random: () => number = Math.random): void {
+    this.load({ rules: newMatch(), moved: {}, off: [] }, scatterPebbles(random));
   }
 
-  /** Sets the field up as `position` says and starts the turn of the team to move from it. */
-  load(position: Position): void {
+  /** Sets the field up as `position` says, with `pebbles` on the court, and starts the turn of the team to move from it. */
+  load(position: Position, pebbles: readonly Pebble[] = []): void {
     this.world.resetAll();
+    this.world.setPebbles(pebbles);
     for (const [id, at] of Object.entries(position.moved)) this.world.standKubb(id, at);
     for (const id of position.off) this.world.park(id);
     this.rules = position.rules;
