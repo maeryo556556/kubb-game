@@ -91,7 +91,7 @@ export default function App() {
   const [mode, setMode] = useState<Mode | null>(null);
   /**
    * Whether the menu is open over the match. Opening it leaves the match as it is, paused, so
-   * 試合に戻る can pick it up again; only choosing a mode starts a new one.
+   * ゲームに戻る can pick it up again; abandoning it goes back to the title menu (issue #116).
    */
   const [menuOpen, setMenuOpen] = useState(true);
   const lesson = practice && LESSONS[practice.step];
@@ -260,8 +260,21 @@ export default function App() {
     if (cast) review(cast);
   };
   const toMenu = () => setMenuOpen(true);
-  /** The menu and the screens that set a match up; the 「？」 button shows only on these, never in play or on the result. */
+  /** Throws the match away and goes back to the title menu, as it was before any mode was chosen. */
+  const abandon = () => {
+    game.restart();
+    setMode(null);
+    setStageChosen(false);
+    setCast(null);
+    setPicked(null);
+    setReviewing(false);
+    setThrownPower(null);
+    setMenuOpen(true);
+  };
+  /** The menu and the screens that set a match up: the menu tune plays and the HUD's buttons step aside. */
   const preGame = !practice && (menuOpen || (mode !== null && cast === null));
+  /** The 「？」 button: only before a match, never in play, on the menu opened during one (issue #116), or on the result. */
+  const helpShown = preGame && !(menuOpen && resumable);
   const pickStage = (next: StageId) => {
     setStage(next);
     match.world.setGround(GROUNDS[STAGES[next].ground]);
@@ -551,41 +564,49 @@ export default function App() {
         <View style={styles.resultLayer}>
           <View style={styles.resultCard}>
             <Text style={styles.resultTitle}>Kubb</Text>
-            {resumable && (
-              <Pressable style={[styles.button, styles.menuButton, styles.resume]} onPress={() => setMenuOpen(false)}>
-                <Text style={styles.buttonText}>試合に戻る</Text>
-                <Text style={styles.menuSub}>
-                  {mode === 'cpu' ? 'CPU対戦' : '2人対戦'}・ターン {rules.turnNumber}の続きから
-                </Text>
-              </Pressable>
+            {resumable ? (
+              // During a match the menu only goes back to it or abandons it (issue #116).
+              <>
+                <Pressable style={[styles.button, styles.menuButton, styles.resume]} onPress={() => setMenuOpen(false)}>
+                  <Text style={styles.buttonText}>ゲームに戻る</Text>
+                  <Text style={styles.menuSub}>
+                    {mode === 'cpu' ? 'CPU対戦' : '2人対戦'}・ターン {rules.turnNumber}の続きから
+                  </Text>
+                </Pressable>
+                <Pressable style={[styles.button, styles.menuButton]} onPress={abandon}>
+                  <Text style={[styles.buttonText, styles.centered]}>ゲームを中断し新しいゲームを始める</Text>
+                  <Text style={styles.menuSub}>この試合は破棄され、最初の画面に戻ります</Text>
+                </Pressable>
+              </>
+            ) : (
+              <>
+                <Text style={styles.resultSub}>対戦モードを選んでください</Text>
+                <Pressable style={[styles.button, styles.menuButton, styles.primary]} onPress={() => choose('cpu')}>
+                  <Text style={styles.buttonText}>CPU対戦</Text>
+                  <Text style={styles.menuSub}>あなたが先手、CPUが後手</Text>
+                </Pressable>
+                <Pressable
+                  style={[styles.button, styles.menuButton, { backgroundColor: TEAM_COLOR[1] }]}
+                  onPress={() => choose('versus')}
+                >
+                  <Text style={styles.buttonText}>2人対戦</Text>
+                  <Text style={styles.menuSub}>1台の端末を交互に渡して遊ぶ</Text>
+                </Pressable>
+                <Pressable style={[styles.button, styles.menuButton]} onPress={() => setSoundOpen(true)}>
+                  <Text style={styles.buttonText}>サウンド設定</Text>
+                  <Text style={styles.menuSub}>
+                    {sound.muted
+                      ? 'ミュート中'
+                      : `BGM ${Math.round(sound.music * 100)}%・効果音 ${Math.round(sound.effects * 100)}%`}
+                  </Text>
+                </Pressable>
+              </>
             )}
-            <Text style={styles.resultSub}>
-              {resumable ? '新しく始める場合は対戦モードを選んでください' : '対戦モードを選んでください'}
-            </Text>
-            <Pressable style={[styles.button, styles.menuButton, styles.primary]} onPress={() => choose('cpu')}>
-              <Text style={styles.buttonText}>CPU対戦</Text>
-              <Text style={styles.menuSub}>あなたが先手、CPUが後手</Text>
-            </Pressable>
-            <Pressable
-              style={[styles.button, styles.menuButton, { backgroundColor: TEAM_COLOR[1] }]}
-              onPress={() => choose('versus')}
-            >
-              <Text style={styles.buttonText}>2人対戦</Text>
-              <Text style={styles.menuSub}>1台の端末を交互に渡して遊ぶ</Text>
-            </Pressable>
-            <Pressable style={[styles.button, styles.menuButton]} onPress={() => setSoundOpen(true)}>
-              <Text style={styles.buttonText}>サウンド設定</Text>
-              <Text style={styles.menuSub}>
-                {sound.muted
-                  ? 'ミュート中'
-                  : `BGM ${Math.round(sound.music * 100)}%・効果音 ${Math.round(sound.effects * 100)}%`}
-              </Text>
-            </Pressable>
           </View>
         </View>
       )}
 
-      {preGame && (
+      {helpShown && (
         <View style={styles.helpCorner}>
           <HelpButton onPress={() => practise(0)} />
         </View>
@@ -705,5 +726,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 10 },
   menuButton: { alignSelf: 'stretch', alignItems: 'center' },
   menuSub: { color: '#fff', fontSize: 12, marginTop: 2 },
+  centered: { textAlign: 'center' },
   resultSub: { color: '#fff', fontSize: 15, textAlign: 'center' },
 });
