@@ -1,29 +1,36 @@
-import { memo } from 'react';
+import { memo, useLayoutEffect, useRef } from 'react';
+import { Group } from 'three';
 
 import { GROUNDS, STAGES, StageId } from '../game/stages';
 import { Garden } from './scenery/Garden';
 import { Gotland } from './scenery/Gotland';
 import { Park } from './scenery/Park';
 import { Snowfield } from './scenery/Snowfield';
+import { bake } from './bake';
 
 /**
  * What surrounds the court at each place. Pure decoration: none of it takes part in the physics.
  * The camera always looks from the thrower toward -Z, so the far side is where most of the detail is.
+ * It holds still, so it is baked once laid out (issue #142).
  */
 export const Scenery = memo(function Scenery({ stage }: { stage: StageId }) {
   const { sky, ground } = STAGES[stage];
   const Place = PLACES[stage];
+  const root = useRef<Group>(null);
+  useLayoutEffect(() => bake(root.current!), [stage]);
   return (
     <>
       {/* Haze in the sky's colour, so the distance fades into it; it starts well beyond the court. */}
       <fog attach="fog" args={[sky, FOG.near, FOG.far]} />
-      {/* Ground beyond the court's outfield, out to where the haze swallows it, so it has no edge. */}
-      <mesh rotation-x={-Math.PI / 2} position-y={-0.01}>
-        <circleGeometry args={[FOG.far, 24]} />
-        <meshStandardMaterial color={GROUNDS[ground].colors.outfield} />
-      </mesh>
-      <Clouds />
-      <Place />
+      <group ref={root}>
+        {/* Ground beyond the court's outfield, out to where the haze swallows it, so it has no edge. */}
+        <mesh rotation-x={-Math.PI / 2} position-y={-0.01}>
+          <circleGeometry args={[FOG.far, 24]} />
+          <meshStandardMaterial color={GROUNDS[ground].colors.outfield} />
+        </mesh>
+        <Clouds />
+        <Place />
+      </group>
     </>
   );
 });

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { DataTexture, Group, RepeatWrapping, RGBAFormat, SRGBColorSpace } from 'three';
 
 import { COURT } from '../../game/court';
+import { MOVES } from '../bake';
 
 /** [x, z, scale, colour] of the maples, turned red and gold. */
 const MAPLES: readonly [number, number, number, string][] = [
@@ -181,7 +182,7 @@ function DryGarden() {
   );
 }
 
-/** Koi circling the pond just under the surface, each on its own loop. */
+/** Koi circling the pond just under the surface, each on its own loop: each fish `MOVES`. */
 function Koi() {
   const fish = useRef<(Group | null)[]>([]);
   useFrame(({ clock }) => {
@@ -202,7 +203,7 @@ function Koi() {
   return (
     <>
       {KOI.map(([, , start, color, patch], i) => (
-        <group key={start} ref={(g) => void (fish.current[i] = g)}>
+        <group key={start} ref={(g) => void (fish.current[i] = g)} userData={MOVES}>
           <mesh scale={[0.24, 0.04, 0.08]}>
             <sphereGeometry args={[1, 10, 6]} />
             <meshStandardMaterial color={color} />

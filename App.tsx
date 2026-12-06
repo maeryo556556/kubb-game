@@ -6,7 +6,7 @@ import { useGameAudio } from './src/audio/useGameAudio';
 import { CharacterSelect } from './src/components/CharacterSelect';
 import { HitEffect } from './src/components/HitEffect';
 import { Lineup } from './src/components/Lineup';
-import { BatonIcons, InkastIcons, KubbIcons } from './src/components/HudIcons';
+import { BatonIcons, InkastIcons, KubbIcons, kubbsIn } from './src/components/HudIcons';
 import { GroundAt, KubbScene, SceneView, Spectator, ThrowerOnScreen } from './src/components/KubbScene';
 import { PitchControl } from './src/components/PitchControl';
 import { PlaceOnCourt } from './src/components/PlaceOnCourt';
@@ -257,7 +257,8 @@ export default function App() {
     game.restart();
     if (cast) review(cast);
   };
-  const toMenu = () => setMenuOpen(true);
+  const toMenu = useCallback(() => setMenuOpen(true), []);
+  const openSettings = useCallback(() => setSettingsOpen(true), []);
   /** Throws the match away and goes back to the title menu, as it was before any mode was chosen. */
   const abandon = () => {
     game.restart();
@@ -365,8 +366,8 @@ export default function App() {
               <BatonIcons left={rules.batonsLeft} total={BATONS_PER_TURN} />
             )}
             <View style={[styles.hudSection, styles.hudDivider]}>
-              <KubbIcons rules={rules} team={0} label={label.half[0]} color={TEAM_COLOR[0]} />
-              <KubbIcons rules={rules} team={1} label={label.half[1]} color={TEAM_COLOR[1]} />
+              <KubbIcons {...kubbsIn(rules, 0)} label={label.half[0]} color={TEAM_COLOR[0]} />
+              <KubbIcons {...kubbsIn(rules, 1)} label={label.half[1]} color={TEAM_COLOR[1]} />
             </View>
           </View>
         </View>
@@ -549,7 +550,7 @@ export default function App() {
       {/* The practice has its own panel up here; everywhere else ⚙ opens the settings (issue #126). */}
       {!practice && (
         <View style={styles.corner}>
-          <RoundButton icon="settings" onPress={() => setSettingsOpen(true)} />
+          <RoundButton icon="settings" onPress={openSettings} />
           {helpShown && <RoundButton icon="help" onPress={() => practise(0)} />}
           {/* Before a match the menu is already up; in play or on the result ☰ opens it. */}
           {!preGame && <RoundButton icon="menu" onPress={toMenu} />}
