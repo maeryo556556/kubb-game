@@ -31,7 +31,7 @@ import {
 import { Match } from './src/game/Match';
 import { Spot, Team, TEAM_NAME, other } from './src/game/rules';
 import { chooseWatchers } from './src/game/spectators';
-import { DEFAULT_STAGE, GROUNDS, STAGES, StageId, stageName } from './src/game/stages';
+import { DEFAULT_STAGE, GROUNDS, STAGES, StageId } from './src/game/stages';
 import { LESSONS, progress as judge } from './src/game/tutorial';
 import { useCpuPlayer } from './src/hooks/useCpuPlayer';
 
@@ -507,7 +507,7 @@ export default function App() {
               squads={picked}
               teamName={label.team}
               teamColor={TEAM_COLOR}
-              place={stageName(STAGES[stage])}
+              stage={STAGES[stage]}
               onStart={start}
               onBack={() => setReviewing(false)}
             />
