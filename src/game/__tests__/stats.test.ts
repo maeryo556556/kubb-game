@@ -368,11 +368,10 @@ describe('inkast', () => {
     return low;
   }
 
-  /** How far b0 rolls on after first touching the ground, thrown straight in. */
-  function rolled(stats: Stats, ground: GroundId = 'grass'): number {
+  /** How far b0 rolls on after first touching the ground, thrown straight in with `aim`. */
+  function rolled(stats: Stats, ground: GroundId, aim: Aim): number {
     const m = inkastMatch(stats, ground);
     const body = m.world.piece('b0').body;
-    const aim = { x: 1.5, yaw: 0, pitch: 5 * DEG, power: 0.4 };
     m.world.standAt(aim.x);
     m.throw(aim);
     let landed: { x: number; z: number } | null = null;
@@ -384,23 +383,36 @@ describe('inkast', () => {
     throw new Error('the inkast kubb never came to rest');
   }
 
+  /**
+   * A tumbling kubb is chaotic: one that comes down on an edge rather than a face can roll half as far, so a single
+   * throw says little about a rating (issue #129). Average the same spread of nine throws as `inkast.test.ts` does.
+   */
+  const AIMS: Aim[] = [1.2, 1.5, 1.8].flatMap((x) => [0.38, 0.4, 0.42].map((power) => ({ x, yaw: 0, pitch: 5 * DEG, power })));
+  const meanRoll = (stats: Stats, ground: GroundId = 'grass') =>
+    AIMS.reduce((sum, aim) => sum + rolled(stats, ground, aim), 0) / AIMS.length;
+
   test('rolls 15% less a point: ×0.7 at 5, ×1.3 at 1', () => {
     expect(inkastRollFactor(rated({ inkast: 3 }), 'grass')).toBe(1);
     expect(inkastRollFactor(rated({ inkast: 5 }), 'grass')).toBeCloseTo(0.7, 10);
     expect(inkastRollFactor(rated({ inkast: 1 }), 'grass')).toBeCloseTo(1.3, 10);
   });
 
-  test('the more backspin, the shorter the roll after landing', () => {
-    const tight = rolled(rated({ inkast: 5 }));
-    const standard = rolled(STANDARD_STATS);
-    const loose = rolled(rated({ inkast: 1 }));
-    expect(tight).toBeLessThan(standard);
-    expect(standard).toBeLessThan(loose);
-  });
+  test('on the court the kubb rolls as far as the rating says: ×1.3 at 1, ×0.7 at 5', () => {
+    const standard = meanRoll(STANDARD_STATS);
+    expect(meanRoll(rated({ inkast: 1 })) / standard).toBeCloseTo(1.3, 1);
+    expect(meanRoll(rated({ inkast: 5 })) / standard).toBeCloseTo(0.7, 1);
+  }, 60_000);
 
-  test('rolls shorter on the thrower’s favorite ground', () => {
-    expect(rolled(rated({ favorite: 'sand' }), 'sand')).toBeLessThan(rolled(STANDARD_STATS, 'sand'));
-  });
+  test.each(['sand', 'snow'] as const)('on the court the kubb rolls ×0.9 on the thrower’s favorite ground (%s)', (ground) => {
+    const fan = rated({ favorite: ground });
+    expect(meanRoll(fan, ground) / meanRoll(STANDARD_STATS, ground)).toBeCloseTo(0.9, 1);
+    expect(meanRoll(fan, 'grass')).toBe(meanRoll(STANDARD_STATS, 'grass'));
+  }, 60_000);
+
+  test('rating and favorite ground multiply: inkast 5 on the favorite ground rolls ×0.63', () => {
+    const ratio = meanRoll(rated({ inkast: 5, favorite: 'soil' }), 'soil') / meanRoll(STANDARD_STATS, 'soil');
+    expect(ratio).toBeCloseTo(0.63, 1);
+  }, 60_000);
 
   test('the predicted roll, which the preview and the CPU use, shrinks with it', () => {
     const keep = (stats: Stats) => inkastMatch(stats).world.roll.keep;
