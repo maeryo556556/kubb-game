@@ -44,7 +44,7 @@ export const RoundButton = memo(function RoundButton({ icon, onPress }: Props) {
         </View>
       ) : (
         // U+FE0E asks for the plain glyph rather than the emoji.
-        <Text style={styles.mark}>⚙︎</Text>
+        <Text style={styles.gear}>⚙︎</Text>
       )}
     </Pressable>
   );
@@ -65,7 +65,9 @@ const styles = StyleSheet.create({
   pill: { width: 'auto', paddingLeft: 10, paddingRight: 14 },
   pillContent: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   pillText: { color: '#fff', fontSize: 15, fontWeight: '800' },
-  mark: { color: '#fff', fontSize: 20, fontWeight: '800' },
+  mark: { color: '#fff', fontSize: 22, fontWeight: '800' },
+  // The ⚙ glyph sits small in its em box, so it is set larger to fill the button like the ☰ and the ？ (issue #141).
+  gear: { color: '#fff', fontSize: 28, lineHeight: 32, fontWeight: '800' },
   bars: { gap: 4 },
-  bar: { width: 18, height: 2.5, borderRadius: 1.25, backgroundColor: '#fff' },
+  bar: { width: 20, height: 3, borderRadius: 1.5, backgroundColor: '#fff' },
 });
