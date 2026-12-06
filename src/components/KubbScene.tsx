@@ -38,6 +38,7 @@ import { Character } from '../game/characters';
 import { KubbWorld } from '../game/KubbWorld';
 import { Hit, PENALTY_CLEARANCE, Spot, penaltyKeepOut } from '../game/rules';
 import { GROUNDS, RollModel, STAGES, StageId } from '../game/stages';
+import { bake } from './bake';
 import { makeGroundTexture, TILE_METRES } from './groundTexture';
 import { KingModel } from './KingModel';
 import { Pebbles } from './Pebbles';
@@ -147,7 +148,12 @@ interface Props {
 
 export function KubbScene(props: Props) {
   return (
-    <Canvas camera={{ position: START_CAMERA.toArray(), fov: FOV, near: 0.05, far: 100 }}>
+    <Canvas
+      camera={{ position: START_CAMERA.toArray(), fov: FOV, near: 0.05, far: 100 }}
+      // The scene itself never moves: left to work out its transform each frame, it would have the world transform
+      // of everything in it worked out again too, baked parts included (issue #142).
+      onCreated={({ scene }) => void (scene.matrixAutoUpdate = false)}
+    >
       <color attach="background" args={[STAGES[props.stage].sky]} />
       <ambientLight intensity={0.6} />
       <directionalLight position={[4, 8, 5]} intensity={1.4} />
@@ -571,10 +577,12 @@ const WATCHED = { x: 0, z: 0 } as const;
 /**
  * The few of the opponent team watching, each where they stand and facing the middle of the court with arms
  * folded. Each new hit worth applause has them unfold their arms and clap for a moment, then fold them again.
- * They have no bodies in the physics.
+ * They have no bodies in the physics. Where they stand holds still, so it is baked (issue #142).
  */
 const Spectators = memo(function Spectators({ team, hit }: { team: readonly Spectator[]; hit: Hit | null }) {
   const rigs = useRef<(ThrowerRig | null)[]>([]);
+  const root = useRef<Group>(null);
+  useLayoutEffect(() => bake(root.current!), [team]);
   /** The hit last seen, and the clock time it was applauded from, or null while not applauding. */
   const seen = useRef<Hit | null>(null);
   const cheeredAt = useRef<number | null>(null);
@@ -588,7 +596,7 @@ const Spectators = memo(function Spectators({ team, hit }: { team: readonly Spec
     for (const rig of rigs.current) rig?.watch(pose);
   });
   return (
-    <>
+    <group ref={root}>
       {team.map(({ character, x, z }, i) => (
         <group
           key={`${i}:${character.id}`}
@@ -599,7 +607,7 @@ const Spectators = memo(function Spectators({ team, hit }: { team: readonly Spec
           <ThrowerModel character={character} rig={(r) => void (rigs.current[i] = r)} />
         </group>
       ))}
-    </>
+    </group>
   );
 });
 
@@ -658,8 +666,11 @@ const Court = memo(function Court({ stage }: { stage: StageId }) {
     },
     [textures],
   );
+  // It holds still: baked once laid out (issue #142).
+  const root = useRef<Group>(null);
+  useLayoutEffect(() => bake(root.current!), [stage]);
   return (
-    <>
+    <group ref={root}>
       <mesh rotation-x={-Math.PI / 2} position-y={-0.002}>
         <planeGeometry args={[OUTFIELD, OUTFIELD]} />
         <meshStandardMaterial map={textures.outfield} />
@@ -681,7 +692,7 @@ const Court = memo(function Court({ stage }: { stage: StageId }) {
           <meshStandardMaterial color={colors.line} />
         </mesh>
       ))}
-    </>
+    </group>
   );
 });
 

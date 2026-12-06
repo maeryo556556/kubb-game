@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Pressable } from './TapPressable';
@@ -16,8 +17,11 @@ interface Props {
   onPress: () => void;
 }
 
-/** A small round button in a corner of the screen; the help one is a pill that spells out what it opens. */
-export function RoundButton({ icon, onPress }: Props) {
+/**
+ * A small round button in a corner of the screen; the help one is a pill that spells out what it opens. Memoised, so
+ * the buttons stay as they are while the HUD re-renders through a throw (issue #142).
+ */
+export const RoundButton = memo(function RoundButton({ icon, onPress }: Props) {
   return (
     <Pressable
       style={[styles.button, icon === 'help' && styles.pill, { backgroundColor: COLOR[icon] }]}
@@ -44,7 +48,7 @@ export function RoundButton({ icon, onPress }: Props) {
       )}
     </Pressable>
   );
-}
+});
 
 const styles = StyleSheet.create({
   button: {

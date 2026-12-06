@@ -1,9 +1,10 @@
-import { Ref, useImperativeHandle, useMemo, useRef } from 'react';
+import { Ref, useImperativeHandle, useLayoutEffect, useMemo, useRef } from 'react';
 import { Group } from 'three';
 
 import { ApplausePose } from '../game/applause';
 import { Character } from '../game/characters';
 import { releaseHeight } from '../game/court';
+import { MOVES, bake } from './bake';
 import { Face, Hair } from './thrower/Face';
 import { Headwear } from './thrower/Headwear';
 import { ArmGear, LegGear, Outfit } from './thrower/Outfit';
@@ -112,7 +113,10 @@ interface Props {
   rig?: Ref<ThrowerRig>;
 }
 
-/** A thrower built from primitives, feet at the origin, facing -Z. Stands holding a throw until posed. */
+/**
+ * A thrower built from primitives, feet at the origin, facing -Z. Stands holding a throw until posed. Only the joints
+ * move, so the rest is baked (issue #142).
+ */
 export function ThrowerModel({ character, rig }: Props) {
   const { colors } = character;
   const shoulderX = HALF_WIDTH[character.body] + ARM.radius;
@@ -155,12 +159,14 @@ export function ThrowerModel({ character, rig }: Props) {
     }),
     [shoulderX, folded],
   );
+  const root = useRef<Group>(null);
+  useLayoutEffect(() => bake(root.current!), [character]);
   const kneeRadius = LEG.radius * (0.85 + (0.15 * SHIN) / LEG.length);
   return (
-    <group>
+    <group ref={root}>
       {[-1, 1].map((side, i) => (
         <group key={side} position-x={side * LEG.spread}>
-          <group ref={(g) => void (shins.current[i] = g)}>
+          <group ref={(g) => void (shins.current[i] = g)} userData={MOVES}>
             <mesh position-y={SHIN / 2}>
               <cylinderGeometry args={[kneeRadius, LEG.radius * 0.85, SHIN, 12]} />
               <meshStandardMaterial color={colors.legs} />
@@ -171,7 +177,7 @@ export function ThrowerModel({ character, rig }: Props) {
             </mesh>
             <LegGear character={character} />
           </group>
-          <group ref={(g) => void (thighs.current[i] = g)} position-y={SHIN}>
+          <group ref={(g) => void (thighs.current[i] = g)} position-y={SHIN} userData={MOVES}>
             <mesh position-y={THIGH / 2}>
               <cylinderGeometry args={[LEG.radius, kneeRadius, THIGH, 12]} />
               <meshStandardMaterial color={colors.legs} />
@@ -185,16 +191,16 @@ export function ThrowerModel({ character, rig }: Props) {
         </group>
       ))}
       {/* Everything above the hips, which drop and lean forward from them as the thrower crouches. */}
-      <group ref={upper} position-y={TORSO.bottom}>
+      <group ref={upper} position-y={TORSO.bottom} userData={MOVES}>
         <group position-y={-TORSO.bottom}>
           <group position-y={TORSO.bottom + TORSO.height / 2}>
             <Torso character={character} />
           </group>
           <Outfit character={character} />
-          <group ref={otherArm} position={[-shoulderX, SHOULDER_Y, 0]} rotation-x={REST_ANGLE}>
+          <group ref={otherArm} position={[-shoulderX, SHOULDER_Y, 0]} rotation-x={REST_ANGLE} userData={MOVES}>
             <Arm character={character} side={-1} />
           </group>
-          <group ref={arm} position={[shoulderX, SHOULDER_Y, 0]} rotation-x={hold(0).local}>
+          <group ref={arm} position={[shoulderX, SHOULDER_Y, 0]} rotation-x={hold(0).local} userData={MOVES}>
             <Arm character={character} side={1} />
           </group>
           <group position-y={HEAD.y}>
