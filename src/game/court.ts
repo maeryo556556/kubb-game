@@ -96,6 +96,11 @@ export interface ThrowSpread {
   power: number;
   /** Launch angle error, radians. */
   pitch: number;
+  /**
+   * The furthest a throw strays, as a share of the values above; 1 when left out. Whatever it is, a throw
+   * strays half the way on average: below 1 the misses bunch up short of it, above 1 they bunch near the aim.
+   */
+  tail?: number;
 }
 
 /**
@@ -123,10 +128,27 @@ export function offsetAim(aim: Aim, spread: ThrowSpread, share: SpreadShare): Ai
   };
 }
 
+/**
+ * One share of the spread, in [-tail, tail]: |share| is `tail` · u^(2·tail − 1) for u uniform in [0, 1], whose
+ * mean is 1/2 for every tail. A tail of 1 is the uniform draw in [-1, 1].
+ */
+export function spreadShare(tail: number, random: () => number): number {
+  const off = random() * 2 - 1;
+  return Math.sign(off) * tail * Math.abs(off) ** (2 * tail - 1);
+}
+
 /** `aim` as actually thrown: each of yaw, pitch and power off by up to `spread`, kept within range. */
 export function scatter(aim: Aim, spread: ThrowSpread, random: () => number = Math.random): Aim {
-  const off = () => random() * 2 - 1;
+  const tail = spread.tail ?? 1;
+  const off = () => spreadShare(tail, random);
   return offsetAim(aim, spread, { yaw: off(), pitch: off(), power: off() });
+}
+
+/** Horizontal distance from the hand to where `aim` first comes down, m. */
+export function throwDistance(aim: Aim, lineZ: number): number {
+  const o = throwOrigin(aim.x, lineZ);
+  const [land] = flightArc(aim, lineZ, 1);
+  return Math.hypot(land.x - o.x, land.z - o.z);
 }
 
 export interface Vec3 {
@@ -249,12 +271,15 @@ const SHARES = [-1, 0, 1] as const;
 /**
  * The spread of `aim` thrown with `spread`, for the aim preview. The band's edges are the flights
  * turned fully left and right. The landing ellipse is fitted to the landings of every throw off by
- * -1, 0 or 1 of the spread in each of yaw, pitch and power, measured along and across the aim; it is
- * the ellipse through the corners of their bounding box, so it holds every landing between them.
+ * -1, 0 or 1 of the spread's furthest reach (the spread times its tail) in each of yaw, pitch and power,
+ * measured along and across the aim; it is the ellipse through the corners of their bounding box, so it
+ * holds every landing between them.
  */
 export function spreadPreview(aim: Aim, lineZ: number, spread: ThrowSpread, flightPoints: number): SpreadPreview {
   const o = throwOrigin(aim.x, lineZ);
-  const edge = (yaw: number) => [o, ...flightArc(offsetAim(aim, spread, { yaw, pitch: 0, power: 0 }), lineZ, flightPoints)];
+  const tail = spread.tail ?? 1;
+  const widest = { yaw: spread.yaw * tail, pitch: spread.pitch * tail, power: spread.power * tail };
+  const edge = (yaw: number) => [o, ...flightArc(offsetAim(aim, widest, { yaw, pitch: 0, power: 0 }), lineZ, flightPoints)];
 
   const dir = { x: Math.sin(aim.yaw), z: -Math.cos(aim.yaw) };
   let minAlong = Infinity;
@@ -264,7 +289,7 @@ export function spreadPreview(aim: Aim, lineZ: number, spread: ThrowSpread, flig
   for (const yaw of SHARES) {
     for (const pitch of SHARES) {
       for (const power of SHARES) {
-        const [land] = flightArc(offsetAim(aim, spread, { yaw, pitch, power }), lineZ, 1);
+        const [land] = flightArc(offsetAim(aim, widest, { yaw, pitch, power }), lineZ, 1);
         const dx = land.x - o.x;
         const dz = land.z - o.z;
         const along = dx * dir.x + dz * dir.z;

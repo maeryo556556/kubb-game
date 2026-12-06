@@ -482,7 +482,7 @@ function showSpread(
   if (ring) ring.visible = false;
   flightDots.forEach((dot) => dot && (dot.visible = false));
 
-  const key = [aim.x, aim.yaw, aim.pitch, aim.power, line, spread.yaw, spread.pitch, spread.power].join();
+  const key = [aim.x, aim.yaw, aim.pitch, aim.power, line, spread.yaw, spread.pitch, spread.power, spread.tail].join();
   if (laidOutFor.current === key) return;
   laidOutFor.current = key;
   const { left, right, landing } = spreadPreview(aim, line, spread, BAND_POINTS);

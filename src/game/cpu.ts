@@ -27,11 +27,15 @@ const STAND_STEP = 0.1;
 
 type Random = () => number;
 
-/** The throw the side to move makes next: an inkast kubb or a baton, as `match.throwing` says. */
+/**
+ * The throw the side to move makes next: an inkast kubb or a baton, as `match.throwing` says. `skill` is how
+ * far a standard thrower strays; a baton strays by that as the thrower's ratings change it, as a person's does.
+ */
 export function planThrow(match: Match, skill: ThrowSpread = CPU_NORMAL, random: Random = Math.random): Aim {
   const lineZ = match.world.throwLine;
-  const intended = match.throwing === 'inkast' ? planInkast(lineZ, match.world.roll, random) : planBaton(match, lineZ);
-  return scatter(intended, skill, random);
+  if (match.throwing === 'inkast') return scatter(planInkast(lineZ, match.world.roll, random), skill, random);
+  const intended = planBaton(match, lineZ);
+  return scatter(intended, match.throwSpread(intended, skill), random);
 }
 
 interface Stand {

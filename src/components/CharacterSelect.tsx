@@ -5,6 +5,8 @@ import { Group } from 'three';
 
 import { CHARACTER_LIST, CHARACTERS, Character, CharacterId, SQUAD_SIZE, Squad, fillSquad } from '../game/characters';
 import { Team } from '../game/rules';
+import { GROUNDS } from '../game/stages';
+import { RANGE_NAME, RATING_KEYS, RATING_NAME, Stats } from '../game/stats';
 import { ThrowerModel, armAngle } from './ThrowerModel';
 
 /** A full preview loop: holding, then a throw and its follow-through. */
@@ -62,7 +64,7 @@ export function CharacterSelect({ pickers, teamName, teamColor, onDone, onBack }
         <Text style={{ color }}>{teamName[team]}</Text>のチーム
       </Text>
       <Text style={styles.sub}>
-        {SQUAD_SIZE}人選んでください。選んだ順に1本ずつ投げます（見た目だけの違いで、投げる強さは同じです）
+        {SQUAD_SIZE}人選んでください。選んだ順に1本ずつ投げます。能力値の合計はみんな同じです
       </Text>
       <View style={styles.previewRow}>
         <View style={styles.preview}>
@@ -88,6 +90,7 @@ export function CharacterSelect({ pickers, teamName, teamColor, onDone, onBack }
           })}
         </View>
       </View>
+      <StatsPanel name={CHARACTERS[shown].name} stats={CHARACTERS[shown].stats} color={color} />
       <View style={styles.choices}>
         {CHARACTER_LIST.map((c) => {
           const at = squad.indexOf(c.id);
@@ -119,6 +122,32 @@ export function CharacterSelect({ pickers, teamName, teamColor, onDone, onBack }
             <Text style={styles.buttonText}>おまかせ（あと{SQUAD_SIZE - squad.length}人）</Text>
           </Pressable>
         )}
+      </View>
+    </View>
+  );
+}
+
+/** The shown character's six ratings as bars of five, their range and their favorite ground. */
+function StatsPanel({ name, stats, color }: { name: string; stats: Stats; color: string }) {
+  return (
+    <View style={styles.stats} accessibilityLabel={`${name}の能力値`}>
+      {RATING_KEYS.map((key) => (
+        <View key={key} style={styles.statRow} accessibilityLabel={`${RATING_NAME[key]} ${stats[key]}`}>
+          <Text style={styles.statName}>{RATING_NAME[key]}</Text>
+          <View style={styles.bar}>
+            {[1, 2, 3, 4, 5].map((n) => (
+              <View
+                key={n}
+                style={[styles.pip, n <= stats[key] && { backgroundColor: color }]}
+              />
+            ))}
+          </View>
+          <Text style={styles.statValue}>{stats[key]}</Text>
+        </View>
+      ))}
+      <View style={styles.tags}>
+        <Text style={styles.tag}>{RANGE_NAME[stats.range]}</Text>
+        <Text style={styles.tag}>得意：{stats.favorite ? GROUNDS[stats.favorite].name : 'なし'}</Text>
       </View>
     </View>
   );
@@ -175,6 +204,23 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     overflow: 'hidden',
     backgroundColor: '#9fd3f5',
+  },
+  stats: { alignSelf: 'stretch', gap: 3, paddingHorizontal: 8 },
+  statRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  statName: { color: '#fff', fontSize: 11, fontWeight: '700', width: 64 },
+  bar: { flex: 1, flexDirection: 'row', gap: 3 },
+  pip: { flex: 1, height: 8, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.15)' },
+  statValue: { color: '#fff', fontSize: 11, fontWeight: '800', width: 12, textAlign: 'right' },
+  tags: { flexDirection: 'row', gap: 6, justifyContent: 'center', marginTop: 2 },
+  tag: {
+    color: '#fff',
+    fontSize: 11,
+    fontWeight: '700',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 8,
+    overflow: 'hidden',
+    backgroundColor: 'rgba(255,255,255,0.15)',
   },
   choices: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6 },
   choice: {

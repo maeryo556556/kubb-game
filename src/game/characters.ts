@@ -1,6 +1,8 @@
-// Throwers to choose from. They differ only in looks: every character throws with the same physics.
+// Throwers to choose from. Each has its own looks and its own ratings (issue #87); see stats.ts.
 
 import { BATONS_PER_TURN } from './court';
+import { GroundId } from './stages';
+import { Range, Rating, Stats } from './stats';
 
 /** How the torso is shaped. */
 export type BodyShape = 'barrel' | 'block' | 'slim' | 'round';
@@ -22,6 +24,7 @@ export interface Character {
   name: string;
   body: BodyShape;
   headwear: Headwear;
+  stats: Stats;
   colors: {
     body: string;
     legs: string;
@@ -49,12 +52,27 @@ export const CHARACTER_IDS = [
 ] as const;
 export type CharacterId = (typeof CHARACTER_IDS)[number];
 
+/** Ratings in the order of issue #87's table: accuracy, power, inkast, luck, spin, stability (18 in all). */
+function stats(
+  accuracy: Rating,
+  power: Rating,
+  inkast: Rating,
+  luck: Rating,
+  spin: Rating,
+  stability: Rating,
+  range: Range,
+  favorite: GroundId | null,
+): Stats {
+  return { accuracy, power, inkast, luck, spin, stability, range, favorite };
+}
+
 export const CHARACTERS: Record<CharacterId, Character> = {
   viking: {
     id: 'viking',
     name: 'ヴァイキング',
     body: 'barrel',
     headwear: 'horns',
+    stats: stats(3, 5, 2, 3, 2, 3, 'long', 'snow'),
     colors: {
       body: '#3f6fb5',
       legs: '#5a4632',
@@ -70,6 +88,7 @@ export const CHARACTERS: Record<CharacterId, Character> = {
     name: 'きこり',
     body: 'block',
     headwear: 'beanie',
+    stats: stats(2, 5, 2, 2, 3, 4, 'allround', 'soil'),
     colors: {
       body: '#c23b30',
       legs: '#2f4a6b',
@@ -85,6 +104,7 @@ export const CHARACTERS: Record<CharacterId, Character> = {
     name: 'ロボ',
     body: 'block',
     headwear: 'antenna',
+    stats: stats(5, 2, 3, 1, 2, 5, 'allround', null),
     colors: {
       body: '#9aa6b2',
       legs: '#5d6873',
@@ -100,6 +120,7 @@ export const CHARACTERS: Record<CharacterId, Character> = {
     name: 'のうか',
     body: 'slim',
     headwear: 'straw',
+    stats: stats(3, 3, 3, 3, 2, 4, 'allround', 'grass'),
     colors: {
       body: '#7cb342',
       legs: '#3d5afe',
@@ -115,6 +136,7 @@ export const CHARACTERS: Record<CharacterId, Character> = {
     name: 'うぃっち',
     body: 'slim',
     headwear: 'witch',
+    stats: stats(2, 2, 5, 5, 3, 1, 'short', 'snow'),
     colors: {
       body: '#6a3fb0',
       legs: '#2d2350',
@@ -130,6 +152,7 @@ export const CHARACTERS: Record<CharacterId, Character> = {
     name: 'コック',
     body: 'barrel',
     headwear: 'chef',
+    stats: stats(3, 3, 3, 3, 5, 1, 'short', 'sand'),
     colors: {
       body: '#f5f5f0',
       legs: '#333333',
@@ -145,6 +168,7 @@ export const CHARACTERS: Record<CharacterId, Character> = {
     name: 'きし',
     body: 'block',
     headwear: 'helmet',
+    stats: stats(4, 4, 2, 2, 3, 3, 'long', 'grass'),
     colors: {
       body: '#b8c0c8',
       legs: '#6b7480',
@@ -160,6 +184,7 @@ export const CHARACTERS: Record<CharacterId, Character> = {
     name: 'にんじゃ',
     body: 'slim',
     headwear: 'hood',
+    stats: stats(4, 2, 4, 3, 4, 1, 'short', 'sand'),
     colors: {
       body: '#2b2b38',
       legs: '#1d1d26',
@@ -175,6 +200,7 @@ export const CHARACTERS: Record<CharacterId, Character> = {
     name: 'うさぎ',
     body: 'round',
     headwear: 'ears',
+    stats: stats(3, 1, 3, 5, 2, 4, 'short', 'soil'),
     colors: {
       body: '#f7f2ec',
       legs: '#e9dfd4',
@@ -190,6 +216,7 @@ export const CHARACTERS: Record<CharacterId, Character> = {
     name: 'やきゅうせんしゅ',
     body: 'round',
     headwear: 'cap',
+    stats: stats(4, 5, 1, 3, 4, 1, 'long', 'grass'),
     colors: {
       body: '#ffffff',
       legs: '#1f3a68',
