@@ -1,4 +1,4 @@
-import { describe, expect, test } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import * as CANNON from 'cannon-es';
 
 import { Aim, HOLD, KUBB_SIZE } from '../court';
@@ -9,6 +9,19 @@ import { GROUNDS, GroundId } from '../stages';
 const DT = 1 / 60;
 const DEG = Math.PI / 180;
 const UP = new CANNON.Vec3(0, 1, 0);
+
+/**
+ * Freezes cannon-es's clock. `World.step` stops catching up on substeps once one takes longer than a substep by
+ * `performance.now()`, which moves the frames this file samples landings and rests at, so on a busy CI runner the same
+ * throw could land and roll differently (issue #119). Frozen, it plays out the same on any machine.
+ */
+beforeEach(() => {
+  jest.spyOn(performance, 'now').mockReturnValue(0);
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+});
 
 /** Team 0 fells b0 with its first baton and misses with the rest: team 1 has b0 to throw in. */
 function inkastMatch(ground: GroundId = 'grass'): Match {
@@ -127,12 +140,16 @@ describe('an inkast kubb tumbles and rolls', () => {
   });
 
   test('the ground changes how far it rolls: furthest on snow, least on sand', () => {
-    const rolled = (ground: GroundId) => throwIn(inkastMatch(ground), straight(1.5, 0.4)).rolled;
+    // A tumbling kubb is chaotic: one that comes down on an edge rather than a face can roll half as far, so a single
+    // throw does not tell the grounds apart (issue #119). Average a spread of throws and ask for a clear lead.
+    const aims = [1.2, 1.5, 1.8].flatMap((x) => [0.38, 0.4, 0.42].map((power) => straight(x, power)));
+    const rolled = (ground: GroundId) =>
+      aims.reduce((sum, aim) => sum + throwIn(inkastMatch(ground), aim).rolled, 0) / aims.length;
     const sand = rolled('sand');
     const grass = rolled('grass');
     const snow = rolled('snow');
-    expect(sand).toBeLessThan(grass);
-    expect(grass).toBeLessThan(snow);
+    expect(grass).toBeGreaterThan(sand * 1.2);
+    expect(snow).toBeGreaterThan(grass * 1.3);
   });
 });
 
