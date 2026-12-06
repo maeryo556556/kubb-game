@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Animated, Easing, Platform, StyleSheet, Text, TextStyle } from 'react-native';
+import { Animated, Easing, Platform, StyleSheet, TextStyle } from 'react-native';
 
+import { Text } from './AppText';
 import { Hit } from '../game/rules';
 
 // The web build has no native animation driver and warns if asked for one.
@@ -121,7 +122,7 @@ const outline = {
 
 const styles = StyleSheet.create({
   wrap: { position: 'absolute', left: 0, right: 0, paddingHorizontal: 16, alignItems: 'center' },
-  title: { fontWeight: '900', textAlign: 'center', ...outline },
-  sub: { fontSize: 20, fontWeight: '800', marginTop: 4, textAlign: 'center', ...outline },
-  note: { fontSize: 15, fontWeight: '700', marginTop: 2, textAlign: 'center', ...outline },
+  title: { textAlign: 'center', ...outline },
+  sub: { fontSize: 20, marginTop: 4, textAlign: 'center', ...outline },
+  note: { fontSize: 15, marginTop: 2, textAlign: 'center', ...outline },
 });

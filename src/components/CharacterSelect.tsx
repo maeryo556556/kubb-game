@@ -1,6 +1,8 @@
 import { Canvas, useFrame } from '@react-three/fiber/native';
 import { useRef, useState } from 'react';
-import { GestureResponderEvent, Modal, StyleSheet, Text, View, Pressable as Inert } from 'react-native';
+import { GestureResponderEvent, Modal, StyleSheet, View, Pressable as Inert } from 'react-native';
+
+import { Text } from './AppText';
 import { Group } from 'three';
 
 import { CHARACTER_LIST, CHARACTERS, Character, CharacterId, SQUAD_SIZE, Squad, fillSquad } from '../game/characters';
@@ -318,7 +320,7 @@ const styles = StyleSheet.create({
     gap: 10,
     maxWidth: 360,
   },
-  title: { color: '#fff', fontSize: 22, fontWeight: '900' },
+  title: { color: '#fff', fontSize: 22 },
   sub: { color: '#fff', fontSize: 13, textAlign: 'center' },
   previewRow: { flexDirection: 'row', gap: 12, alignItems: 'center' },
   order: { gap: SLOT_GAP, width: 150 },
@@ -342,11 +344,10 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: 'rgba(255,255,255,0.06)',
   },
-  panelTitle: { color: '#fff', fontSize: 13, fontWeight: '800', textAlign: 'center' },
+  panelTitle: { color: '#fff', fontSize: 13, textAlign: 'center' },
   slotNumber: {
     color: '#fff',
     fontSize: 11,
-    fontWeight: '800',
     width: 18,
     height: 18,
     lineHeight: 18,
@@ -373,18 +374,17 @@ const styles = StyleSheet.create({
     width: 300,
   },
   popupHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  popupTitle: { color: '#fff', fontSize: 20, fontWeight: '900' },
+  popupTitle: { color: '#fff', fontSize: 20 },
   stats: { alignSelf: 'stretch', gap: 3, paddingHorizontal: 8 },
   statRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  statName: { color: '#fff', fontSize: 11, fontWeight: '700', width: 64 },
+  statName: { color: '#fff', fontSize: 11, width: 64 },
   bar: { flex: 1, flexDirection: 'row', gap: 3 },
   pip: { flex: 1, height: 8, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.15)' },
-  statValue: { color: '#fff', fontSize: 11, fontWeight: '800', width: 12, textAlign: 'right' },
+  statValue: { color: '#fff', fontSize: 11, width: 12, textAlign: 'right' },
   tags: { flexDirection: 'row', gap: 6, justifyContent: 'center', marginTop: 2 },
   tag: {
     color: '#fff',
     fontSize: 11,
-    fontWeight: '700',
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 8,
@@ -403,7 +403,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.08)',
   },
   swatch: { width: 26, height: 26, borderRadius: 13, borderWidth: 4 },
-  choiceText: { color: '#fff', fontSize: 9, fontWeight: '700', textAlign: 'center', alignSelf: 'stretch' },
+  choiceText: { color: '#fff', fontSize: 9, textAlign: 'center', alignSelf: 'stretch' },
   unavailable: { opacity: 0.4 },
   badge: {
     position: 'absolute',
@@ -411,7 +411,6 @@ const styles = StyleSheet.create({
     right: 2,
     color: '#fff',
     fontSize: 10,
-    fontWeight: '800',
     width: 16,
     height: 16,
     lineHeight: 16,
@@ -421,5 +420,5 @@ const styles = StyleSheet.create({
   },
   row: { flexDirection: 'row', gap: 10 },
   button: { backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 12, paddingHorizontal: 18, paddingVertical: 10 },
-  buttonText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  buttonText: { color: '#fff', fontSize: 16 },
 });

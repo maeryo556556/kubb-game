@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
-import { GestureResponderEvent, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { GestureResponderEvent, StyleSheet, View, ViewStyle } from 'react-native';
 
+import { Text } from './AppText';
 import { THROW } from '../game/court';
 import { Pressable } from './TapPressable';
 
@@ -162,7 +163,7 @@ const styles = StyleSheet.create({
   },
   knobActive: { transform: [{ scale: 1.2 }] },
   hub: { ...NO_TOUCH, position: 'absolute', width: 10, height: 10, borderRadius: 5, backgroundColor: '#fff' },
-  note: { color: '#fff', fontSize: 12, fontWeight: '700' },
+  note: { color: '#fff', fontSize: 12 },
   button: {
     width: BUTTON,
     height: BUTTON,
@@ -178,5 +179,5 @@ const styles = StyleSheet.create({
   iconLine: { backgroundColor: 'rgba(255,255,255,0.7)', borderRadius: 1 },
   iconArc: { backgroundColor: '#fff' },
   iconDot: { backgroundColor: '#fff' },
-  value: { color: '#fff', fontSize: 11, fontWeight: '800' },
+  value: { color: '#fff', fontSize: 11 },
 });

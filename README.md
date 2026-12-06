@@ -77,6 +77,8 @@ BGM には [OpenTracks](https://opentracks.com/)（旧 DOVA-SYNDROME）のフリ
 
 効果音と勝敗のジングルはこのリポジトリのコード（`src/audio/synth.ts`）で合成したものです。
 
+画面の文字はすべて [Yusei Magic](https://fonts.google.com/specimen/Yusei+Magic)（Copyright 2020 The Yusei Magic Project Authors）で表示しています。フォントは [SIL Open Font License 1.1](assets/fonts/YuseiMagic-OFL.txt) で配布されており、`assets/fonts/YuseiMagic-Regular.ttf` に同梱しています。
+
 ## 技術構成
 
 | 用途 | 使っているもの |
@@ -84,6 +86,7 @@ BGM には [OpenTracks](https://opentracks.com/)（旧 DOVA-SYNDROME）のフリ
 | アプリ基盤 | Expo SDK 58 / React Native 0.88 / React 19（Web は react-native-web） |
 | 3D描画 | three.js / @react-three/fiber（`expo-gl`） |
 | 物理演算 | cannon-es |
+| フォント | expo-font（Yusei Magic を同梱して読み込み） |
 | 音 | expo-audio（設定はネイティブで expo-file-system、Web で localStorage に保存） |
 | 言語・テスト | TypeScript / Jest（`jest-expo`）/ ESLint（`eslint-config-expo`） |
 

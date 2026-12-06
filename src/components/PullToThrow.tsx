@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
-import { GestureResponderEvent, StyleSheet, Text, View, ViewStyle, useWindowDimensions } from 'react-native';
+import { GestureResponderEvent, StyleSheet, View, ViewStyle, useWindowDimensions } from 'react-native';
 
+import { Text } from './AppText';
 import { THROW } from '../game/court';
 
 /** Pull below this many pixels and letting go cancels instead of throwing. */
@@ -218,7 +219,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     color: '#fff',
     fontSize: 15,
-    fontWeight: '700',
     backgroundColor: 'rgba(0,0,0,0.45)',
     borderRadius: 8,
     paddingHorizontal: 8,
