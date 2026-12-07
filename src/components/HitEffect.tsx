@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Animated, Easing, Platform, StyleSheet, TextStyle } from 'react-native';
+import { Animated, Easing, Platform, StyleSheet, Text, TextStyle } from 'react-native';
 
-import { Text } from './AppText';
 import { Hit } from '../game/rules';
 
 // The web build has no native animation driver and warns if asked for one.
@@ -71,7 +70,10 @@ function lookOf(hit: Hit): Look {
   }
 }
 
-/** HUD text that pops in over the scene when a throw knocks something down. Remount (via `key`) to replay. */
+/**
+ * HUD text that pops in over the scene when a throw knocks something down. Remount (via `key`) to replay.
+ * Unlike the rest of the app it keeps the platform's default typeface, bold (issue #167).
+ */
 export function HitEffect({ hit }: { hit: Hit }) {
   const look = lookOf(hit);
   const [pop] = useState(() => new Animated.Value(0));
@@ -122,7 +124,7 @@ const outline = {
 
 const styles = StyleSheet.create({
   wrap: { position: 'absolute', left: 0, right: 0, paddingHorizontal: 16, alignItems: 'center' },
-  title: { textAlign: 'center', ...outline },
-  sub: { fontSize: 20, marginTop: 4, textAlign: 'center', ...outline },
-  note: { fontSize: 15, marginTop: 2, textAlign: 'center', ...outline },
+  title: { fontWeight: '900', textAlign: 'center', ...outline },
+  sub: { fontSize: 20, fontWeight: '800', marginTop: 4, textAlign: 'center', ...outline },
+  note: { fontSize: 15, fontWeight: '700', marginTop: 2, textAlign: 'center', ...outline },
 });

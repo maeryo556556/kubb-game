@@ -13,7 +13,6 @@ const FULL_PULL = 220;
  * aim moves half as much as the pull leans and small corrections are easy.
  */
 const FULL_TILT = 2 * THROW.maxYaw;
-const DEG = Math.PI / 180;
 
 /** What a pull sets: the rest of the aim comes from the gauges. */
 export interface PullAim {
@@ -32,11 +31,6 @@ function pullAim(dx: number, dy: number): PullAim | null {
   const tilt = Math.min(1, Math.max(-1, Math.atan2(dx, dy) / FULL_TILT));
   return { power: Math.min(1, (distance - DEAD_ZONE) / FULL_PULL), yaw: tilt * THROW.maxYaw };
 }
-
-const describeYaw = (yaw: number) => {
-  const deg = Math.round(Math.abs(yaw) / DEG);
-  return deg === 0 ? '中央' : `${yaw < 0 ? '左' : '右'} ${deg}°`;
-};
 
 interface Pull {
   /** Where the press started, relative to the layer. */
@@ -154,11 +148,10 @@ export function PullToThrow({ onPull, onRelease, grab }: Props) {
           />
           <View style={[styles.anchor, { left: pull.x - ANCHOR / 2, top: pull.y - ANCHOR / 2 }]} />
           <View style={[styles.grip, { left: pull.x + pull.dx - GRIP / 2, top: pull.y - pull.dy - GRIP / 2 }]} />
-          <Text style={[styles.label, labelX, { top: pull.y - pull.dy - 22 }]}>
-            {aim === null
-              ? '離すとキャンセル'
-              : `パワー ${Math.round(aim.power * 100)}%\n向き ${describeYaw(aim.yaw)}`}
-          </Text>
+          {/* No power or angle read-out (issue #167), only a warning when letting go would cancel. */}
+          {aim === null && (
+            <Text style={[styles.label, labelX, { top: pull.y - pull.dy - 22 }]}>離すとキャンセル</Text>
+          )}
         </>
       )}
     </View>
