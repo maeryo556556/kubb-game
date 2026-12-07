@@ -1,5 +1,9 @@
 // The viking's own parts in the low-poly look (issue #165): a horned helmet, a beard of tufts, a fur-trimmed tunic
 // with a belt, buckle and pouch, a shield on the back, and boots. Coordinates are as in the other thrower parts.
+//
+// Issue #173 adds detail within a budget of draw calls and triangles per body for a phone (see renderBudget.test).
+// Every part here is `Faceted`, whose color is painted on the vertices once baked, so a part in a new color costs
+// triangles but no draw call; a new material setting (side, metalness) would cost one per joint it hangs from.
 
 import { DoubleSide, Vector3 } from 'three';
 
@@ -12,6 +16,10 @@ const FUR = '#b08a5a';
 const LEATHER = '#5a3d24';
 const BRONZE = '#8a6a3a';
 const WOOD = '#a0522d';
+/** The red of the diamonds woven into the trim. */
+const MADDER = '#a8392b';
+/** The tunic's own blue, darker, for its seams. */
+const SEAM = '#2f5590';
 
 /** The barrel torso's radius across at height `y`, before it is squashed front to back by `DEPTH`. */
 const girth = (y: number) => 0.22 * (1.15 - (0.25 * (y - TORSO.bottom)) / TORSO.height);
@@ -25,8 +33,8 @@ const CHEST_Y = TORSO.bottom + TORSO.height * 0.62;
 const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
 
 /**
- * The one material for every metal part. Parts that share a material and hang from the same joint are drawn as one
- * mesh once baked (issue #142), so the viking keeps to few materials: a new color or setting costs a draw call.
+ * The one material for every metal part. Parts whose materials differ only in color and hang from the same joint are
+ * drawn as one mesh once baked (issues #142, #173), so metal is one draw call per joint that has any.
  */
 const Metal = ({ color }: { color: string }) => <Faceted color={color} metalness={0.4} roughness={0.5} />;
 /** A taper from `radius` at the root to a point, over `count` points along a part. */
@@ -84,17 +92,55 @@ export function VikingHelmet({ character }: { character: Character }) {
         <cylinderGeometry args={[r * 1.1, r * 1.13, r * 0.22, FACETS, 1, false, TURN]} />
         <Metal color={BRONZE} />
       </mesh>
-      {/* Rivets on the band's faces, but for the front, which holds the nose guard. */}
-      {[1, 2, 3, 5, 6, 7].map((k) => {
+      {/* Rolled rims along the band's top and bottom edges. */}
+      {[
+        { y: r * 0.31, radius: r * 1.1 },
+        { y: r * 0.09, radius: r * 1.13 },
+      ].map(({ y, radius }) => (
+        <mesh key={y} position-y={y} rotation={[Math.PI / 2, 0, TURN]}>
+          <torusGeometry args={[radius, r * 0.035, 3, FACETS]} />
+          <Metal color={BRONZE} />
+        </mesh>
+      ))}
+      {/* On each of the band's faces but the front, which holds the nose guard: a rivet between two diamonds. */}
+      {[0, 1, 2, 3, 5, 6, 7].map((k) => {
         const angle = (2 * Math.PI * k) / FACETS;
         const out = r * 1.115 * Math.cos(TURN) + r * 0.02;
+        const at = (along: number) =>
+          [out * Math.sin(angle) + along * Math.cos(angle), r * 0.2, out * Math.cos(angle) - along * Math.sin(angle)] as const;
         return (
-          <mesh key={k} position={[out * Math.sin(angle), r * 0.2, out * Math.cos(angle)]}>
-            <sphereGeometry args={[r * 0.05, 4, 2]} />
-            <Metal color={steel} />
-          </mesh>
+          <group key={k}>
+            <mesh position={at(0)}>
+              <sphereGeometry args={[r * 0.05, 4, 2]} />
+              <Metal color={steel} />
+            </mesh>
+            {[-1, 1].map((side) => (
+              <mesh key={side} position={at(side * r * 0.24)} rotation={[0, angle, Math.PI / 4]}>
+                <boxGeometry args={[r * 0.075, r * 0.075, r * 0.03]} />
+                <Metal color={steel} />
+              </mesh>
+            ))}
+          </group>
         );
       })}
+      {/* Rivets down each ridge, holding the plates. */}
+      {[0, Math.PI / 2].flatMap((turn) =>
+        [-1, 1].flatMap((side) =>
+          [0.5, 0.95].map((rise) => (
+            <mesh
+              key={`${turn}:${side}:${rise}`}
+              position={[
+                side * r * 1.13 * Math.cos(rise) * Math.cos(turn),
+                r * 0.15 + r * 1.13 * Math.sin(rise),
+                -side * r * 1.13 * Math.cos(rise) * Math.sin(turn),
+              ]}
+            >
+              <sphereGeometry args={[r * 0.04, 4, 2]} />
+              <Metal color={steel} />
+            </mesh>
+          )),
+        ),
+      )}
       {/* The nose guard narrows to its tip. */}
       <mesh position={[0, r * 0.02, -r * 1.05]} rotation-x={Math.PI}>
         <cylinderGeometry args={[r * 0.1, r * 0.05, r * 0.4, 4, 1, false, Math.PI / 4]} />
@@ -121,32 +167,84 @@ export function VikingHelmet({ character }: { character: Character }) {
 /** A tuft of hair hanging from `from`, bowed out through `via`, to its point at `to`. */
 const tuft = (from: Vector3, via: Vector3, to: Vector3, radius: number) => tube(bend(from, via, to, 6), taper(radius, 6), 5);
 
-/** Tufts across the chin, the middle ones longest; the two either side of the middle are braided and beaded. */
+/**
+ * A braid from `from`, bowed out through `via`, to `to`: `lobes` plaited lobes, each a swelling that leans to the
+ * other side from the last, pinched between, `width` across at its thickest.
+ */
+function plait(from: Vector3, via: Vector3, to: Vector3, lobes: number, width: number) {
+  const path = bend(from, via, to, lobes * 2 + 1).map((p, i) =>
+    i % 2 === 1 ? p.add(v((((i - 1) / 2) % 2 === 0 ? 1 : -1) * width * 0.3, 0, 0)) : p,
+  );
+  const radii = path.map((_, i) => {
+    const narrowing = 1 - (0.3 * i) / (path.length - 1);
+    return width * narrowing * (i % 2 === 1 ? 0.55 : 0.3);
+  });
+  return tube(path, radii, 5);
+}
+
+/** Tufts across the chin, the middle ones longest; the two either side of the middle hang above the braids. */
 const CHIN = [-3, -2, -1, 0, 1, 2, 3].map((k) => {
   const x = k * r * 0.17;
   const drop = r * (1.25 + 0.4 * (1 - Math.abs(k) / 3) ** 0.7);
+  return tuft(
+    v(x, -r * 0.5, -r * (0.82 - Math.abs(k) * 0.07)),
+    v(x * 1.15, -r * 0.95, -r * 1.12),
+    v(x * 1.05 + k * r * 0.03, -drop, -r * 0.88),
+    r * (0.19 - Math.abs(k) * 0.015),
+  );
+});
+/** A shorter row of tufts in front of the first, between them, so the beard looks thick. */
+const CHIN_FRONT = [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5].map((k) => {
+  const x = k * r * 0.17;
+  const drop = r * (1.05 + 0.3 * (1 - Math.abs(k) / 3));
+  return tuft(
+    v(x, -r * 0.42, -r * (0.92 - Math.abs(k) * 0.06)),
+    v(x * 1.2, -r * 0.8, -r * 1.2),
+    v(x * 1.1, -drop, -r * 1.06),
+    r * 0.13,
+  );
+});
+/**
+ * Two braids from among the middle tufts, each bound with a bead and a bronze ring at its end. They end no lower than
+ * the longest tuft, so that the head is no taller as an icon, which would shrink it to fit.
+ */
+const BRAIDS = [-1, 1].map((side) => {
+  const x = side * r * 0.2;
+  const end = v(x * 1.1, -r * 1.58, -r * 1.02);
   return {
-    braided: Math.abs(k) === 1,
-    geometry: tuft(
-      v(x, -r * 0.5, -r * (0.82 - Math.abs(k) * 0.07)),
-      v(x * 1.15, -r * 0.95, -r * 1.12),
-      v(x * 1.05 + k * r * 0.03, -drop, -r * 0.88),
-      r * (0.19 - Math.abs(k) * 0.015),
-    ),
-    bead: v(x * 1.08, -drop + r * 0.3, -r * 0.98),
+    geometry: plait(v(x, -r * 0.8, -r * 1.12), v(x * 1.2, -r * 1.2, -r * 1.2), end, 4, r * 0.3),
+    bead: v(x * 1.1, -r * 1.34, -r * 1.12),
+    ring: end,
   };
 });
 /** Tufts down the cheeks, from under the helmet to the jaw. */
 const CHEEKS = [-1, 1].flatMap((side) => [
   tuft(v(side * r * 0.9, r * 0.05, -r * 0.15), v(side * r * 1.02, -r * 0.4, -r * 0.35), v(side * r * 0.72, -r * 0.92, -r * 0.62), r * 0.17),
   tuft(v(side * r * 0.72, -r * 0.3, -r * 0.62), v(side * r * 0.82, -r * 0.75, -r * 0.85), v(side * r * 0.62, -r * 1.2, -r * 0.82), r * 0.15),
+  tuft(v(side * r * 0.95, -r * 0.05, r * 0.15), v(side * r * 1.05, -r * 0.5, 0), v(side * r * 0.85, -r * 1.0, -r * 0.3), r * 0.15),
 ]);
-/** The moustache: a tuft swept out and down each side from under the nose. */
-const MOUSTACHE = [-1, 1].map((side) =>
+/** The moustache: a tuft swept out and down each side from under the nose, and a shorter one over it. */
+const MOUSTACHE = [-1, 1].flatMap((side) => [
   tuft(v(side * r * 0.04, -r * 0.24, -r * 0.98), v(side * r * 0.36, -r * 0.24, -r * 1.06), v(side * r * 0.62, -r * 0.55, -r * 0.86), r * 0.12),
+  tuft(v(side * r * 0.06, -r * 0.18, -r * 1.0), v(side * r * 0.3, -r * 0.14, -r * 1.06), v(side * r * 0.5, -r * 0.3, -r * 0.94), r * 0.08),
+]);
+/** Bushy brows sticking out from under the helmet's band at the outer corners of the eyes, sloping down outward. */
+const BROWS = [-1, 1].map((side) =>
+  tuft(v(side * r * 0.2, r * 0.14, -r * 1.0), v(side * r * 0.45, r * 0.16, -r * 1.02), v(side * r * 0.72, r * 0.02, -r * 0.82), r * 0.07),
 );
+/** A braid hanging from under the helmet at the back, down the nape and over the collar. */
+const NAPE_END = v(0, -r * 1.15, r * 1.32);
+const NAPE = plait(v(0, -r * 0.3, r * 1.0), v(0, -r * 0.75, r * 1.3), NAPE_END, 3, r * 0.34);
+/** Locks fanned round the back of the head below the helmet, where the hair ends. */
+const LOCKS = [-2, -1, 1, 2].map((k) => {
+  const angle = (k * Math.PI) / 7;
+  const at = (out: number, y: number) => v(out * r * Math.sin(angle), y * r, out * r * Math.cos(angle));
+  return tuft(at(0.95, -0.25), at(1.12, -0.55), at(1.0, -0.85), r * 0.14);
+});
 
-/** The viking's beard: a jaw of hair with tufts hanging from it, two of them braided, and a swept moustache. */
+const HAIR = [...CHIN, ...CHIN_FRONT, ...BRAIDS.map((b) => b.geometry), ...CHEEKS, ...MOUSTACHE, ...BROWS, NAPE, ...LOCKS];
+
+/** The viking's beard: a jaw of hair with tufts hanging from it in two rows, two braids, a swept moustache, brows. */
 export function VikingBeard({ character }: { character: Character }) {
   const { hair, trim } = character.colors;
   return (
@@ -155,17 +253,27 @@ export function VikingBeard({ character }: { character: Character }) {
         <sphereGeometry args={[r * 0.62, 7, 5]} />
         <Faceted color={hair} side={DoubleSide} />
       </mesh>
-      {[...CHIN.map((t) => t.geometry), ...CHEEKS, ...MOUSTACHE].map((geometry, i) => (
+      {HAIR.map((geometry, i) => (
         <mesh key={i} geometry={geometry}>
           <Faceted color={hair} side={DoubleSide} />
         </mesh>
       ))}
-      {CHIN.filter((t) => t.braided).map(({ bead }, i) => (
-        <mesh key={i} position={bead}>
-          <cylinderGeometry args={[r * 0.11, r * 0.11, r * 0.13, 6]} />
-          <Faceted color={trim} />
-        </mesh>
+      {BRAIDS.map(({ bead, ring }, i) => (
+        <group key={i}>
+          <mesh position={bead}>
+            <cylinderGeometry args={[r * 0.1, r * 0.1, r * 0.12, 6]} />
+            <Faceted color={trim} />
+          </mesh>
+          <mesh position={ring}>
+            <cylinderGeometry args={[r * 0.08, r * 0.08, r * 0.08, 6]} />
+            <Metal color={BRONZE} />
+          </mesh>
+        </group>
       ))}
+      <mesh position={NAPE_END}>
+        <cylinderGeometry args={[r * 0.1, r * 0.1, r * 0.1, 6]} />
+        <Metal color={BRONZE} />
+      </mesh>
     </>
   );
 }
@@ -174,6 +282,15 @@ export function VikingBeard({ character }: { character: Character }) {
 
 const COLLAR = fringe({ radius: 0.16, thickness: 0.08, teeth: 11, long: 0.13, short: 0.07, flare: 0.07 });
 const HEM = fringe({ radius: girth(TORSO.bottom) + 0.004, thickness: 0.018, teeth: 9, long: 0.19, short: 0.13, flare: 0.05 });
+/** The hem's lining, in the trim's color, its points showing below the hem's. */
+const LINING = fringe({
+  radius: girth(TORSO.bottom) - 0.002,
+  thickness: 0.014,
+  teeth: 9,
+  long: 0.215,
+  short: 0.15,
+  flare: 0.05,
+});
 const BELT = { y: WAIST_Y, height: 0.07 } as const;
 /** How far out from the axis the belt's faces are, before the squash front to back. */
 const BELT_OUT = (girth(BELT.y) + 0.014) * Math.cos(TURN);
@@ -183,10 +300,54 @@ const onBelt = (angle: number, y: number, out: number) =>
   [(BELT_OUT + out) * Math.sin(angle), y, (BELT_OUT + out) * Math.cos(angle) * DEPTH] as const;
 
 const POUCH_ANGLE = (5 * Math.PI) / 4;
+const SEAX_ANGLE = (3 * Math.PI) / 4;
 
-/** The viking's clothes and gear: a fur collar, a ragged tunic hem, a belt with buckle and pouch, and a shield. */
+/** The front opening's woven band, from the belt up to under the collar. */
+const PLACKET = { from: BELT.y + BELT.height / 2, to: TORSO.bottom + TORSO.height - 0.11, width: 0.05 } as const;
+
+/**
+ * A strip lying on the torso's face `angle` round from the back, from `from` up to `to`, `width` across, with a
+ * diamond of `MADDER` woven in at each of `marks` (shares of the way up).
+ */
+interface StripProps {
+  angle: number;
+  from: number;
+  to: number;
+  width: number;
+  color: string;
+  marks?: readonly number[];
+}
+function OnTorso({ angle, from, to, width, color, marks = [] }: StripProps) {
+  const out = (y: number) => girth(y) * Math.cos(TURN) + 0.004;
+  const lean = Math.atan2(out(from) - out(to), to - from);
+  const mid = (from + to) / 2;
+  const length = (to - from) / Math.cos(lean);
+  return (
+    <group scale={[1, 1, DEPTH]}>
+      <group rotation-y={angle} position-y={mid}>
+        <group position-z={out(mid)} rotation-x={-lean}>
+          <mesh>
+            <boxGeometry args={[width, length, 0.008]} />
+            <Faceted color={color} />
+          </mesh>
+          {marks.map((t) => (
+            <mesh key={t} position={[0, (t - 0.5) * length, 0.004]} rotation-z={Math.PI / 4}>
+              <boxGeometry args={[width * 0.45, width * 0.45, 0.006]} />
+              <Faceted color={MADDER} />
+            </mesh>
+          ))}
+        </group>
+      </group>
+    </group>
+  );
+}
+
+/**
+ * The viking's clothes and gear: a fur collar, a ragged tunic hem lined in the trim's color, a woven band down the
+ * front and seams down the sides, a studded belt with buckle, pouch and a seax, and a painted shield.
+ */
 export function VikingOutfit({ character }: { character: Character }) {
-  const { body } = character.colors;
+  const { body, trim } = character.colors;
   const buckleZ = onBelt(Math.PI, 0, 0)[2] - 0.008;
   return (
     <>
@@ -196,6 +357,34 @@ export function VikingOutfit({ character }: { character: Character }) {
       <mesh geometry={HEM} position-y={BELT.y - 0.02} scale={[1, 1, DEPTH]}>
         <Faceted color={body} />
       </mesh>
+      <mesh geometry={LINING} position-y={BELT.y - 0.02} scale={[1, 1, DEPTH]}>
+        <Faceted color={trim} />
+      </mesh>
+      <OnTorso angle={Math.PI} {...PLACKET} color={trim} marks={[0.15, 0.38, 0.62, 0.85]} />
+      {[-1, 1].map((side) => (
+        <OnTorso
+          key={side}
+          angle={(side * Math.PI) / 2}
+          from={PLACKET.from}
+          to={TORSO.bottom + TORSO.height - 0.06}
+          width={0.012}
+          color={SEAM}
+        />
+      ))}
+      {/* Studs round the belt, but on the front faces, which hold the buckle, the pouch and the seax. */}
+      {[0, 1, 2, 6, 7].flatMap((k) =>
+        [-1, 1].map((along) => {
+          const angle = (2 * Math.PI * k) / FACETS;
+          const [x, y, z] = onBelt(angle, BELT.y, 0.004);
+          const step = along * 0.035;
+          return (
+            <mesh key={`${k}:${along}`} position={[x + step * Math.cos(angle), y, z - step * Math.sin(angle) * DEPTH]}>
+              <sphereGeometry args={[0.011, 4, 2]} />
+              <Metal color={BRONZE} />
+            </mesh>
+          );
+        }),
+      )}
       <mesh position-y={BELT.y} scale={[1, 1, DEPTH]}>
         <cylinderGeometry
           args={[girth(BELT.y + BELT.height / 2) + 0.014, girth(BELT.y - BELT.height / 2) + 0.014, BELT.height, FACETS, 1, false, TURN]}
@@ -216,7 +405,17 @@ export function VikingOutfit({ character }: { character: Character }) {
             <Metal color={BRONZE} />
           </mesh>
         ))}
+        {/* The belt's end, through the buckle and hanging down, tipped in bronze. */}
+        <mesh position={[0.075, -0.05, 0.004]} rotation-z={0.12}>
+          <boxGeometry args={[0.04, 0.1, 0.008]} />
+          <Faceted color={LEATHER} />
+        </mesh>
+        <mesh position={[0.081, -0.105, 0.004]} rotation-z={0.12}>
+          <boxGeometry args={[0.044, 0.022, 0.012]} />
+          <Metal color={BRONZE} />
+        </mesh>
       </group>
+      <Seax />
       {/* A pouch on the belt at the front left, its flap fastened with a bone toggle. */}
       <group position={onBelt(POUCH_ANGLE, BELT.y - 0.055, 0.028)} rotation-y={POUCH_ANGLE + Math.PI}>
         <mesh>
@@ -232,20 +431,68 @@ export function VikingOutfit({ character }: { character: Character }) {
           <Faceted color={character.colors.trim} />
         </mesh>
       </group>
-      <Shield z={girth(CHEST_Y) * DEPTH + 0.04} steel={character.colors.headwear} />
+      <Shield z={girth(CHEST_Y) * DEPTH + 0.04} steel={character.colors.headwear} paint={trim} />
     </>
   );
 }
 
-/** A round shield of planks with an iron rim and boss, hanging on the back at `z`. */
-function Shield({ z, steel }: { z: number; steel: string }) {
+/** A seax, the viking's long knife, worn level along the belt at the front right in its sheath. */
+function Seax() {
+  const [x, y, z] = onBelt(SEAX_ANGLE, BELT.y - 0.005, 0.03);
+  return (
+    <group position={[x, y, z]} rotation-y={SEAX_ANGLE + Math.PI} rotation-z={0.1}>
+      {/* The sheath, its point toward the back, with a bronze chape at the tip and a band at the mouth. */}
+      <mesh position-x={-0.03} rotation-z={Math.PI / 2}>
+        <cylinderGeometry args={[0.018, 0.012, 0.13, 4, 1, false, Math.PI / 4]} />
+        <Faceted color={LEATHER} />
+      </mesh>
+      {[-0.093, 0.03].map((at) => (
+        <mesh key={at} position-x={at} rotation-z={Math.PI / 2}>
+          <cylinderGeometry args={[0.019, 0.019, 0.012, 4, 1, false, Math.PI / 4]} />
+          <Metal color={BRONZE} />
+        </mesh>
+      ))}
+      {/* The grip, toward the front, and its pommel. */}
+      <mesh position-x={0.07} rotation-z={Math.PI / 2}>
+        <cylinderGeometry args={[0.01, 0.012, 0.07, 5]} />
+        <Faceted color={WOOD} />
+      </mesh>
+      <mesh position-x={0.108}>
+        <sphereGeometry args={[0.014, 4, 2]} />
+        <Metal color={BRONZE} />
+      </mesh>
+    </group>
+  );
+}
+
+/**
+ * A round shield of planks hanging on the back at `z`: painted in `paint` in every other of eight wedges, the
+ * planks' seams showing between, with an iron rim, rivets round it and a boss.
+ */
+function Shield({ z, steel, paint }: { z: number; steel: string; paint: string }) {
   const radius = 0.21;
+  const wedge = Math.PI / 4;
   return (
     <group position={[0, CHEST_Y, z]}>
       <mesh rotation-x={Math.PI / 2}>
-        <cylinderGeometry args={[radius, radius, 0.025, 10]} />
+        <cylinderGeometry args={[radius, radius, 0.025, 16]} />
         <Faceted color={WOOD} />
       </mesh>
+      {[0, 2, 4, 6].map((k) => (
+        <mesh key={k} position-z={0.0125} rotation-x={Math.PI / 2}>
+          <cylinderGeometry args={[radius * 0.9, radius * 0.9, 0.003, 2, 1, false, k * wedge + wedge / 2, wedge]} />
+          <Faceted color={paint} />
+        </mesh>
+      ))}
+      {Array.from({ length: 8 }, (_, k) => {
+        const angle = (k + 0.5) * wedge;
+        return (
+          <mesh key={k} position={[radius * 0.86 * Math.cos(angle), radius * 0.86 * Math.sin(angle), 0.016]}>
+            <sphereGeometry args={[0.01, 4, 2]} />
+            <Metal color={steel} />
+          </mesh>
+        );
+      })}
       {/* Seams between the planks. */}
       {[-0.1, 0, 0.1].map((x) => (
         <mesh key={x} position={[x, 0, 0.013]}>
@@ -254,7 +501,7 @@ function Shield({ z, steel }: { z: number; steel: string }) {
         </mesh>
       ))}
       <mesh position-z={0.006}>
-        <torusGeometry args={[radius, 0.018, 3, 10]} />
+        <torusGeometry args={[radius, 0.018, 3, 16]} />
         <Metal color={steel} />
       </mesh>
       <mesh position-z={0.012} rotation-x={Math.PI / 2}>
@@ -269,13 +516,34 @@ function Shield({ z, steel }: { z: number; steel: string }) {
 
 const CUFF_Y = -ARM.length * 0.8;
 
-/** A leather bracer on the forearm. */
-export function VikingBracer() {
+/**
+ * A leather bracer on the forearm, laced crosswise, with the sleeve's woven cuff above it, and a bronze ring round
+ * the upper arm.
+ */
+export function VikingBracer({ character }: { character: Character }) {
+  const bracer = ARM.length * 0.3;
   return (
-    <mesh position-y={CUFF_Y}>
-      <cylinderGeometry args={[ARM.radius * 1.2, ARM.radius * 1.32, ARM.length * 0.3, 6]} />
-      <Faceted color={LEATHER} />
-    </mesh>
+    <>
+      <mesh position-y={CUFF_Y}>
+        <cylinderGeometry args={[ARM.radius * 1.2, ARM.radius * 1.32, bracer, 6]} />
+        <Faceted color={LEATHER} />
+      </mesh>
+      {[-1, 1].map((tilt) => (
+        <mesh key={tilt} position-y={CUFF_Y} rotation={[tilt * 0.45, 0, 0]}>
+          <cylinderGeometry args={[ARM.radius * 1.32, ARM.radius * 1.36, 0.01, 6]} />
+          <Faceted color={FUR} />
+        </mesh>
+      ))}
+      <mesh position-y={CUFF_Y + bracer / 2 + 0.008}>
+        <cylinderGeometry args={[ARM.radius * 1.14, ARM.radius * 1.18, 0.018, 6]} />
+        <Faceted color={character.colors.trim} />
+      </mesh>
+      {/* Matte, so that it joins the rest of the arm in one draw call: a metal one would cost one more per arm. */}
+      <mesh position-y={-ARM.length * 0.3} rotation-x={Math.PI / 2}>
+        <torusGeometry args={[ARM.radius * 1.08, 0.009, 3, 6]} />
+        <Faceted color={BRONZE} />
+      </mesh>
+    </>
   );
 }
 
@@ -322,16 +590,43 @@ const footSection = ({ y, wide, high }: { y: number; wide: number; high: number 
   [-wide * 0.85, -y],
 ];
 // Its sole sits at the ground but for the toe, which turns up.
+const lift = (i: number) => FOOT[i].y - Math.max(0, -0.1 - FOOT[i].z) * 0.5;
 const FOOT_GEOMETRY = sweep(
   FOOT.map(({ z, y }) => v(0, y, z)),
-  (i) => footSection({ ...FOOT[i], y: FOOT[i].y - Math.max(0, -0.1 - FOOT[i].z) * 0.5 }),
+  (i) => footSection({ ...FOOT[i], y: lift(i) }),
 );
+/** A thicker sole under the foot, standing out a little round it, and following the toe up. */
+const SOLE_GEOMETRY = sweep(
+  FOOT.map(({ z, y }) => v(0, y, z)),
+  (i) => {
+    const wide = FOOT[i].wide * 0.85 + 0.005;
+    const y = lift(i);
+    return [
+      [wide, -y],
+      [wide, -y + 0.014],
+      [-wide, -y + 0.014],
+      [-wide, -y],
+    ];
+  },
+);
+/** A strap crossing the instep. */
+const INSTEP = { z: -0.068, y: 0.056, width: 0.1 } as const;
+const SOLE = '#2a1c12';
 
-/** The boot's foot, toe forward: heel, instep and a toe that turns up. */
+/** The boot's foot, toe forward: heel, instep and a toe that turns up, on a darker sole, a strap over the instep. */
 export function VikingBoot({ character }: { character: Character }) {
   return (
-    <mesh geometry={FOOT_GEOMETRY}>
-      <Faceted color={character.colors.shoes} />
-    </mesh>
+    <>
+      <mesh geometry={FOOT_GEOMETRY}>
+        <Faceted color={character.colors.shoes} />
+      </mesh>
+      <mesh geometry={SOLE_GEOMETRY}>
+        <Faceted color={SOLE} />
+      </mesh>
+      <mesh position={[0, INSTEP.y, INSTEP.z]} rotation-x={-0.3}>
+        <boxGeometry args={[INSTEP.width, 0.014, 0.022]} />
+        <Faceted color={FUR} />
+      </mesh>
+    </>
   );
 }

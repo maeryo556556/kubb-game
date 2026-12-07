@@ -6,6 +6,7 @@ import { ThreeElements } from '@react-three/fiber';
 import { BufferGeometry, Float32BufferAttribute, Vector3 } from 'three';
 
 import { Character, CharacterId } from '../../game/characters';
+import { PAINTED } from '../bake';
 
 /** Characters drawn in the low-poly look. */
 const LOW_POLY: readonly CharacterId[] = ['viking'];
@@ -18,10 +19,17 @@ export const segments = (character: Character, smooth: number, facets: number) =
 
 type MaterialProps = ThreeElements['meshStandardMaterial'];
 
-/** The low-poly material: flat-shaded, so each face takes one shade, and matte, so the shades stay apart. */
+/**
+ * The low-poly material: flat-shaded, so each face takes one shade, and matte, so the shades stay apart. Its color is
+ * painted on the vertices once baked (issue #173), so parts in any number of colors that hang from the same joint are
+ * one draw call: detail costs triangles, not draw calls.
+ */
 export function Faceted(props: MaterialProps) {
-  return <meshStandardMaterial flatShading roughness={0.85} {...props} />;
+  return <meshStandardMaterial flatShading roughness={0.85} userData={PAINTED} {...props} />;
 }
+
+/** Props that let a material of a low-poly character have its color painted on once baked, as `Faceted` does. */
+export const paintedIn = (character: Character) => (isLowPoly(character) ? { userData: PAINTED } : {});
 
 /** A character's material for a plain part: `Faceted` in the low-poly look, else smooth. */
 export function Surface({ character, ...props }: MaterialProps & { character: Character }) {
