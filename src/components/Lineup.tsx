@@ -57,8 +57,7 @@ export function Lineup({ squads, teamName, teamColor, stage, onStart, onBack }: 
                 >
                   <Text style={[styles.number, { backgroundColor: teamColor[team] }]}>{order}</Text>
                   <View style={[styles.swatch, { backgroundColor: c.colors.body, borderColor: c.colors.headwear }]} />
-                  {/* The longest name, やきゅうせんしゅ, takes a second line rather than being cut. */}
-                  <Text style={styles.name} numberOfLines={2}>
+                  <Text style={styles.name} numberOfLines={1}>
                     {c.name}
                   </Text>
                   {inkaster && <InkastMark style={styles.mark} />}

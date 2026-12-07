@@ -213,18 +213,19 @@ export const CHARACTERS: Record<CharacterId, Character> = {
   },
   slugger: {
     id: 'slugger',
-    name: 'やきゅうせんしゅ',
+    name: '野球選手',
     body: 'round',
     headwear: 'cap',
     stats: stats(4, 5, 1, 3, 4, 1, 'long', 'grass'),
+    // A white uniform with royal blue cap, piping, number, socks and belt (issue #161): the colours only, no team's marks.
     colors: {
       body: '#ffffff',
-      legs: '#1f3a68',
+      legs: '#eef1f6',
       skin: '#d9a077',
-      headwear: '#1f3a68',
-      trim: '#e53935',
+      headwear: '#1f5fb8',
+      trim: '#1f5fb8',
       hair: '#2a1d14',
-      shoes: '#1a1a1a',
+      shoes: '#15284d',
     },
   },
 };

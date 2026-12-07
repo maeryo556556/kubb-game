@@ -369,10 +369,10 @@ export function Outfit({ character }: { character: Character }) {
     case 'slugger':
       return (
         <>
-          {/* A buttoned jersey with a number, and a belt. */}
+          {/* A buttoned jersey with blue piping down the front, a number and a belt. */}
           <mesh position={[0, CHEST_Y - 0.02, -torsoDepth('round', CHEST_Y - 0.02) - 0.002]}>
             <boxGeometry args={[0.02, 0.24, 0.01]} />
-            <meshStandardMaterial color={legs} />
+            <meshStandardMaterial color={trim} />
           </mesh>
           {[0, 1, 2].map((i) => (
             <OnChest key={i} character={character} x={0} y={CHEST_Y + 0.06 - i * 0.07}>
@@ -383,16 +383,16 @@ export function Outfit({ character }: { character: Character }) {
             </OnChest>
           ))}
           <OnChest character={character} x={-0.1} y={CHEST_Y + 0.02}>
-            {/* "1" in red on the chest. */}
+            {/* "1" on the chest. */}
             <mesh rotation-y={-0.4}>
               <boxGeometry args={[0.025, 0.1, 0.01]} />
               <meshStandardMaterial color={trim} />
             </mesh>
           </OnChest>
-          <Band character={character} y={TORSO.bottom + 0.07} color="#1a1a1a" height={0.05} />
+          <Band character={character} y={TORSO.bottom + 0.07} color={character.colors.shoes} height={0.05} />
           <mesh position-y={TORSO.bottom + TORSO.height - 0.02} rotation-x={Math.PI / 2}>
             <torusGeometry args={[0.11, 0.02, 8, 18]} />
-            <meshStandardMaterial color={legs} />
+            <meshStandardMaterial color={trim} />
           </mesh>
         </>
       );
@@ -441,13 +441,21 @@ export function ArmGear({ character, side }: { character: Character; side: -1 | 
         </mesh>
       );
     case 'slugger':
-      // A glove on the free hand.
-      return side === -1 ? (
-        <mesh position={[0, -ARM.length - 0.01, -0.01]} scale={[0.75, 1.1, 1]}>
-          <sphereGeometry args={[ARM.hand * 1.5, 12, 10]} />
-          <meshStandardMaterial color="#8b4a1e" />
-        </mesh>
-      ) : null;
+      // Blue piping round each short sleeve, and a glove on the free hand.
+      return (
+        <>
+          <mesh position-y={-ARM.length * 0.35}>
+            <cylinderGeometry args={[ARM.radius * 1.12, ARM.radius * 1.12, 0.025, 10]} />
+            <meshStandardMaterial color={trim} />
+          </mesh>
+          {side === -1 && (
+            <mesh position={[0, -ARM.length - 0.01, -0.01]} scale={[0.75, 1.1, 1]}>
+              <sphereGeometry args={[ARM.hand * 1.5, 12, 10]} />
+              <meshStandardMaterial color="#8b4a1e" />
+            </mesh>
+          )}
+        </>
+      );
     case 'rabbit':
       // A carrot in the free hand.
       return side === -1 ? (
@@ -481,7 +489,8 @@ export function LegGear({ character }: { character: Character }) {
       // Striped stockings.
       return <>{[0.08, 0.16, 0.24, 0.32].map((y) => ring(y, '#e8dff5'))}</>;
     case 'slugger':
-      return <>{[ring(0.14, trim, 0.16), ring(0.25, '#ffffff', 0.03)]}</>;
+      // Blue socks under white trousers.
+      return <>{ring(0.14, trim, 0.16)}</>;
     case 'viking':
     case 'ninja':
       // Leg wraps.
