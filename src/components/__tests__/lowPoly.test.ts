@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 import { BufferGeometry, Vector3 } from 'three';
 
-import { bend, fringe, loft, roundSection, sweep, tube } from '../thrower/lowPoly';
+import { bend, facets, fringe, loft, roundSection, sweep, tube } from '../thrower/lowPoly';
 
 /** The volume a closed surface holds: positive when its faces point out, negative when they point in. */
 function volume(geometry: BufferGeometry): number {
@@ -62,5 +62,25 @@ describe('low-poly shapes', () => {
     geometry.computeBoundingBox();
     // The long points hang lower than the short ones.
     expect(geometry.boundingBox!.min.y).toBeLessThan(-shape.short);
+  });
+
+  it('gives a smooth-shaded shape flat facets, keeping its shape and its index so that bake can merge it', () => {
+    const smooth = tube(line(new Vector3(0, 1, 0), 4), [0.2, 0.2, 0.2, 0.2], 6);
+    const flat = facets(smooth.clone());
+    expect(flat.getIndex()).not.toBeNull();
+    expect(volume(flat)).toBeCloseTo(volume(smooth), 6);
+    expect(Object.keys(flat.attributes).sort()).toEqual(Object.keys(smooth.attributes).sort());
+    // Every face's three corners share its own normal, square to the face.
+    const position = flat.getAttribute('position');
+    const normal = flat.getAttribute('normal');
+    const index = flat.getIndex()!.array;
+    const [a, b, c, n] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
+    for (let i = 0; i < index.length; i += 3) {
+      a.fromBufferAttribute(position, index[i]);
+      b.fromBufferAttribute(position, index[i + 1]);
+      c.fromBufferAttribute(position, index[i + 2]);
+      const face = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+      for (const k of [0, 1, 2]) expect(n.fromBufferAttribute(normal, index[i + k]).dot(face)).toBeCloseTo(1, 5);
+    }
   });
 });

@@ -29,9 +29,17 @@ export const LOW_POLY: readonly CharacterId[] = [
 
 export const isLowPoly = (character: Character) => LOW_POLY.includes(character.id);
 
-/** How many faces go round a round part: `smooth` normally, `facets` in the low-poly look. */
+/**
+ * Low-poly characters whose round parts (head, body, arms, legs, hair) are smooth-shaded and finely divided, so they
+ * look round, while their hard parts (helmet, shield, fittings) stay `Faceted`: issue #184, tried on the viking.
+ */
+export const SMOOTH: readonly CharacterId[] = ['viking'];
+
+export const isSmooth = (character: Character) => SMOOTH.includes(character.id);
+
+/** How many faces go round a round part: `smooth` normally, `facets` in the low-poly look unless it is `SMOOTH`. */
 export const segments = (character: Character, smooth: number, facets: number) =>
-  isLowPoly(character) ? facets : smooth;
+  isLowPoly(character) && !isSmooth(character) ? facets : smooth;
 
 type MaterialProps = ThreeElements['meshStandardMaterial'];
 
@@ -44,11 +52,32 @@ export function Faceted(props: MaterialProps) {
   return <meshStandardMaterial flatShading roughness={0.85} userData={PAINTED} {...props} />;
 }
 
+/**
+ * The material for a round part of a `SMOOTH` character: as `Faceted`, painted once baked and matte, but its shades
+ * blend across the faces. A hard part made with `facets` keeps its facets under it, and so shares its draw call.
+ */
+export function Smooth(props: MaterialProps) {
+  return <meshStandardMaterial roughness={0.85} userData={PAINTED} {...props} />;
+}
+
+/**
+ * `geometry` with every face on vertices of its own, so that it shows flat facets under `Smooth` too: a hard part on
+ * a joint that has only smooth parts besides, drawn with them in one call rather than costing a call of its own.
+ * Still indexed, as bake merges only indexed with indexed.
+ */
+export function facets(geometry: BufferGeometry): BufferGeometry {
+  const flat = geometry.index === null ? geometry : geometry.toNonIndexed();
+  flat.computeVertexNormals();
+  flat.setIndex(Array.from({ length: flat.getAttribute('position').count }, (_, i) => i));
+  return flat;
+}
+
 /** Props that let a material of a low-poly character have its color painted on once baked, as `Faceted` does. */
 export const paintedIn = (character: Character) => (isLowPoly(character) ? { userData: PAINTED } : {});
 
-/** A character's material for a plain part: `Faceted` in the low-poly look, else smooth. */
+/** A character's material for a plain part: `Smooth` if it is `SMOOTH`, `Faceted` in the low-poly look, else plain. */
 export function Surface({ character, ...props }: MaterialProps & { character: Character }) {
+  if (isSmooth(character)) return <Smooth {...props} />;
   return isLowPoly(character) ? <Faceted {...props} /> : <meshStandardMaterial {...props} />;
 }
 

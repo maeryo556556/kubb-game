@@ -2,17 +2,24 @@
 // with a belt, buckle and pouch, a shield on the back, and boots. Coordinates are as in the other thrower parts.
 //
 // Issue #173 adds detail within a budget of draw calls and triangles per body for a phone (see renderBudget.test).
-// Every part here is `Faceted`, whose color is painted on the vertices once baked, so a part in a new color costs
+// Every part here is `Faceted` or `Smooth`, whose color is painted on the vertices once baked, so a part in a new color costs
 // triangles but no draw call; a new material setting (side, metalness) would cost one per joint it hangs from.
+//
+// Issue #184 smooths its round parts toward the concept art of the "refined low-poly" look: the head, body, limbs,
+// hair, fur, horns and leather are `Smooth` and finely divided, while the helmet, shield and fittings stay `Faceted`.
+// On a joint that has nothing else faceted (an arm, a foot) a hard part is shaped with `facets` under `Smooth`
+// instead, so that it costs no draw call.
 
-import { DoubleSide, Vector3 } from 'three';
+import { TorusGeometry, Vector3 } from 'three';
 
 import { Character } from '../../game/characters';
-import { Faceted, SectionPoint, bend, fringe, sweep, tube } from './lowPoly';
+import { Faceted, SectionPoint, Smooth, bend, facets, fringe, jitter, sweep, tube } from './lowPoly';
 import { ARM, HEAD, LEG, TORSO } from './rig';
 
 const r = HEAD.radius;
 const FUR = '#b08a5a';
+/** Lighter locks of fur, between the others. */
+const FUR_LIGHT = '#c49e6c';
 const LEATHER = '#5a3d24';
 const BRONZE = '#8a6a3a';
 const WOOD = '#a0522d';
@@ -24,9 +31,11 @@ const SEAM = '#2f5590';
 /** The barrel torso's radius across at height `y`, before it is squashed front to back by `DEPTH`. */
 const girth = (y: number) => 0.22 * (1.15 - (0.25 * (y - TORSO.bottom)) / TORSO.height);
 const DEPTH = 0.8;
-/** Faces round the torso and what is worn on it, turned so that a face looks straight ahead. */
+/** Faces round the helmet's plates and band, turned so that a face looks straight ahead. */
 const FACETS = 8;
 const TURN = Math.PI / FACETS;
+/** Faces round the torso and what is worn round it: enough to look round once smooth-shaded. */
+const ROUND = 24;
 const WAIST_Y = TORSO.bottom + 0.1;
 const CHEST_Y = TORSO.bottom + TORSO.height * 0.62;
 
@@ -52,18 +61,22 @@ const hornPath = (side: number, count: number, start = 0, end = 1) =>
   bend(v(side * r * 0.82, r * 0.42, 0.02), v(side * r * 1.9, r * 0.45, -r * 0.05), v(side * r * 1.75, r * 1.55, -r * 0.45), count, start, end);
 const HORN_ROOT = r * 0.22;
 const hornRadius = (t: number) => HORN_ROOT * (1 - t) ** 0.85;
+/** Faces round a horn, and round its bands, which must have as many so as not to sink into it. */
+const HORN_SIDES = 12;
 
 const HORNS = [-1, 1].map((side) => {
-  const path = hornPath(side, 12);
+  const path = hornPath(side, 18);
   return {
     side,
-    horn: tube(path, path.map((_, i) => hornRadius(i / (path.length - 1))), 6, v(0, 0, 1)),
+    horn: tube(path, path.map((_, i) => hornRadius(i / (path.length - 1))), HORN_SIDES, v(0, 0, 1)),
     // Bronze bands round the horn: a socket at the root, then two rings.
     rings: [
       { from: 0.04, to: 0.13, grow: 1.12 },
       { from: 0.36, to: 0.43, grow: 1.14 },
       { from: 0.6, to: 0.66, grow: 1.16 },
-    ].map(({ from, to, grow }) => tube(hornPath(side, 3, from, to), [from, (from + to) / 2, to].map((t) => hornRadius(t) * grow), 6, v(0, 0, 1))),
+    ].map(({ from, to, grow }) =>
+      tube(hornPath(side, 3, from, to), [from, (from + to) / 2, to].map((t) => hornRadius(t) * grow), HORN_SIDES, v(0, 0, 1)),
+    ),
   };
 });
 
@@ -149,7 +162,7 @@ export function VikingHelmet({ character }: { character: Character }) {
       {HORNS.map(({ side, horn: geometry, rings }) => (
         <group key={side}>
           <mesh geometry={geometry}>
-            <Faceted color={horn} />
+            <Smooth color={horn} />
           </mesh>
           {rings.map((ring, i) => (
             <mesh key={i} geometry={ring}>
@@ -165,21 +178,19 @@ export function VikingHelmet({ character }: { character: Character }) {
 // ---- Beard --------------------------------------------------------------------------------------------------------
 
 /** A tuft of hair hanging from `from`, bowed out through `via`, to its point at `to`. */
-const tuft = (from: Vector3, via: Vector3, to: Vector3, radius: number) => tube(bend(from, via, to, 6), taper(radius, 6), 5);
+const tuft = (from: Vector3, via: Vector3, to: Vector3, radius: number) => tube(bend(from, via, to, 9), taper(radius, 9), 8);
 
 /**
  * A braid from `from`, bowed out through `via`, to `to`: `lobes` plaited lobes, each a swelling that leans to the
  * other side from the last, pinched between, `width` across at its thickest.
  */
 function plait(from: Vector3, via: Vector3, to: Vector3, lobes: number, width: number) {
-  const path = bend(from, via, to, lobes * 2 + 1).map((p, i) =>
-    i % 2 === 1 ? p.add(v((((i - 1) / 2) % 2 === 0 ? 1 : -1) * width * 0.3, 0, 0)) : p,
-  );
-  const radii = path.map((_, i) => {
-    const narrowing = 1 - (0.3 * i) / (path.length - 1);
-    return width * narrowing * (i % 2 === 1 ? 0.55 : 0.3);
-  });
-  return tube(path, radii, 5);
+  const count = lobes * 6 + 1;
+  /** How far through its lobes each point is: a lobe is each half turn of a sine. */
+  const phase = (i: number) => (Math.PI * lobes * i) / (count - 1);
+  const path = bend(from, via, to, count).map((p, i) => p.add(v(width * 0.2 * Math.sin(phase(i)), 0, 0)));
+  const radii = path.map((_, i) => width * (1 - (0.3 * i) / (count - 1)) * (0.3 + 0.25 * Math.abs(Math.sin(phase(i)))));
+  return tube(path, radii, 8);
 }
 
 /** Tufts across the chin, the middle ones longest; the two either side of the middle hang above the braids. */
@@ -244,18 +255,21 @@ const LOCKS = [-2, -1, 1, 2].map((k) => {
 
 const HAIR = [...CHIN, ...CHIN_FRONT, ...BRAIDS.map((b) => b.geometry), ...CHEEKS, ...MOUSTACHE, ...BROWS, NAPE, ...LOCKS];
 
-/** The viking's beard: a jaw of hair with tufts hanging from it in two rows, two braids, a swept moustache, brows. */
+/**
+ * The viking's beard: a jaw of hair with tufts hanging from it in two rows, two braids, a swept moustache, brows. All
+ * closed shapes, so one-sided, and so drawn with the head.
+ */
 export function VikingBeard({ character }: { character: Character }) {
   const { hair, trim } = character.colors;
   return (
     <>
       <mesh position={[0, -r * 0.55, -r * 0.48]} scale={[1.2, 1, 0.8]}>
-        <sphereGeometry args={[r * 0.62, 7, 5]} />
-        <Faceted color={hair} side={DoubleSide} />
+        <sphereGeometry args={[r * 0.62, 16, 12]} />
+        <Smooth color={hair} />
       </mesh>
       {HAIR.map((geometry, i) => (
         <mesh key={i} geometry={geometry}>
-          <Faceted color={hair} side={DoubleSide} />
+          <Smooth color={hair} />
         </mesh>
       ))}
       {BRAIDS.map(({ bead, ring }, i) => (
@@ -280,22 +294,32 @@ export function VikingBeard({ character }: { character: Character }) {
 
 // ---- Clothes and gear on the torso --------------------------------------------------------------------------------
 
-const COLLAR = fringe({ radius: 0.16, thickness: 0.08, teeth: 11, long: 0.13, short: 0.07, flare: 0.07 });
-const HEM = fringe({ radius: girth(TORSO.bottom) + 0.004, thickness: 0.018, teeth: 9, long: 0.19, short: 0.13, flare: 0.05 });
+const COLLAR = fringe({ radius: 0.16, thickness: 0.08, teeth: 16, long: 0.13, short: 0.07, flare: 0.07 });
+/**
+ * Locks of fur lying over the collar, from its top down past its edge, long and short by turns: the shaggy look of fur
+ * that the collar's smooth roll would lose. Faces round each are few, as they are many.
+ */
+const COLLAR_LOCKS = Array.from({ length: 18 }, (_, k) => {
+  const angle = (2 * Math.PI * (k + 0.5)) / 18;
+  const at = (out: number, y: number) => v(out * Math.sin(angle), y, out * Math.cos(angle));
+  const hang = (k % 2 === 0 ? 0.13 : 0.085) * (0.85 + 0.3 * jitter(k + 300));
+  return tube(bend(at(0.17, 0.05), at(0.225, 0.02), at(0.225 + 0.02 * jitter(k), -hang), 6), taper(0.032, 6, 0.4), 6);
+});
+const HEM = fringe({ radius: girth(TORSO.bottom) + 0.004, thickness: 0.018, teeth: 13, long: 0.19, short: 0.13, flare: 0.05 });
 /** The hem's lining, in the trim's color, its points showing below the hem's. */
 const LINING = fringe({
   radius: girth(TORSO.bottom) - 0.002,
   thickness: 0.014,
-  teeth: 9,
+  teeth: 13,
   long: 0.215,
   short: 0.15,
   flare: 0.05,
 });
 const BELT = { y: WAIST_Y, height: 0.07 } as const;
-/** How far out from the axis the belt's faces are, before the squash front to back. */
-const BELT_OUT = (girth(BELT.y) + 0.014) * Math.cos(TURN);
+/** How far out from the axis the belt is, before the squash front to back. */
+const BELT_OUT = girth(BELT.y) + 0.014;
 
-/** Where on the belt the face `angle` round from the back is, `out` m further out. */
+/** Where on the belt the point `angle` round from the back is, `out` m further out. */
 const onBelt = (angle: number, y: number, out: number) =>
   [(BELT_OUT + out) * Math.sin(angle), y, (BELT_OUT + out) * Math.cos(angle) * DEPTH] as const;
 
@@ -318,7 +342,8 @@ interface StripProps {
   marks?: readonly number[];
 }
 function OnTorso({ angle, from, to, width, color, marks = [] }: StripProps) {
-  const out = (y: number) => girth(y) * Math.cos(TURN) + 0.004;
+  // Clear of the torso's round where the strip's edges lie on it.
+  const out = (y: number) => Math.sqrt(girth(y) ** 2 + (width / 2) ** 2) + 0.003;
   const lean = Math.atan2(out(from) - out(to), to - from);
   const mid = (from + to) / 2;
   const length = (to - from) / Math.cos(lean);
@@ -352,13 +377,18 @@ export function VikingOutfit({ character }: { character: Character }) {
   return (
     <>
       <mesh geometry={COLLAR} position-y={TORSO.bottom + TORSO.height} scale={[1.25, 1, 1]}>
-        <Faceted color={FUR} />
+        <Smooth color={FUR} />
       </mesh>
+      {COLLAR_LOCKS.map((geometry, i) => (
+        <mesh key={i} geometry={geometry} position-y={TORSO.bottom + TORSO.height} scale={[1.25, 1, 1]}>
+          <Smooth color={i % 2 === 0 ? FUR : FUR_LIGHT} />
+        </mesh>
+      ))}
       <mesh geometry={HEM} position-y={BELT.y - 0.02} scale={[1, 1, DEPTH]}>
-        <Faceted color={body} />
+        <Smooth color={body} />
       </mesh>
       <mesh geometry={LINING} position-y={BELT.y - 0.02} scale={[1, 1, DEPTH]}>
-        <Faceted color={trim} />
+        <Smooth color={trim} />
       </mesh>
       <OnTorso angle={Math.PI} {...PLACKET} color={trim} marks={[0.15, 0.38, 0.62, 0.85]} />
       {[-1, 1].map((side) => (
@@ -371,10 +401,10 @@ export function VikingOutfit({ character }: { character: Character }) {
           color={SEAM}
         />
       ))}
-      {/* Studs round the belt, but on the front faces, which hold the buckle, the pouch and the seax. */}
+      {/* Pairs of studs round the belt, at the back and sides; the front holds the buckle, the pouch and the seax. */}
       {[0, 1, 2, 6, 7].flatMap((k) =>
         [-1, 1].map((along) => {
-          const angle = (2 * Math.PI * k) / FACETS;
+          const angle = (2 * Math.PI * k) / 8;
           const [x, y, z] = onBelt(angle, BELT.y, 0.004);
           const step = along * 0.035;
           return (
@@ -387,9 +417,9 @@ export function VikingOutfit({ character }: { character: Character }) {
       )}
       <mesh position-y={BELT.y} scale={[1, 1, DEPTH]}>
         <cylinderGeometry
-          args={[girth(BELT.y + BELT.height / 2) + 0.014, girth(BELT.y - BELT.height / 2) + 0.014, BELT.height, FACETS, 1, false, TURN]}
+          args={[girth(BELT.y + BELT.height / 2) + 0.014, girth(BELT.y - BELT.height / 2) + 0.014, BELT.height, ROUND]}
         />
-        <Faceted color={LEATHER} />
+        <Smooth color={LEATHER} />
       </mesh>
       {/* A square buckle: a gold frame round the strap, and its tongue. */}
       <group position={[0, BELT.y, buckleZ]}>
@@ -515,6 +545,13 @@ function Shield({ z, steel, paint }: { z: number; steel: string; paint: string }
 // ---- Arms and legs ------------------------------------------------------------------------------------------------
 
 const CUFF_Y = -ARM.length * 0.8;
+/** Faces round the arm's and leg's gear: enough to look round once smooth-shaded. */
+const LIMB = 14;
+/**
+ * The bronze ring round the upper arm, faceted as metal is: shaped with `facets`, so that it is drawn with the
+ * smooth arm and costs no draw call of its own.
+ */
+const ARM_RING = facets(new TorusGeometry(ARM.radius * 1.08, 0.009, 4, LIMB).rotateX(Math.PI / 2));
 
 /**
  * A leather bracer on the forearm, laced crosswise, with the sleeve's woven cuff above it, and a bronze ring round
@@ -525,46 +562,45 @@ export function VikingBracer({ character }: { character: Character }) {
   return (
     <>
       <mesh position-y={CUFF_Y}>
-        <cylinderGeometry args={[ARM.radius * 1.2, ARM.radius * 1.32, bracer, 6]} />
-        <Faceted color={LEATHER} />
+        <cylinderGeometry args={[ARM.radius * 1.2, ARM.radius * 1.32, bracer, LIMB]} />
+        <Smooth color={LEATHER} />
       </mesh>
       {[-1, 1].map((tilt) => (
         <mesh key={tilt} position-y={CUFF_Y} rotation={[tilt * 0.45, 0, 0]}>
-          <cylinderGeometry args={[ARM.radius * 1.32, ARM.radius * 1.36, 0.01, 6]} />
-          <Faceted color={FUR} />
+          <cylinderGeometry args={[ARM.radius * 1.32, ARM.radius * 1.36, 0.01, LIMB]} />
+          <Smooth color={FUR} />
         </mesh>
       ))}
       <mesh position-y={CUFF_Y + bracer / 2 + 0.008}>
-        <cylinderGeometry args={[ARM.radius * 1.14, ARM.radius * 1.18, 0.018, 6]} />
-        <Faceted color={character.colors.trim} />
+        <cylinderGeometry args={[ARM.radius * 1.14, ARM.radius * 1.18, 0.018, LIMB]} />
+        <Smooth color={character.colors.trim} />
       </mesh>
       {/* Matte, so that it joins the rest of the arm in one draw call: a metal one would cost one more per arm. */}
-      <mesh position-y={-ARM.length * 0.3} rotation-x={Math.PI / 2}>
-        <torusGeometry args={[ARM.radius * 1.08, 0.009, 3, 6]} />
-        <Faceted color={BRONZE} />
+      <mesh geometry={ARM_RING} position-y={-ARM.length * 0.3}>
+        <Smooth color={BRONZE} />
       </mesh>
     </>
   );
 }
 
 const SHAFT = { height: 0.2, radius: LEG.radius * 1.22 } as const;
-const BOOT_FUR = fringe({ radius: SHAFT.radius * 1.05, thickness: 0.022, teeth: 7, long: 0.06, short: 0.035, flare: 0.018 });
+const BOOT_FUR = fringe({ radius: SHAFT.radius * 1.05, thickness: 0.022, teeth: 11, long: 0.06, short: 0.035, flare: 0.018 });
 
 /** A boot's leg up the shin, turned down in fur at the top, and wraps of the same fur crossing above it. */
 export function VikingBootShaft({ character }: { character: Character }) {
   return (
     <>
       <mesh position-y={SHAFT.height / 2}>
-        <cylinderGeometry args={[SHAFT.radius, SHAFT.radius * 0.92, SHAFT.height, 7]} />
-        <Faceted color={character.colors.shoes} />
+        <cylinderGeometry args={[SHAFT.radius, SHAFT.radius * 0.92, SHAFT.height, LIMB]} />
+        <Smooth color={character.colors.shoes} />
       </mesh>
       <mesh geometry={BOOT_FUR} position-y={SHAFT.height + 0.012}>
-        <Faceted color={FUR} />
+        <Smooth color={FUR} />
       </mesh>
       {[-1, 1].map((side) => (
         <mesh key={side} position-y={SHAFT.height + 0.05 + side * 0.012} rotation-z={side * 0.22}>
-          <cylinderGeometry args={[LEG.radius * 1.06, LEG.radius * 1.06, 0.022, 7]} />
-          <Faceted color={FUR} />
+          <cylinderGeometry args={[LEG.radius * 1.06, LEG.radius * 1.06, 0.022, LIMB]} />
+          <Smooth color={FUR} />
         </mesh>
       ))}
     </>
@@ -580,15 +616,14 @@ const FOOT = [
   { z: -0.125, y: 0.032, wide: 0.04, high: 0.013 },
   { z: -0.142, y: 0.034, wide: 0.018, high: 0.006 },
 ] as const;
-/** A section with a flat sole down at the ground, flaring sides, and a narrower top. */
-const footSection = ({ y, wide, high }: { y: number; wide: number; high: number }): SectionPoint[] => [
-  [wide * 0.85, -y],
-  [wide, -y * 0.3],
-  [wide * 0.65, high],
-  [-wide * 0.65, high],
-  [-wide, -y * 0.3],
-  [-wide * 0.85, -y],
-];
+/** A section with a flat sole down at the ground, and sides that bulge out and round over into the top. */
+const footSection = ({ y, wide, high }: { y: number; wide: number; high: number }): SectionPoint[] => {
+  const arc = Array.from({ length: 9 }, (_, k): SectionPoint => {
+    const angle = (Math.PI * k) / 8;
+    return [wide * Math.cos(angle), -y * 0.3 + (high + y * 0.3) * Math.sin(angle) ** 0.8];
+  });
+  return [[wide * 0.85, -y], ...arc, [-wide * 0.85, -y]];
+};
 // Its sole sits at the ground but for the toe, which turns up.
 const lift = (i: number) => FOOT[i].y - Math.max(0, -0.1 - FOOT[i].z) * 0.5;
 const FOOT_GEOMETRY = sweep(
@@ -596,7 +631,7 @@ const FOOT_GEOMETRY = sweep(
   (i) => footSection({ ...FOOT[i], y: lift(i) }),
 );
 /** A thicker sole under the foot, standing out a little round it, and following the toe up. */
-const SOLE_GEOMETRY = sweep(
+const SOLE_GEOMETRY = facets(sweep(
   FOOT.map(({ z, y }) => v(0, y, z)),
   (i) => {
     const wide = FOOT[i].wide * 0.85 + 0.005;
@@ -608,7 +643,7 @@ const SOLE_GEOMETRY = sweep(
       [-wide, -y],
     ];
   },
-);
+));
 /** A strap crossing the instep. */
 const INSTEP = { z: -0.068, y: 0.056, width: 0.1 } as const;
 const SOLE = '#2a1c12';
@@ -618,14 +653,15 @@ export function VikingBoot({ character }: { character: Character }) {
   return (
     <>
       <mesh geometry={FOOT_GEOMETRY}>
-        <Faceted color={character.colors.shoes} />
+        <Smooth color={character.colors.shoes} />
       </mesh>
+      {/* Hard edged, as a box is, but drawn with the smooth foot. */}
       <mesh geometry={SOLE_GEOMETRY}>
-        <Faceted color={SOLE} />
+        <Smooth color={SOLE} />
       </mesh>
       <mesh position={[0, INSTEP.y, INSTEP.z]} rotation-x={-0.3}>
         <boxGeometry args={[INSTEP.width, 0.014, 0.022]} />
-        <Faceted color={FUR} />
+        <Smooth color={FUR} />
       </mesh>
     </>
   );
