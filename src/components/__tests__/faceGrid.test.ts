@@ -7,11 +7,13 @@ import { CELL, ICON, faceGrid, oneLineFontSize } from '../faceGrid';
 const WIDTH = 346;
 
 describe('the face grid', () => {
-  test('today’s roster sits in two rows of large icons across a phone', () => {
-    const grid = faceGrid(CHARACTER_LIST.length, WIDTH, 260);
-    expect(grid).toMatchObject({ columns: 5, rows: 2 });
-    expect(grid.icon).toBeGreaterThan(60);
-    expect(grid.icon).toBeLessThanOrEqual(ICON.max + 1);
+  test('today’s roster, and the fifteen of issue #179, sit in three rows of large icons across a phone', () => {
+    for (const count of [CHARACTER_LIST.length, 15]) {
+      const grid = faceGrid(count, WIDTH, 260);
+      expect(grid).toMatchObject({ columns: 5, rows: 3 });
+      expect(grid.icon).toBeGreaterThan(60);
+      expect(grid.icon).toBeLessThanOrEqual(ICON.max + 1);
+    }
   });
 
   test('the icons fill the width exactly', () => {

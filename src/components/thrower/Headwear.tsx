@@ -1,4 +1,8 @@
 import { Character } from '../../game/characters';
+import { KidHat } from './Kid';
+import { LumberjackBeanie } from './Lumberjack';
+import { MamaHair } from './Mama';
+import { PapaHair } from './Papa';
 import { HEAD } from './rig';
 import { VikingHelmet } from './Viking';
 
@@ -9,27 +13,14 @@ export function Headwear({ character }: { character: Character }) {
   switch (character.headwear) {
     case 'horns':
       return <VikingHelmet character={character} />;
+    case 'parted':
+      return <PapaHair character={character} />;
+    case 'bun':
+      return <MamaHair character={character} />;
+    case 'school':
+      return <KidHat character={character} />;
     case 'beanie':
-      return (
-        <>
-          <mesh position-y={r * 0.1}>
-            <sphereGeometry args={[r * 1.08, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2]} />
-            <meshStandardMaterial color={headwear} />
-          </mesh>
-          <mesh position-y={r * 0.1}>
-            <cylinderGeometry args={[r * 1.1, r * 1.1, r * 0.3, 18]} />
-            <meshStandardMaterial color={headwear} />
-          </mesh>
-          <mesh position-y={r * 0.62}>
-            <cylinderGeometry args={[r * 0.92, r * 0.98, r * 0.12, 18]} />
-            <meshStandardMaterial color={trim} />
-          </mesh>
-          <mesh position-y={r * 1.25}>
-            <icosahedronGeometry args={[r * 0.3, 1]} />
-            <meshStandardMaterial color={trim} flatShading />
-          </mesh>
-        </>
-      );
+      return <LumberjackBeanie character={character} />;
     case 'antenna':
       return (
         <>
@@ -40,23 +31,6 @@ export function Headwear({ character }: { character: Character }) {
           <mesh position-y={r * 1.65}>
             <sphereGeometry args={[r * 0.18, 10, 8]} />
             <meshBasicMaterial color={trim} />
-          </mesh>
-        </>
-      );
-    case 'straw':
-      return (
-        <>
-          <mesh position-y={r * 0.55}>
-            <cylinderGeometry args={[r * 2.1, r * 2.1, r * 0.08, 24]} />
-            <meshStandardMaterial color={headwear} />
-          </mesh>
-          <mesh position-y={r * 0.85}>
-            <cylinderGeometry args={[r * 0.85, r * 0.95, r * 0.6, 18]} />
-            <meshStandardMaterial color={headwear} />
-          </mesh>
-          <mesh position-y={r * 0.68}>
-            <cylinderGeometry args={[r * 0.97, r * 0.97, r * 0.16, 18]} />
-            <meshStandardMaterial color={trim} />
           </mesh>
         </>
       );
@@ -126,29 +100,6 @@ export function Headwear({ character }: { character: Character }) {
           })}
           <mesh position-y={r * 0.5}>
             <cylinderGeometry args={[r * 0.97, r * 0.97, r * 0.16, 18]} />
-            <meshStandardMaterial color={trim} />
-          </mesh>
-        </>
-      );
-    case 'helmet':
-      return (
-        <>
-          <mesh position-y={r * 0.05}>
-            <sphereGeometry args={[r * 1.12, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2]} />
-            <meshStandardMaterial color={headwear} metalness={0.6} roughness={0.35} />
-          </mesh>
-          {[-1, 1].map((side) => (
-            <mesh key={side} position={[side * r * 0.95, -r * 0.3, 0]}>
-              <boxGeometry args={[r * 0.18, r * 0.8, r * 1.2]} />
-              <meshStandardMaterial color={headwear} metalness={0.6} roughness={0.35} />
-            </mesh>
-          ))}
-          <mesh position={[0, -r * 0.1, -r * 1.05]}>
-            <boxGeometry args={[r * 0.14, r * 0.7, r * 0.1]} />
-            <meshStandardMaterial color={headwear} metalness={0.6} roughness={0.35} />
-          </mesh>
-          <mesh position={[0, r * 1.25, r * 0.2]}>
-            <boxGeometry args={[r * 0.18, r * 0.5, r * 1.3]} />
             <meshStandardMaterial color={trim} />
           </mesh>
         </>

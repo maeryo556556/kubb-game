@@ -3,8 +3,9 @@ import { act, createRoot, extend } from '@react-three/fiber';
 import { ReactNode, useLayoutEffect, useRef } from 'react';
 import * as THREE from 'three';
 
-import { CHARACTERS } from '../../game/characters';
+import { CHARACTERS, CHARACTER_LIST } from '../../game/characters';
 import { bake } from '../bake';
+import { LOW_POLY } from '../thrower/lowPoly';
 import { ThrowerHead, ThrowerModel } from '../ThrowerModel';
 
 /**
@@ -24,7 +25,10 @@ const FRAME = { draws: 250, triangles: 300_000 } as const;
 const SCENE = { draws: 52, triangles: 11_822 } as const;
 const MATCH_SPARE = { draws: 20, triangles: 5_000 } as const;
 const BODIES = 12;
-const ICONS = Object.keys(CHARACTERS).length;
+/** The team select shows every character's head: the fifteen of issue #179, however many are drawn so far. */
+const ICONS = Math.max(15, CHARACTER_LIST.length);
+/** Issue #179 holds every character remade in the low-poly look to this many draw calls for its body. */
+const REMADE_DRAWS = 14;
 
 /** What one character's body may cost in a match, and its head as an icon on the team select. */
 const BODY = {
@@ -84,19 +88,19 @@ function Icon({ children }: { children: ReactNode }) {
   return <group ref={head}>{children}</group>;
 }
 
-describe('the viking keeps to what a phone can draw (issue #173)', () => {
-  const viking = CHARACTERS.viking;
+describe.each(LOW_POLY)('%s keeps to what a phone can draw (issues #173, #179)', (id) => {
+  const character = CHARACTERS[id];
 
   it('leaves room for a dozen bodies in a match', async () => {
-    const body = await cost(<ThrowerModel character={viking} />);
-    expect(body.draws).toBeLessThanOrEqual(BODY.draws);
+    const body = await cost(<ThrowerModel character={character} />);
+    expect(body.draws).toBeLessThanOrEqual(Math.min(BODY.draws, REMADE_DRAWS));
     expect(body.triangles).toBeLessThanOrEqual(BODY.triangles);
   });
 
   it('leaves room for every head on the team select', async () => {
     const icon = await cost(
       <Icon>
-        <ThrowerHead character={viking} />
+        <ThrowerHead character={character} />
       </Icon>,
     );
     expect(icon.draws).toBeLessThanOrEqual(ICON.draws);

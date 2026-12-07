@@ -49,15 +49,17 @@ function matchFor(stats: Stats, random?: () => number): Match {
 }
 
 describe('the roster', () => {
-  // accuracy / power / inkast / luck / spin / stability, range, favorite ground: issue #87's table.
+  // accuracy / power / inkast / luck / spin / stability, range, favorite ground: issue #87's table, with the papa,
+  // mama and kid of issue #179.
   const TABLE: Record<string, [number[], Stats['range'], GroundId | null]> = {
+    papa: [[3, 4, 3, 2, 2, 4], 'allround', 'grass'],
+    mama: [[4, 2, 5, 3, 2, 2], 'short', 'soil'],
+    kid: [[2, 1, 3, 5, 4, 3], 'short', 'sand'],
     viking: [[3, 5, 2, 3, 2, 3], 'long', 'snow'],
     lumberjack: [[2, 5, 2, 2, 3, 4], 'allround', 'soil'],
     robot: [[5, 2, 3, 1, 2, 5], 'allround', null],
-    farmer: [[3, 3, 3, 3, 2, 4], 'allround', 'grass'],
     witch: [[2, 2, 5, 5, 3, 1], 'short', 'snow'],
     chef: [[3, 3, 3, 3, 5, 1], 'short', 'sand'],
-    knight: [[4, 4, 2, 2, 3, 3], 'long', 'grass'],
     ninja: [[4, 2, 4, 3, 4, 1], 'short', 'sand'],
     rabbit: [[3, 1, 3, 5, 2, 4], 'short', 'soil'],
     slugger: [[4, 5, 1, 3, 4, 1], 'long', 'grass'],
@@ -95,7 +97,7 @@ describe('who throws with which ratings', () => {
   });
 
   test('each member throws with their own ratings, in throwing order', () => {
-    const squad = (['robot', 'witch', 'chef', 'ninja', 'knight', 'rabbit'] as const).map((id) => CHARACTERS[id].stats);
+    const squad = (['robot', 'witch', 'chef', 'ninja', 'papa', 'rabbit'] as const).map((id) => CHARACTERS[id].stats);
     const m = new Match();
     m.setTeams({ 0: squad, 1: squad });
     expect(m.throwerStats).toBe(CHARACTERS.robot.stats);
