@@ -1,0 +1,70 @@
+import { useEffect, useState } from 'react';
+import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
+
+import { Text } from './AppText';
+
+// The web build has no native animation driver and warns if asked for one.
+const useNativeDriver = Platform.OS !== 'web';
+
+/** How long the banner slides in, stays, and fades, ms: short, so play goes on under it (issue #190). */
+export const TURN_BANNER_MS = { in: 220, hold: 1100, out: 380 } as const;
+
+interface Props {
+  /** Whose turn it is, e.g. 「あなたのターン」. */
+  title: string;
+  /** A smaller line under it. */
+  sub: string;
+  color: string;
+}
+
+/**
+ * A banner across the screen as a turn starts (issue #190): it slides in, stays a moment and fades by itself.
+ * Touches pass through it, so it never holds the game up. Remount (via `key`) to show it again.
+ */
+export function TurnBanner({ title, sub, color }: Props) {
+  const [shown] = useState(() => new Animated.Value(0));
+  const [opacity] = useState(() => new Animated.Value(0));
+
+  useEffect(() => {
+    const anim = Animated.parallel([
+      Animated.timing(shown, { toValue: 1, duration: TURN_BANNER_MS.in, easing: Easing.out(Easing.back(1.4)), useNativeDriver }),
+      Animated.sequence([
+        Animated.timing(opacity, { toValue: 1, duration: TURN_BANNER_MS.in, useNativeDriver }),
+        Animated.delay(TURN_BANNER_MS.hold),
+        Animated.timing(opacity, { toValue: 0, duration: TURN_BANNER_MS.out, easing: Easing.in(Easing.quad), useNativeDriver }),
+      ]),
+    ]);
+    anim.start();
+    return () => anim.stop();
+  }, [shown, opacity]);
+
+  const translateX = shown.interpolate({ inputRange: [0, 1], outputRange: [-60, 0] });
+  return (
+    <Animated.View pointerEvents="none" style={[styles.wrap, { opacity, transform: [{ translateX }] }]}>
+      <View style={[styles.band, { backgroundColor: color }]}>
+        <Text style={styles.title}>{title}</Text>
+        <Text style={styles.sub}>{sub}</Text>
+      </View>
+    </Animated.View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { position: 'absolute', top: '24%', left: 0, right: 0, alignItems: 'center' },
+  band: {
+    alignSelf: 'stretch',
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderTopWidth: 2,
+    borderBottomWidth: 2,
+    borderColor: 'rgba(255,255,255,0.85)',
+  },
+  title: {
+    color: '#fff',
+    fontSize: 30,
+    textShadowColor: 'rgba(0,0,0,0.45)',
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 4,
+  },
+  sub: { color: 'rgba(255,255,255,0.9)', fontSize: 14, marginTop: 2 },
+});

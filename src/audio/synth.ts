@@ -248,6 +248,30 @@ export function tap(): Float32Array {
   return normalise(out);
 }
 
+/**
+ * The player's turn starting (issue #190): two bright wooden notes rising a fifth, with a bell on the second, so
+ * it says "your go" without sounding like the winning jingle.
+ */
+export function turn(): Float32Array {
+  const out = silence(0.9);
+  mix(out, marimba(midi(74), 0.6), 0);
+  mix(out, marimba(midi(81), 0.8), 0.13);
+  mix(out, bell(midi(93), 0.8), 0.13, 0.18);
+  return normalise(out, 0.85);
+}
+
+/**
+ * The computer's turn starting (issue #190): two lower, softer notes falling a fourth, so the player hears at once
+ * that the other side is up.
+ */
+export function cpuTurn(): Float32Array {
+  const out = silence(0.9);
+  mix(out, marimba(midi(67), 0.6), 0);
+  mix(out, marimba(midi(62), 0.8), 0.15);
+  mix(out, bass(midi(50), 0.7), 0.15, 0.35);
+  return normalise(out, 0.75);
+}
+
 /** Every sound, by the name its file goes by in assets/sounds/. */
 export const SOUNDS = {
   swish,
@@ -259,6 +283,8 @@ export const SOUNDS = {
   win,
   lose,
   tap,
+  turn,
+  cpuTurn,
 } as const;
 export type SoundFile = keyof typeof SOUNDS;
 
