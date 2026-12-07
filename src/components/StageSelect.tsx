@@ -1,7 +1,8 @@
+import { useState } from 'react';
 import { Image, ImageSourcePropType, StyleSheet, View } from 'react-native';
 
 import { Text } from './AppText';
-import { GROUNDS, STAGE_LIST, STAGES, StageId } from '../game/stages';
+import { GROUND_IDS, GROUNDS, GroundId, STAGE_LIST, STAGES, StageId } from '../game/stages';
 import { Pressable } from './TapPressable';
 
 interface Props {
@@ -12,9 +13,14 @@ interface Props {
   onBack: () => void;
 }
 
-/** Picks where the match is played; each place has its own ground. */
+/**
+ * Picks where the match is played; each place has its own ground. Issue #154: the cards name the ground
+ * only; how each ground plays is read in one place, the list the 「地面について」 button opens.
+ */
 export function StageSelect({ stage, onChange, onDone, onBack }: Props) {
-  const ground = GROUNDS[STAGES[stage].ground];
+  const [groundsOpen, setGroundsOpen] = useState(false);
+
+  if (groundsOpen) return <GroundGuide current={STAGES[stage].ground} onClose={() => setGroundsOpen(false)} />;
 
   return (
     <View style={styles.card}>
@@ -43,9 +49,9 @@ export function StageSelect({ stage, onChange, onDone, onBack }: Props) {
           </Pressable>
         ))}
       </View>
-      <Text style={styles.feel}>
-        {ground.name}：{ground.feel}
-      </Text>
+      <Pressable testID="ground-guide-open" style={styles.guideButton} onPress={() => setGroundsOpen(true)} accessibilityRole="button">
+        <Text style={styles.guideButtonText}>地面について</Text>
+      </Pressable>
       <View style={styles.row}>
         <Pressable style={styles.button} onPress={onBack}>
           <Text style={styles.buttonText}>戻る</Text>
@@ -54,6 +60,32 @@ export function StageSelect({ stage, onChange, onDone, onBack }: Props) {
           <Text style={styles.buttonText}>決定</Text>
         </Pressable>
       </View>
+    </View>
+  );
+}
+
+/** How each of the four grounds plays, side by side; the ground of the picked stage is marked. */
+function GroundGuide({ current, onClose }: { current: GroundId; onClose: () => void }) {
+  return (
+    <View testID="ground-guide" style={styles.card}>
+      <Text style={styles.title}>地面について</Text>
+      <View style={styles.guideList}>
+        {GROUND_IDS.map((id) => {
+          const g = GROUNDS[id];
+          return (
+            <View key={id} testID={`ground-${id}`} style={[styles.guideItem, id === current && styles.selected]}>
+              <View style={styles.guideHeader}>
+                <View style={[styles.swatch, { backgroundColor: g.colors.court }]} />
+                <Text style={styles.guideName}>{g.name}</Text>
+              </View>
+              <Text style={styles.guideFeel}>{g.feel}</Text>
+            </View>
+          );
+        })}
+      </View>
+      <Pressable testID="ground-guide-close" style={styles.button} onPress={onClose} accessibilityRole="button">
+        <Text style={styles.buttonText}>閉じる</Text>
+      </Pressable>
     </View>
   );
 }
@@ -105,7 +137,27 @@ const styles = StyleSheet.create({
   groundText: { color: '#1d2a33', fontSize: 11 },
   selected: { borderColor: '#e0662f' },
   row: { flexDirection: 'row', gap: 10 },
-  feel: { color: '#fff', fontSize: 13, textAlign: 'center' },
+  guideButton: {
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.5)',
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+  },
+  guideButtonText: { color: '#fff', fontSize: 13 },
+  guideList: { alignSelf: 'stretch', gap: 8 },
+  guideItem: {
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderRadius: 12,
+    borderWidth: 3,
+    borderColor: 'transparent',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    gap: 4,
+  },
+  guideHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  guideName: { color: '#fff', fontSize: 16 },
+  guideFeel: { color: '#fff', fontSize: 13 },
   button: { backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 12, paddingHorizontal: 18, paddingVertical: 10 },
   primary: { backgroundColor: '#e0662f' },
   buttonText: { color: '#fff', fontSize: 16 },
