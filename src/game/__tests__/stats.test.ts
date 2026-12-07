@@ -137,10 +137,10 @@ describe('accuracy', () => {
   test('the CPU’s batons stray by the same ratings', () => {
     const strays = (stats: Stats) => {
       const m = matchFor(stats);
-      const exact = planThrow(m, { yaw: 0, power: 0, pitch: 0 });
+      const exact = planThrow(m, { yaw: 0, power: 0, pitch: 0 }).aim;
       const random = seeded(7);
       let sum = 0;
-      for (let i = 0; i < 200; i++) sum += Math.abs(planThrow(m, CPU_NORMAL, random).yaw - exact.yaw);
+      for (let i = 0; i < 200; i++) sum += Math.abs(planThrow(m, CPU_NORMAL, random).aim.yaw - exact.yaw);
       return sum / 200;
     };
     expect(strays(CHARACTERS.robot.stats)).toBeLessThan(strays(CHARACTERS.lumberjack.stats));

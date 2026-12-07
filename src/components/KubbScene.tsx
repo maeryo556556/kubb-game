@@ -27,6 +27,7 @@ import {
   HOLD,
   KUBB_SIZE,
   PLAYER_BASELINE_Z,
+  Preview,
   Projectile,
   STAKES,
   ThrowSpread,
@@ -89,12 +90,6 @@ const PLACE_MARGIN = 0.5;
 const KEEP_OUT_COLOR = '#e53935';
 /** The ground, for finding where on the court a point on screen lies. */
 const GROUND = new Plane(new Vector3(0, 1, 0), 0);
-
-/**
- * What to draw on a held throw: the full arc, landing and roll. An arc with a `spread` also shows the
- * band the throw may stray within and the area it may land in; one without is drawn as exact.
- */
-export type Preview = { aim: Aim; spread: ThrowSpread | null };
 
 /** What the scene shows of the throw being set up; read every frame. */
 export interface SceneView {

@@ -306,6 +306,12 @@ export interface LandingArea {
   across: number;
 }
 
+/**
+ * What to draw on a held throw: the full arc, landing and roll. An arc with a `spread` also shows the
+ * band the throw may stray within and the area it may land in; one without is drawn as exact.
+ */
+export type Preview = { aim: Aim; spread: ThrowSpread | null };
+
 /** What a throw with `spread` may do: the band its flight may take, and where it may land. */
 export interface SpreadPreview {
   /** The flight arcs at the left and right edges of the yaw spread, each starting at the hand. */

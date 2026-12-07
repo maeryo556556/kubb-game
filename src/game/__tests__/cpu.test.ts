@@ -1,6 +1,6 @@
 import { describe, expect, test } from '@jest/globals';
 
-import { Aim, BATON, PLAYER_BASELINE_Z, THROW, ThrowSpread, handSpot, previewTrajectory } from '../court';
+import { Aim, BATON, PLAYER_BASELINE_Z, THROW, ThrowSpread, handSpot, previewTrajectory, scatter } from '../court';
 import { CPU_NORMAL, planPenaltyPlacement, planThrow } from '../cpu';
 import { Match } from '../Match';
 import { Spot, inTargetHalf, penaltyAllowed } from '../rules';
@@ -40,7 +40,7 @@ function reach(match: Match, aim: Aim, p: Spot): number {
 
 describe('baton throws', () => {
   test('stays within what a person could set', () => {
-    const aim = planThrow(new Match(), CPU_NORMAL, seeded(1));
+    const aim = planThrow(new Match(), CPU_NORMAL, seeded(1)).aim;
     expect(Math.abs(aim.x)).toBeLessThanOrEqual(THROW.maxStandX + 1e-9);
     expect(Math.abs(aim.yaw)).toBeLessThanOrEqual(THROW.maxYaw);
     expect(aim.power).toBeGreaterThanOrEqual(0);
@@ -49,7 +49,7 @@ describe('baton throws', () => {
 
   test('aims straight at a base kubb, keeping clear of the king', () => {
     const m = new Match();
-    const aim = planThrow(m, EXACT);
+    const aim = planThrow(m, EXACT).aim;
     const target = targetOf(m, aim, B);
     expect(missBy(aim, m.world.throwLine, m.world.positionOf(target))).toBeLessThan(1e-6);
     expect(missBy(aim, m.world.throwLine, m.world.positionOf('king'))).toBeGreaterThanOrEqual(0.45);
@@ -57,7 +57,7 @@ describe('baton throws', () => {
 
   test('power by bisection: the predicted path lands just short of the target', () => {
     const m = new Match();
-    const aim = planThrow(m, EXACT);
+    const aim = planThrow(m, EXACT).aim;
     const target = m.world.positionOf(targetOf(m, aim, B));
     const { landing } = predicted(m, aim);
     expect(reach(m, aim, target) - reach(m, aim, landing)).toBeCloseTo(0.05, 4);
@@ -66,7 +66,7 @@ describe('baton throws', () => {
   test.each(GROUND_IDS)('power fits the ground it is thrown on (%s)', (id) => {
     const m = new Match();
     m.world.setGround(GROUNDS[id]);
-    const aim = planThrow(m, EXACT);
+    const aim = planThrow(m, EXACT).aim;
     const target = m.world.positionOf(targetOf(m, aim, B));
     expect(reach(m, aim, target) - reach(m, aim, predicted(m, aim).landing)).toBeCloseTo(0.05, 4);
   });
@@ -78,7 +78,7 @@ describe('baton throws', () => {
     near.rules = { ...near.rules, down: ['b0', 'b1', 'b2', 'b4'] };
     far.rules = { ...far.rules, down: ['b0', 'b1', 'b2', 'b4'] };
     near.world.piece('b3').body.position.set(1, 0.075, -1);
-    expect(planThrow(near, EXACT).power).toBeLessThan(planThrow(far, EXACT).power);
+    expect(planThrow(near, EXACT).aim.power).toBeLessThan(planThrow(far, EXACT).aim.power);
   });
 
   test('a field kubb comes first, even behind a nearer base kubb', () => {
@@ -86,7 +86,7 @@ describe('baton throws', () => {
     // a0, thrown in by team 1 earlier, stands as a field kubb in team 1's half, pushed back past the baseline.
     m.rules = { ...m.rules, kubbs: { ...m.rules.kubbs, a0: { half: 1, role: 'field' } } };
     m.world.piece('a0').body.position.set(1.5, 0.075, -4.2);
-    const aim = planThrow(m, EXACT);
+    const aim = planThrow(m, EXACT).aim;
     expect(targetOf(m, aim, [...B, 'a0'])).toBe('a0');
   });
 
@@ -96,33 +96,43 @@ describe('baton throws', () => {
     m.rules = { ...m.rules, kubbs };
     m.world.piece('a0').body.position.set(-1.5, 0.075, -2.5);
     m.world.piece('a1').body.position.set(1.2, 0.075, -1.2);
-    expect(targetOf(m, planThrow(m, EXACT), ['a0', 'a1', ...B])).toBe('a1');
+    expect(targetOf(m, planThrow(m, EXACT).aim, ['a0', 'a1', ...B])).toBe('a1');
   });
 
   test('the king, once every kubb in the opponent half is down', () => {
     const m = new Match();
     m.rules = { ...m.rules, down: B };
-    const aim = planThrow(m, EXACT);
+    const aim = planThrow(m, EXACT).aim;
     expect(missBy(aim, m.world.throwLine, m.world.positionOf('king'))).toBeLessThan(1e-6);
   });
 
   test('throws from the advantage line when it has moved up', () => {
     const m = new Match();
     m.world.setThrowLine(1.5);
-    const aim = planThrow(m, EXACT);
+    const aim = planThrow(m, EXACT).aim;
     const target = m.world.positionOf(targetOf(m, aim, B));
     expect(reach(m, aim, target) - reach(m, aim, predicted(m, aim).landing)).toBeCloseTo(0.05, 4);
-    expect(aim.power).toBeLessThan(planThrow(new Match(), EXACT).power);
+    expect(aim.power).toBeLessThan(planThrow(new Match(), EXACT).aim.power);
   });
 
   test('scatters the planned aim by its skill', () => {
     const m = new Match();
-    const exact = planThrow(m, EXACT, () => 1);
-    const off = planThrow(m, CPU_NORMAL, () => 1);
+    const exact = planThrow(m, EXACT, () => 1).aim;
+    const off = planThrow(m, CPU_NORMAL, () => 1).aim;
     expect(off.yaw - exact.yaw).toBeCloseTo(CPU_NORMAL.yaw);
     expect(off.power - exact.power).toBeCloseTo(CPU_NORMAL.power);
     expect(off.pitch - exact.pitch).toBeCloseTo(CPU_NORMAL.pitch);
     expect(off.x).toBe(exact.x);
+  });
+
+  test('previews the meant arc with its spread, as a pull does, not the scattered one (issue #193)', () => {
+    const m = new Match();
+    const meant = planThrow(m, EXACT).aim;
+    const { aim, preview } = planThrow(m, CPU_NORMAL, () => 1);
+    expect(preview.aim).toEqual(meant);
+    expect(preview.spread).toEqual(m.throwSpread(meant, CPU_NORMAL));
+    expect(aim).toEqual(scatter(meant, m.throwSpread(meant, CPU_NORMAL), () => 1));
+    expect(aim).not.toEqual(preview.aim);
   });
 });
 
@@ -147,7 +157,7 @@ describe('inkast throws', () => {
   test.each([1, 2, 3, 4, 5, 6, 7, 8])('seed %i: comes to rest in the opponent half, off the king’s file', (seed) => {
     const m = inkastMatch();
     expect(m.world.throwLine).toBe(PLAYER_BASELINE_Z);
-    const aim = planThrow(m, EXACT, seeded(seed));
+    const aim = planThrow(m, EXACT, seeded(seed)).aim;
     const { rest } = predicted(m, aim);
     expect(inTargetHalf(rest)).toBe(true);
     expect(rest.z).toBeGreaterThanOrEqual(-1.6 - 1e-6);
@@ -160,9 +170,14 @@ describe('inkast throws', () => {
   test('keeps a safe distance from the far baseline even with a CPU’s error', () => {
     for (let seed = 1; seed <= 50; seed++) {
       const m = inkastMatch();
-      const { rest } = predicted(m, planThrow(m, CPU_NORMAL, seeded(seed)));
+      const { rest } = predicted(m, planThrow(m, CPU_NORMAL, seeded(seed)).aim);
       expect(inTargetHalf(rest, -BATON.length)).toBe(true);
     }
+  });
+
+  test('previews the exact arc thrown, as a person’s inkast does (issue #193)', () => {
+    const { aim, preview } = planThrow(inkastMatch(), CPU_NORMAL, seeded(3));
+    expect(preview).toEqual({ aim, spread: null });
   });
 });
 

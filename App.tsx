@@ -131,7 +131,7 @@ function Game() {
   const [watchers, setWatchers] = useState(() => chooseWatchers(SQUAD_SIZE));
   const label = LABELS[mode ?? 'versus'];
   const cpuTurn = practice === null && mode === 'cpu' && rules.turn === CPU_TEAM;
-  const cpuAim = useCpuPlayer(game, mode === 'cpu' && cast && !paused && !practice ? CPU_TEAM : null);
+  const cpuPreview = useCpuPlayer(game, mode === 'cpu' && cast && !paused && !practice ? CPU_TEAM : null);
   /** Each team's members as thrown on screen: the practice's own, or the game's once chosen. */
   const teams = practice ? PRACTICE_TEAMS : cast;
   const [setup, setSetup] = useState<Setup>({ x: INITIAL_AIM.x, pitch: INITIAL_AIM.pitch });
@@ -179,18 +179,18 @@ function Game() {
 
   // The 3D scene reads the view every frame; this ref hands it the latest state without re-rendering it.
   const placing = phase === 'placing' ? { at: placement?.at ?? null } : null;
-  const live = useRef({ match, setup, canThrow, cpuAim, standing, inkast, paused, placing });
+  const live = useRef({ match, setup, canThrow, cpuPreview, standing, inkast, paused, placing });
   useLayoutEffect(() => {
-    live.current = { match, setup, canThrow, cpuAim, standing, inkast, paused, placing };
+    live.current = { match, setup, canThrow, cpuPreview, standing, inkast, paused, placing };
   });
   // Nothing is previewed until a pull starts; the arc appears once a pull chooses a power and
   // direction, and the camera narrows onto it. The arc is what the player aims for: batons stray
   // from it by up to PLAYER_SPREAD as the thrower's ratings change it, so their arc is drawn as the
-  // band and area that spread covers. A kubb thrown in goes exactly where aimed, and so does the
-  // CPU's arc, which shows its intent.
+  // band and area that spread covers. A kubb thrown in goes exactly where aimed. The CPU's throws are
+  // shown the same way: a baton's meant arc with its band and area, an inkast kubb's exact arc.
   const view = useCallback((): SceneView => {
-    const { match, setup, canThrow, cpuAim, standing, inkast, paused, placing } = live.current;
-    if (cpuAim) return { preview: { aim: cpuAim, spread: null }, zoom: false, dragging: false, paused, placing };
+    const { match, setup, canThrow, cpuPreview, standing, inkast, paused, placing } = live.current;
+    if (cpuPreview) return { preview: cpuPreview, zoom: false, dragging: false, paused, placing };
     if (!canThrow) return { preview: null, zoom: false, dragging: false, paused, placing };
     if (pull.current === null) return { preview: null, zoom: false, dragging: standing, paused, placing };
     const aim = { ...setup, ...pull.current };
