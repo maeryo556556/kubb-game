@@ -25,8 +25,8 @@ const FRAME = { draws: 250, triangles: 300_000 } as const;
 const SCENE = { draws: 52, triangles: 11_822 } as const;
 const MATCH_SPARE = { draws: 20, triangles: 5_000 } as const;
 const BODIES = 12;
-/** The team select shows every character's head: the fifteen of issue #179, however many are drawn so far. */
-const ICONS = Math.max(15, CHARACTER_LIST.length);
+/** The team select shows every character's head: the fifteen of issue #179. */
+const ICONS = CHARACTER_LIST.length;
 /** Issue #179 holds every character remade in the low-poly look to this many draw calls for its body. */
 const REMADE_DRAWS = 14;
 
@@ -87,6 +87,10 @@ function Icon({ children }: { children: ReactNode }) {
   useLayoutEffect(() => bake(head.current!), []);
   return <group ref={head}>{children}</group>;
 }
+
+it('draws every character in the low-poly look (issue #179)', () => {
+  expect([...LOW_POLY].sort()).toEqual(CHARACTER_LIST.map((c) => c.id).sort());
+});
 
 describe.each(LOW_POLY)('%s keeps to what a phone can draw (issues #173, #179)', (id) => {
   const character = CHARACTERS[id];
