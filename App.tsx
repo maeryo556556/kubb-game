@@ -32,7 +32,7 @@ import {
 import { Match } from './src/game/Match';
 import { Spot, Team, TEAM_NAME, other } from './src/game/rules';
 import { chooseWatchers } from './src/game/spectators';
-import { DEFAULT_STAGE, GROUNDS, STAGES, StageId } from './src/game/stages';
+import { DEFAULT_STAGE, GROUNDS, STAGES, StageId, randomStage } from './src/game/stages';
 import { LESSONS, progress as judge } from './src/game/tutorial';
 import { useCpuPlayer } from './src/hooks/useCpuPlayer';
 
@@ -111,6 +111,14 @@ function Game() {
   /** Kept between matches; the scene shows it while it is being picked. */
   const [stage, setStage] = useState<StageId>(DEFAULT_STAGE);
   const [stageChosen, setStageChosen] = useState(false);
+  /**
+   * The scenery behind the title menu and the screens that set a match up, drawn at random (issue #180): drawn
+   * again at start-up and each time a match ends or is abandoned for the title menu. Scenery only: the match is
+   * played on `stage`.
+   */
+  const [backdrop, setBackdrop] = useState(randomStage);
+  /** Whether a stage was tapped or settled on since the mode was chosen: from then on the scene shows `stage`. */
+  const [stageShown, setStageShown] = useState(false);
   /** Each team's members in throwing order; null while they are being chosen. Kept for もう一試合. */
   const [cast, setCast] = useState<Record<Team, Squad> | null>(null);
   /** The squads last picked, kept so going back from the lineup picks again from them. */
@@ -243,6 +251,7 @@ function Game() {
     game.restart();
     setMode(next);
     setStageChosen(false);
+    setStageShown(false);
     setCast(null);
     setPicked(null);
     setReviewing(false);
@@ -263,11 +272,17 @@ function Game() {
     game.restart();
     if (cast) review(cast);
   };
-  const toMenu = useCallback(() => setMenuOpen(true), []);
+  /** A match was played to its end: the menu over it is the title menu, so a new backdrop is drawn for it. */
+  const finished = !practice && cast !== null && phase === 'over';
+  const toMenu = useCallback(() => {
+    if (finished) setBackdrop(randomStage());
+    setMenuOpen(true);
+  }, [finished]);
   const openSettings = useCallback(() => setSettingsOpen(true), []);
   /** Throws the match away and goes back to the title menu, as it was before any mode was chosen. */
   const abandon = () => {
     game.restart();
+    setBackdrop(randomStage());
     setMode(null);
     setStageChosen(false);
     setCast(null);
@@ -275,13 +290,16 @@ function Game() {
     setReviewing(false);
     setMenuOpen(true);
   };
+  /** The title menu, with no match to go back to. The 「？ 遊び方」 button is on it only (issue #130). */
+  const title = !practice && menuOpen && !resumable;
   /** The menu and the screens that set a match up: the menu tune plays and the HUD's buttons step aside. */
   const preGame = !practice && (menuOpen || (mode !== null && cast === null));
-  /** The 「？ 遊び方」 button: on the title menu only, where a mode is chosen (issue #130). */
-  const helpShown = !practice && menuOpen && !resumable;
   /** The ⚙ button: on the menu and in or after a match, not on the screens that set a match up (issue #141). */
   const settingsShown = !practice && (menuOpen || cast !== null);
+  /** The scenery on screen: the backdrop on the title menu and on the setup screens until a stage is shown. */
+  const scenery = title || (preGame && !stageShown) ? backdrop : stage;
   const pickStage = (next: StageId) => {
+    setStageShown(true);
     setStage(next);
     match.world.setGround(GROUNDS[STAGES[next].ground]);
   };
@@ -317,7 +335,7 @@ function Game() {
         view={view}
         onSettled={settle}
         thrower={thrower}
-        stage={stage}
+        stage={scenery}
         columns={columns}
         throwerOnScreen={throwerOnScreen}
         groundAt={groundAt}
@@ -479,7 +497,10 @@ function Game() {
             <StageSelect
               stage={stage}
               onChange={pickStage}
-              onDone={() => setStageChosen(true)}
+              onDone={() => {
+                setStageShown(true);
+                setStageChosen(true);
+              }}
               onBack={toMenu}
             />
           </ScrollView>
@@ -553,7 +574,7 @@ function Game() {
       {!practice && (
         <View style={styles.corner}>
           {settingsShown && <RoundButton icon="settings" onPress={openSettings} />}
-          {helpShown && <RoundButton icon="help" onPress={() => practise(0)} />}
+          {title && <RoundButton icon="help" onPress={() => practise(0)} />}
           {/* Before a match the menu is already up; in play or on the result ☰ opens it. */}
           {!preGame && <RoundButton icon="menu" onPress={toMenu} />}
         </View>
