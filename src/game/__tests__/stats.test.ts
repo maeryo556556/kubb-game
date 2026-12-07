@@ -50,7 +50,7 @@ function matchFor(stats: Stats, random?: () => number): Match {
 
 describe('the roster', () => {
   // accuracy / power / inkast / luck / spin / stability, range, favorite ground: issue #87's table, with the papa,
-  // mama and kid of issue #179.
+  // mama, kid, angel, macho, doctor and alien of issue #179.
   const TABLE: Record<string, [number[], Stats['range'], GroundId | null]> = {
     papa: [[3, 4, 3, 2, 2, 4], 'allround', 'grass'],
     mama: [[4, 2, 5, 3, 2, 2], 'short', 'soil'],
@@ -63,6 +63,10 @@ describe('the roster', () => {
     ninja: [[4, 2, 4, 3, 4, 1], 'short', 'sand'],
     rabbit: [[3, 1, 3, 5, 2, 4], 'short', 'soil'],
     slugger: [[4, 5, 1, 3, 4, 1], 'long', 'grass'],
+    angel: [[4, 1, 4, 5, 2, 2], 'allround', 'snow'],
+    macho: [[2, 5, 2, 2, 2, 5], 'long', 'sand'],
+    doctor: [[5, 1, 4, 2, 4, 2], 'long', 'grass'],
+    alien: [[2, 3, 2, 4, 5, 2], 'short', 'soil'],
   };
 
   test.each(CHARACTER_IDS)('%s is rated as the issue’s table says', (id) => {

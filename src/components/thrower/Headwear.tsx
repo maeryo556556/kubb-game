@@ -1,7 +1,11 @@
 import { Character } from '../../game/characters';
+import { AlienAntennae } from './Alien';
+import { AngelHalo } from './Angel';
 import { ChefToque } from './Chef';
+import { DoctorGoggles } from './Doctor';
 import { KidHat } from './Kid';
 import { LumberjackBeanie } from './Lumberjack';
+import { MachoFlatTop } from './Macho';
 import { MamaHair } from './Mama';
 import { NinjaHood } from './Ninja';
 import { PapaHair } from './Papa';
@@ -36,5 +40,13 @@ export function Headwear({ character }: { character: Character }) {
       return <RabbitEars character={character} />;
     case 'cap':
       return <SluggerCap character={character} />;
+    case 'halo':
+      return <AngelHalo character={character} />;
+    case 'flattop':
+      return <MachoFlatTop character={character} />;
+    case 'goggles':
+      return <DoctorGoggles character={character} />;
+    case 'antennae':
+      return <AlienAntennae character={character} />;
   }
 }

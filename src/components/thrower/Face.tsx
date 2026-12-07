@@ -1,11 +1,14 @@
 import { Color, DoubleSide, FrontSide } from 'three';
 
 import { Character, CharacterId } from '../../game/characters';
+import { AlienEyes } from './Alien';
 import { Faceted, Surface, isLowPoly, paintedIn, segments } from './lowPoly';
 import { KidPlaster } from './Kid';
 import { LumberjackBeard } from './Lumberjack';
 import { MamaLashes } from './Mama';
 import { ChefMoustache } from './Chef';
+import { DoctorMoustache } from './Doctor';
+import { MachoGrin } from './Macho';
 import { PapaGlasses } from './Papa';
 import { RabbitMuzzle } from './Rabbit';
 import { RobotFace } from './Robot';
@@ -19,14 +22,18 @@ const EYE = { x: r * 0.36, y: r * 0.1 } as const;
 /** Where a point on the head's front surface is, given its height and sideways offset. */
 const onFace = (x: number, y: number, lift = 0) => -Math.sqrt(Math.max(0, r * r - x * x - y * y)) - lift;
 
-/** Characters whose face hides the mouth or nose behind a beard, a mask or a grille. */
-const NO_MOUTH: readonly CharacterId[] = ['viking', 'lumberjack', 'ninja', 'robot', 'rabbit'];
-const NO_NOSE: readonly CharacterId[] = ['ninja', 'robot', 'rabbit'];
+/** Characters whose face hides the mouth or nose behind a beard, a mask or a grille, or draws its own. */
+const NO_MOUTH: readonly CharacterId[] = ['viking', 'lumberjack', 'ninja', 'robot', 'rabbit', 'macho'];
+const NO_NOSE: readonly CharacterId[] = ['ninja', 'robot', 'rabbit', 'alien'];
+/** Characters with eyes of their own in place of the usual ones. */
+const OWN_EYES: readonly CharacterId[] = ['alien'];
+/** Characters with no rosy cheeks: a robot, a masked face, a green one. */
+const NO_CHEEKS: readonly CharacterId[] = ['robot', 'ninja', 'alien'];
 /**
  * Characters drawn with no brows: the viking's would show through its helmet, so it has bushy ones of its own under
  * the helmet's band, and the lumberjack has bushy ones of its own under the beanie.
  */
-const NO_BROWS: readonly CharacterId[] = ['robot', 'rabbit', 'viking', 'lumberjack'];
+const NO_BROWS: readonly CharacterId[] = ['robot', 'rabbit', 'viking', 'lumberjack', 'alien'];
 /** Rosy cheeks' color, and how much of it shows over the skin. */
 const BLUSH = { color: '#f08c8c', opacity: 0.55 } as const;
 /**
@@ -62,15 +69,19 @@ export function Face({ character }: { character: Character }) {
       {[-1, 1].map((side) => (
         <group key={side}>
           {/* Eyes: a dark oval with a glint, or a glowing lamp for the robot. */}
-          <mesh position={[side * EYE.x, EYE.y, onFace(EYE.x, EYE.y, robot ? -0.008 : 0.004)]} scale={[1, 1.3, 0.7]}>
-            <sphereGeometry args={[r * (robot ? 0.15 : 0.12), 10, 8]} />
-            <meshBasicMaterial color={robot ? trim : '#241a14'} {...paintedIn(character)} />
-          </mesh>
-          {!robot && (
-            <mesh position={[side * EYE.x + r * 0.04, EYE.y + r * 0.05, onFace(EYE.x, EYE.y, 0.018)]}>
-              <sphereGeometry args={[r * 0.035, 6, 4]} />
-              <meshBasicMaterial color="#ffffff" {...paintedIn(character)} />
-            </mesh>
+          {!OWN_EYES.includes(id) && (
+            <>
+              <mesh position={[side * EYE.x, EYE.y, onFace(EYE.x, EYE.y, robot ? -0.008 : 0.004)]} scale={[1, 1.3, 0.7]}>
+                <sphereGeometry args={[r * (robot ? 0.15 : 0.12), 10, 8]} />
+                <meshBasicMaterial color={robot ? trim : '#241a14'} {...paintedIn(character)} />
+              </mesh>
+              {!robot && (
+                <mesh position={[side * EYE.x + r * 0.04, EYE.y + r * 0.05, onFace(EYE.x, EYE.y, 0.018)]}>
+                  <sphereGeometry args={[r * 0.035, 6, 4]} />
+                  <meshBasicMaterial color="#ffffff" {...paintedIn(character)} />
+                </mesh>
+              )}
+            </>
           )}
           {!NO_BROWS.includes(id) && (
             <mesh
@@ -86,7 +97,7 @@ export function Face({ character }: { character: Character }) {
             </mesh>
           )}
           {/* Rosy cheeks: see-through, or in the low-poly look solid in the skin and blush mixed, faceted. */}
-          {!robot && id !== 'ninja' && (
+          {!NO_CHEEKS.includes(id) && (
             <mesh position={[side * r * 0.58, -r * 0.18, onFace(r * 0.58, -r * 0.18, -0.006)]} scale={[1, 0.7, 0.4]}>
               <sphereGeometry args={[r * 0.17, segments(character, 10, 6), segments(character, 8, 4)]} />
               {lowPoly ? (
@@ -116,7 +127,7 @@ export function Face({ character }: { character: Character }) {
   );
 }
 
-/** What sets one face apart: beards, a moustache, a grille, buck teeth and whiskers, eye black. */
+/** What sets one face apart: beards, moustaches, a grille, buck teeth and whiskers, eye black, a grin, an alien's eyes. */
 function FaceExtras({ character }: { character: Character }) {
   switch (character.id) {
     case 'viking':
@@ -137,8 +148,15 @@ function FaceExtras({ character }: { character: Character }) {
       return <RabbitMuzzle character={character} />;
     case 'slugger':
       return <SluggerEyeBlack />;
+    case 'doctor':
+      return <DoctorMoustache character={character} />;
+    case 'macho':
+      return <MachoGrin character={character} />;
+    case 'alien':
+      return <AlienEyes />;
     case 'witch':
     case 'ninja':
+    case 'angel':
       return null;
   }
 }

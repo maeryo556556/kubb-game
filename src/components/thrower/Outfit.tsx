@@ -1,7 +1,11 @@
 import { Character } from '../../game/characters';
+import { AlienArm, AlienLeg, AlienOutfit } from './Alien';
+import { AngelArm, AngelLeg, AngelOutfit } from './Angel';
 import { ChefArm, ChefOutfit } from './Chef';
+import { DoctorArm, DoctorLeg, DoctorOutfit } from './Doctor';
 import { KidArm, KidLeg, KidOutfit } from './Kid';
 import { LumberjackArm, LumberjackLeg, LumberjackOutfit } from './Lumberjack';
+import { MachoArm, MachoLeg, MachoOutfit } from './Macho';
 import { MamaArm, MamaOutfit } from './Mama';
 import { NinjaArm, NinjaLeg, NinjaOutfit } from './Ninja';
 import { PapaArm, PapaLeg, PapaOutfit } from './Papa';
@@ -36,6 +40,14 @@ export function Outfit({ character }: { character: Character }) {
       return <RabbitOutfit character={character} />;
     case 'slugger':
       return <SluggerOutfit character={character} />;
+    case 'angel':
+      return <AngelOutfit character={character} />;
+    case 'macho':
+      return <MachoOutfit character={character} />;
+    case 'doctor':
+      return <DoctorOutfit character={character} />;
+    case 'alien':
+      return <AlienOutfit character={character} />;
   }
 }
 
@@ -64,6 +76,14 @@ export function ArmGear({ character, side }: { character: Character; side: -1 | 
       return <RabbitArm side={side} />;
     case 'ninja':
       return <NinjaArm />;
+    case 'angel':
+      return <AngelArm character={character} />;
+    case 'macho':
+      return <MachoArm character={character} />;
+    case 'doctor':
+      return <DoctorArm character={character} />;
+    case 'alien':
+      return <AlienArm />;
   }
 }
 
@@ -86,6 +106,14 @@ export function LegGear({ character }: { character: Character }) {
       return <LumberjackLeg character={character} />;
     case 'robot':
       return <RobotLeg character={character} />;
+    case 'angel':
+      return <AngelLeg />;
+    case 'macho':
+      return <MachoLeg character={character} />;
+    case 'doctor':
+      return <DoctorLeg character={character} />;
+    case 'alien':
+      return <AlienLeg />;
     case 'mama':
     case 'chef':
     case 'rabbit':

@@ -10,9 +10,13 @@ import { Surface, isLowPoly, segments } from './thrower/lowPoly';
 import { Headwear } from './thrower/Headwear';
 import { ArmGear, LegGear, Outfit } from './thrower/Outfit';
 import { ARM, HALF_WIDTH, HEAD, LEG, SHOULDER_Y, TORSO } from './thrower/rig';
+import { AlienShoe } from './thrower/Alien';
+import { AngelShoe } from './thrower/Angel';
 import { ChefShoe } from './thrower/Chef';
+import { DoctorShoe } from './thrower/Doctor';
 import { KidShoe } from './thrower/Kid';
 import { LumberjackShoe } from './thrower/Lumberjack';
+import { MachoShoe } from './thrower/Macho';
 import { MamaShoe } from './thrower/Mama';
 import { NinjaShoe } from './thrower/Ninja';
 import { PapaShoe } from './thrower/Papa';
@@ -289,6 +293,14 @@ function Shoe({ character }: { character: Character }) {
       return <SluggerShoe character={character} />;
     case 'ninja':
       return <NinjaShoe character={character} />;
+    case 'angel':
+      return <AngelShoe character={character} />;
+    case 'macho':
+      return <MachoShoe character={character} />;
+    case 'doctor':
+      return <DoctorShoe character={character} />;
+    case 'alien':
+      return <AlienShoe character={character} />;
   }
 }
 

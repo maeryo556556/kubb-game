@@ -1,4 +1,4 @@
-// Issue #179: the roster grows to fifteen, in this order. It is drawn in parts; those still to come are left out.
+// Issue #179: the roster is these fifteen, in this order.
 import { describe, expect, test } from '@jest/globals';
 
 import { CHARACTER_LIST } from '../characters';
@@ -22,10 +22,9 @@ const FIFTEEN = [
 ];
 
 describe('the roster', () => {
-  test('is the fifteen of issue #179 in their order, but for those not drawn yet', () => {
-    expect(CHARACTER_LIST.map((c) => c.name)).toEqual(
-      FIFTEEN.filter((name) => !['天使', 'マッチョ', '博士', 'エイリアン'].includes(name)),
-    );
+  test('is the fifteen of issue #179 in their order', () => {
+    expect(CHARACTER_LIST).toHaveLength(15);
+    expect(CHARACTER_LIST.map((c) => c.name)).toEqual(FIFTEEN);
   });
 
   test('has no two characters by the same id', () => {

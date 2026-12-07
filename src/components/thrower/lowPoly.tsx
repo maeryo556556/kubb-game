@@ -20,7 +20,11 @@ export const LOW_POLY: readonly CharacterId[] = [
   'chef',
   'rabbit',
   'slugger',
+  'angel',
+  'macho',
+  'doctor',
   'ninja',
+  'alien',
 ];
 
 export const isLowPoly = (character: Character) => LOW_POLY.includes(character.id);

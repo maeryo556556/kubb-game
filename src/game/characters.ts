@@ -18,7 +18,11 @@ export type Headwear =
   | 'chef'
   | 'hood'
   | 'ears'
-  | 'cap';
+  | 'cap'
+  | 'halo'
+  | 'flattop'
+  | 'goggles'
+  | 'antennae';
 
 export interface Character {
   id: CharacterId;
@@ -39,10 +43,7 @@ export interface Character {
   };
 }
 
-/**
- * In the order of issue #179's roster of fifteen, of whom these are drawn so far: angel, macho, doctor and alien are
- * still to come, between the slugger and the ninja.
- */
+/** In the order of issue #179's roster of fifteen. */
 export const CHARACTER_IDS = [
   'papa',
   'mama',
@@ -54,7 +55,11 @@ export const CHARACTER_IDS = [
   'chef',
   'rabbit',
   'slugger',
+  'angel',
+  'macho',
+  'doctor',
   'ninja',
+  'alien',
 ] as const;
 export type CharacterId = (typeof CHARACTER_IDS)[number];
 
@@ -251,6 +256,78 @@ export const CHARACTERS: Record<CharacterId, Character> = {
       trim: '#1f5fb8',
       hair: '#2a1d14',
       shoes: '#15284d',
+    },
+  },
+  angel: {
+    id: 'angel',
+    name: '天使',
+    body: 'slim',
+    headwear: 'halo',
+    // Blessed with the best of luck and a gentle, true hand that lays kubbs softly, but no strength; sees the whole
+    // court from above, so the same at any distance; at home on snow as white as the clouds.
+    stats: stats(4, 1, 4, 5, 2, 2, 'allround', 'snow'),
+    colors: {
+      body: '#fbfaf5',
+      legs: '#f6dcc6',
+      skin: '#f8dcc4',
+      headwear: '#ffe27a',
+      trim: '#e2b340',
+      hair: '#f0c75e',
+      shoes: '#f8dcc4',
+    },
+  },
+  macho: {
+    id: 'macho',
+    name: 'マッチョ',
+    body: 'block',
+    headwear: 'flattop',
+    // All muscle: the strongest arm and a rock-solid core that never wobbles, made for the long throw; no finesse or
+    // luck. Trains on the beach's sand.
+    stats: stats(2, 5, 2, 2, 2, 5, 'long', 'sand'),
+    colors: {
+      body: '#d08a5c',
+      legs: '#d08a5c',
+      skin: '#d08a5c',
+      headwear: '#d93a3a',
+      trim: '#f2c230',
+      hair: '#1e1a18',
+      shoes: '#2a2a2a',
+    },
+  },
+  doctor: {
+    id: 'doctor',
+    name: '博士',
+    body: 'barrel',
+    headwear: 'goggles',
+    // Works out every throw: the truest aim and a calculated spin and inkast, best on long throws where the sums pay
+    // off, but a frail arm and no faith in luck. Studies on the lawn of the campus.
+    stats: stats(5, 1, 4, 2, 4, 2, 'long', 'grass'),
+    colors: {
+      body: '#f4f6f8',
+      legs: '#4a4f5a',
+      skin: '#f0c8a8',
+      headwear: '#3a3f47',
+      trim: '#7fd3e8',
+      hair: '#f2f2f2',
+      shoes: '#5a3825',
+    },
+  },
+  alien: {
+    id: 'alien',
+    name: 'エイリアン',
+    body: 'slim',
+    headwear: 'antennae',
+    // Throws like a flying saucer, with the strongest spin and uncanny luck, best close in; unsteady on this planet.
+    // Leaves its crop circles in the fields' soil.
+    stats: stats(2, 3, 2, 4, 5, 2, 'short', 'soil'),
+    colors: {
+      body: '#6f4fc4',
+      legs: '#4b3796',
+      skin: '#8fd36b',
+      headwear: '#7cc25a',
+      trim: '#ff5cc8',
+      hair: '#5fae47',
+      shoes: '#c7ccd4',
     },
   },
 };
