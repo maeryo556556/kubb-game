@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Animated, Easing, Platform, StyleSheet, Text, TextStyle } from 'react-native';
+import { Animated, Easing, LayoutChangeEvent, Platform, StyleSheet, Text, TextStyle, View } from 'react-native';
 
 import { Hit } from '../game/rules';
 
@@ -19,6 +19,20 @@ interface Look {
   top: `${number}%`;
   holdMs: number;
   shake: boolean;
+  /** Shrink the headline to the screen width (issue #189): the 3+ kubb headlines are too wide for a phone. */
+  fit?: boolean;
+}
+
+/** Horizontal padding of the effect on each side. */
+const PAD_X = 16;
+
+/**
+ * The headline size that keeps a line `naturalWidth` wide at `size` inside `available`; never larger than
+ * `size`. Text width grows linearly with font size, so scaling by the ratio fits it (issue #189).
+ */
+export function fittedFontSize(size: number, naturalWidth: number, available: number): number {
+  if (naturalWidth <= 0 || available <= 0 || naturalWidth <= available) return size;
+  return Math.floor((size * available) / naturalWidth);
 }
 
 const MULTI_TITLE: Record<number, string> = {
@@ -43,6 +57,7 @@ function lookOf(hit: Hit): Look {
         top: '32%',
         holdMs: 1300,
         shake: false,
+        fit: hit.count >= 3,
       };
     case 'king':
       return hit.legal
@@ -79,6 +94,9 @@ export function HitEffect({ hit }: { hit: Hit }) {
   const [pop] = useState(() => new Animated.Value(0));
   const [opacity] = useState(() => new Animated.Value(0));
   const [shake] = useState(() => new Animated.Value(0));
+  // react-native-web ignores adjustsFontSizeToFit, so a fitted headline is measured off-screen at full size.
+  const [naturalWidth, setNaturalWidth] = useState(0);
+  const [wrapWidth, setWrapWidth] = useState(0);
 
   useEffect(() => {
     const shakeSeq = Animated.sequence(
@@ -100,13 +118,28 @@ export function HitEffect({ hit }: { hit: Hit }) {
   }, [pop, opacity, shake, look.holdMs, look.shake]);
 
   const scale = pop.interpolate({ inputRange: [0, 1], outputRange: [0.3, 1] });
-  const textStyle: TextStyle = { color: look.color, fontSize: look.size };
+  const fontSize = look.fit ? fittedFontSize(look.size, naturalWidth, wrapWidth - 2 * PAD_X) : look.size;
+  const textStyle: TextStyle = { color: look.color, fontSize };
 
   return (
     <Animated.View
       pointerEvents="none"
+      onLayout={look.fit ? (e: LayoutChangeEvent) => setWrapWidth(e.nativeEvent.layout.width) : undefined}
       style={[styles.wrap, { top: look.top, opacity, transform: [{ translateX: shake }, { scale }] }]}
     >
+      {look.fit && (
+        <View style={styles.measureClip} aria-hidden>
+          <View style={styles.measure}>
+            <Text
+              style={[styles.title, { fontSize: look.size }]}
+              numberOfLines={1}
+              onLayout={(e) => setNaturalWidth(e.nativeEvent.layout.width)}
+            >
+              {look.title}
+            </Text>
+          </View>
+        </View>
+      )}
       <Text style={[styles.title, textStyle]} numberOfLines={1} adjustsFontSizeToFit>
         {look.title}
       </Text>
@@ -123,7 +156,11 @@ const outline = {
 } as const;
 
 const styles = StyleSheet.create({
-  wrap: { position: 'absolute', left: 0, right: 0, paddingHorizontal: 16, alignItems: 'center' },
+  wrap: { position: 'absolute', left: 0, right: 0, paddingHorizontal: PAD_X, alignItems: 'center' },
+  // The off-screen headline: clipped to nothing so it cannot widen the page, in a box wide enough that it
+  // never wraps or clips, so its layout width is its natural width.
+  measureClip: { position: 'absolute', left: 0, right: 0, top: 0, height: 0, overflow: 'hidden', opacity: 0 },
+  measure: { width: 4000, alignItems: 'flex-start' },
   title: { fontWeight: '900', textAlign: 'center', ...outline },
   sub: { fontSize: 20, fontWeight: '800', marginTop: 4, textAlign: 'center', ...outline },
   note: { fontSize: 15, fontWeight: '700', marginTop: 2, textAlign: 'center', ...outline },
