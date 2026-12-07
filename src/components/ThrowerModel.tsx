@@ -6,9 +6,11 @@ import { Character } from '../game/characters';
 import { releaseHeight } from '../game/court';
 import { MOVES, bake } from './bake';
 import { Face, Hair } from './thrower/Face';
+import { Surface, isLowPoly, segments } from './thrower/lowPoly';
 import { Headwear } from './thrower/Headwear';
 import { ArmGear, LegGear, Outfit } from './thrower/Outfit';
 import { ARM, HALF_WIDTH, HEAD, LEG, SHOULDER_Y, TORSO } from './thrower/rig';
+import { VikingBoot } from './thrower/Viking';
 
 const REACH = ARM.length + ARM.hand / 2;
 const REST_ANGLE = 0.15;
@@ -168,26 +170,30 @@ export function ThrowerModel({ character, rig }: Props) {
         <group key={side} position-x={side * LEG.spread}>
           <group ref={(g) => void (shins.current[i] = g)} userData={MOVES}>
             <mesh position-y={SHIN / 2}>
-              <cylinderGeometry args={[kneeRadius, LEG.radius * 0.85, SHIN, 12]} />
-              <meshStandardMaterial color={colors.legs} />
+              <cylinderGeometry args={[kneeRadius, LEG.radius * 0.85, SHIN, segments(character, 12, 7)]} />
+              <Surface character={character} color={colors.legs} />
             </mesh>
             <mesh position-y={SHIN}>
-              <sphereGeometry args={[kneeRadius, 12, 8]} />
-              <meshStandardMaterial color={colors.legs} />
+              <sphereGeometry args={[kneeRadius, segments(character, 12, 7), segments(character, 8, 4)]} />
+              <Surface character={character} color={colors.legs} />
             </mesh>
             <LegGear character={character} />
           </group>
           <group ref={(g) => void (thighs.current[i] = g)} position-y={SHIN} userData={MOVES}>
             <mesh position-y={THIGH / 2}>
-              <cylinderGeometry args={[LEG.radius, kneeRadius, THIGH, 12]} />
-              <meshStandardMaterial color={colors.legs} />
+              <cylinderGeometry args={[LEG.radius, kneeRadius, THIGH, segments(character, 12, 7)]} />
+              <Surface character={character} color={colors.legs} />
             </mesh>
           </group>
-          {/* A shoe, longer than wide and pointing forward. */}
-          <mesh position={[0, 0.035, -0.03]} scale={[0.95, 0.55, 1.45]}>
-            <sphereGeometry args={[0.07, 14, 10]} />
-            <meshStandardMaterial color={colors.shoes} roughness={0.6} />
-          </mesh>
+          {character.id === 'viking' ? (
+            <VikingBoot character={character} />
+          ) : (
+            // A shoe, longer than wide and pointing forward.
+            <mesh position={[0, 0.035, -0.03]} scale={[0.95, 0.55, 1.45]}>
+              <sphereGeometry args={[0.07, 14, 10]} />
+              <meshStandardMaterial color={colors.shoes} roughness={0.6} />
+            </mesh>
+          )}
         </group>
       ))}
       {/* Everything above the hips, which drop and lean forward from them as the thrower crouches. */}
@@ -216,13 +222,18 @@ function Torso({ character }: { character: Character }) {
   const color = character.colors.body;
   const half = HALF_WIDTH[character.body];
   switch (character.body) {
-    case 'barrel':
+    case 'barrel': {
+      const sides = segments(character, 20, 8);
       return (
         <mesh scale={[1, 1, 0.8]}>
-          <cylinderGeometry args={[half * 0.9, half * 1.15, TORSO.height, 20]} />
-          <meshStandardMaterial color={color} />
+          {/* Low-poly, turned so that a face, not an edge, looks ahead. */}
+          <cylinderGeometry
+            args={[half * 0.9, half * 1.15, TORSO.height, sides, 1, false, isLowPoly(character) ? Math.PI / sides : 0]}
+          />
+          <Surface character={character} color={color} />
         </mesh>
       );
+    }
     case 'block':
       return (
         <mesh>
@@ -254,16 +265,16 @@ function Arm({ character, side }: { character: Character; side: -1 | 1 }) {
     <>
       {/* A rounded shoulder, so the arm does not show a cut end as it swings. */}
       <mesh>
-        <sphereGeometry args={[ARM.radius * 1.15, 12, 8]} />
-        <meshStandardMaterial color={character.colors.body} metalness={metal ? 0.5 : 0} />
+        <sphereGeometry args={[ARM.radius * 1.15, segments(character, 12, 6), segments(character, 8, 4)]} />
+        <Surface character={character} color={character.colors.body} metalness={metal ? 0.5 : 0} />
       </mesh>
       <mesh position-y={-ARM.length / 2}>
-        <cylinderGeometry args={[ARM.radius, ARM.radius * 0.85, ARM.length, 10]} />
-        <meshStandardMaterial color={character.colors.body} metalness={metal ? 0.5 : 0} />
+        <cylinderGeometry args={[ARM.radius, ARM.radius * 0.85, ARM.length, segments(character, 10, 6)]} />
+        <Surface character={character} color={character.colors.body} metalness={metal ? 0.5 : 0} />
       </mesh>
       <mesh position-y={-ARM.length}>
-        <sphereGeometry args={[ARM.hand, 12, 10]} />
-        <meshStandardMaterial color={character.colors.skin} />
+        <sphereGeometry args={[ARM.hand, segments(character, 12, 6), segments(character, 10, 4)]} />
+        <Surface character={character} color={character.colors.skin} />
       </mesh>
       <ArmGear character={character} side={side} />
     </>
@@ -283,8 +294,8 @@ export function ThrowerHead({ character }: { character: Character }) {
         </mesh>
       ) : (
         <mesh>
-          <sphereGeometry args={[r, 22, 16]} />
-          <meshStandardMaterial color={skin} />
+          <sphereGeometry args={[r, segments(character, 22, 12), segments(character, 16, 9)]} />
+          <Surface character={character} color={skin} />
         </mesh>
       )}
       <Hair character={character} />

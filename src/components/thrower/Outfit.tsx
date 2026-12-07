@@ -3,6 +3,7 @@ import { DoubleSide } from 'three';
 
 import { BodyShape, Character } from '../../game/characters';
 import { ARM, HALF_WIDTH, LEG, TORSO, torsoDepth } from './rig';
+import { VikingBootShaft, VikingBracer, VikingOutfit } from './Viking';
 
 const GOLD = '#d4a72c';
 const WOOD = '#8a5a32';
@@ -48,35 +49,7 @@ export function Outfit({ character }: { character: Character }) {
   const { body, legs, trim } = character.colors;
   switch (character.id) {
     case 'viking':
-      return (
-        <>
-          <mesh position-y={TORSO.bottom + TORSO.height - 0.02} rotation-x={Math.PI / 2} scale={[1.15, 0.85, 1]}>
-            <torusGeometry args={[0.16, 0.055, 8, 20]} />
-            <meshStandardMaterial color="#b08a5a" roughness={1} />
-          </mesh>
-          <Band character={character} y={WAIST_Y + 0.04} color="#5a3d24" height={0.07} />
-          <OnChest character={character} x={0} y={WAIST_Y + 0.04}>
-            <mesh>
-              <boxGeometry args={[0.07, 0.06, 0.02]} />
-              <meshStandardMaterial color={GOLD} metalness={0.6} roughness={0.3} />
-            </mesh>
-          </OnChest>
-          <OnBack character={character} y={CHEST_Y} lean={0}>
-            <mesh rotation-x={Math.PI / 2}>
-              <cylinderGeometry args={[0.21, 0.21, 0.025, 24]} />
-              <meshStandardMaterial color="#a0522d" />
-            </mesh>
-            <mesh position-z={0.015} rotation-x={Math.PI / 2}>
-              <torusGeometry args={[0.21, 0.015, 6, 24]} />
-              <meshStandardMaterial color={STEEL} metalness={0.6} roughness={0.35} />
-            </mesh>
-            <mesh position-z={0.02}>
-              <sphereGeometry args={[0.05, 12, 8]} />
-              <meshStandardMaterial color={STEEL} metalness={0.6} roughness={0.35} />
-            </mesh>
-          </OnBack>
-        </>
-      );
+      return <VikingOutfit character={character} />;
     case 'lumberjack': {
       // Plaid: dark stripes across and down the shirt.
       const front = -torsoDepth('block', CHEST_Y) - 0.003;
@@ -418,12 +391,7 @@ export function ArmGear({ character, side }: { character: Character; side: -1 | 
         </>
       );
     case 'viking':
-      return (
-        <mesh position-y={cuffY}>
-          <cylinderGeometry args={[ARM.radius * 1.15, ARM.radius * 1.2, ARM.length * 0.3, 10]} />
-          <meshStandardMaterial color="#5a3d24" />
-        </mesh>
-      );
+      return <VikingBracer />;
     case 'robot':
       return (
         <mesh position-y={-ARM.length / 2} rotation-z={Math.PI / 2}>
@@ -492,9 +460,10 @@ export function LegGear({ character }: { character: Character }) {
       // Blue socks under white trousers.
       return <>{ring(0.14, trim, 0.16)}</>;
     case 'viking':
+      return <VikingBootShaft character={character} />;
     case 'ninja':
       // Leg wraps.
-      return <>{[0.1, 0.17, 0.24].map((y) => ring(y, character.id === 'viking' ? '#8a6a3a' : '#44445a', 0.03))}</>;
+      return <>{[0.1, 0.17, 0.24].map((y) => ring(y, '#44445a', 0.03))}</>;
     case 'knight':
       return <>{ring(LEG.length * 0.45, STEEL, 0.07, 0.6)}</>;
     case 'robot':
