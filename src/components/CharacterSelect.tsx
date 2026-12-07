@@ -1,5 +1,5 @@
 import { Canvas, useFrame } from '@react-three/fiber/native';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { GestureResponderEvent, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Box3, Group, Vector3 } from 'three';
 
@@ -8,11 +8,11 @@ import { CHARACTER_LIST, CHARACTERS, Character, CharacterId, SQUAD_SIZE, Squad, 
 import { StatTag, dropSlot, moveMember, orderSlots, ratingLines, slotShift, statTags, toggleMember } from '../game/formation';
 import { Team } from '../game/rules';
 import { GroundId } from '../game/stages';
-import { Range, STANDARD_STATS, Stats } from '../game/stats';
+import { Range, Stats } from '../game/stats';
 import { CELL, faceGrid, oneLineFontSize } from './faceGrid';
 import { THROW_KIND } from './ThrowKindBanner';
 import { NO_BROWSER_PAN } from './PullToThrow';
-import { ThrowerHead } from './ThrowerModel';
+import { ThrowerHead, ThrowerModel, ThrowerRig } from './ThrowerModel';
 import { bake } from './bake';
 import { HEAD } from './thrower/rig';
 import { Pressable } from './TapPressable';
@@ -24,8 +24,13 @@ const MAX_WIDTH = 360;
 const SIDE_ROOM = 44;
 const SLOT_GAP = 4;
 const SLOT_HEIGHT = 66;
+/** Height of the ratings card, and the width of the model on its left, pixels (issue #172). */
+const PANEL_HEIGHT = 132;
+const MODEL_WIDTH = 92;
+/** The gap between the card's items, and so between the faces and the ratings card under them. */
+const CARD_GAP = 8;
 /** Height of everything on the screen but the faces (margins, title, slots, ratings, buttons, gaps), measured on web. */
-const CHROME_HEIGHT = 480;
+const CHROME_HEIGHT = 406;
 /** How far a slot moves before it is being dragged rather than tapped, pixels. */
 const TAP_SLOP = 6;
 /** The head fills this share of its icon's width; tall or wide headwear shrinks to fit inside FACE_FIT of it. */
@@ -44,6 +49,8 @@ function layoutFor(screen: { width: number; height: number }) {
     slot,
     slotPitch: slot + SLOT_GAP,
     grid,
+    /** Height of the canvas under the faces and the ratings card together. */
+    stage: grid.height + CARD_GAP + PANEL_HEIGHT,
     /** Pixels per metre in the faces' canvas. */
     zoom: (grid.icon * FACE_SHARE) / (HEAD.radius * 2),
   };
@@ -65,8 +72,9 @@ interface Props {
 /**
  * Each person in turn picks SQUAD_SIZE characters for their team (issues #159, #163). The throwing order is the row
  * of slots at the top: a tapped face takes the first empty slot, a picked face tapped again drops its member, and a
- * slot dragged sideways changes the order; a tapped slot only shows its member. The ratings of the character last
- * tapped show at the bottom, and nobody's while none is.
+ * slot dragged sideways changes the order; a tapped slot only shows its member. The character last tapped shows in
+ * the card at the bottom, their model on the left and their ratings on the right, and nobody while none is; filled
+ * by おまかせ, the card shows the last member (issue #172).
  */
 export function CharacterSelect({ pickers, teamName, teamColor, initial, onDone, onBack }: Props) {
   /** Squads of the teams that have finished picking, in `pickers` order. */
@@ -83,6 +91,11 @@ export function CharacterSelect({ pickers, teamName, teamColor, initial, onDone,
     // A face tapped to drop its member is no longer selected, so the panel empties.
     setShown(squad.includes(id) ? null : id);
     setSquad(toggleMember(squad, id));
+  };
+  const autoFill = () => {
+    const filled = fillSquad(squad);
+    setSquad(filled);
+    setShown(filled[filled.length - 1]);
   };
   const confirm = () => {
     const next = [...done, squad];
@@ -109,7 +122,7 @@ export function CharacterSelect({ pickers, teamName, teamColor, initial, onDone,
       <Text style={styles.title}>
         <Text style={{ color }}>{teamName[team]}</Text>のチーム
       </Text>
-      <Text style={styles.sub}>投げる順に{SQUAD_SIZE}人選ぶ・横ドラッグで入れ替え・顔の再タップで外す</Text>
+      <Text style={styles.sub}>最もインカスト精度が高いメンバーがインカスト担当になります</Text>
       <Slots
         squad={squad}
         focus={shown}
@@ -118,8 +131,11 @@ export function CharacterSelect({ pickers, teamName, teamColor, initial, onDone,
         onFocus={setShown}
         onMove={(from, to) => setSquad(moveMember(squad, from, to))}
       />
-      <Faces squad={squad} focus={shown} color={color} layout={layout} onTap={toggle} onFocus={setShown} />
-      <StatsPanel character={shown && CHARACTERS[shown]} picked={!!shown && squad.includes(shown)} color={color} />
+      <View style={{ width: layout.width, height: layout.stage, gap: CARD_GAP }}>
+        <Models focus={shown} layout={layout} />
+        <Faces squad={squad} focus={shown} color={color} layout={layout} onTap={toggle} onFocus={setShown} />
+        <StatsPanel character={shown && CHARACTERS[shown]} picked={!!shown && squad.includes(shown)} color={color} />
+      </View>
       <View style={styles.row}>
         <Pressable style={styles.button} onPress={back}>
           <Text style={styles.buttonText}>戻る</Text>
@@ -129,7 +145,7 @@ export function CharacterSelect({ pickers, teamName, teamColor, initial, onDone,
             <Text style={styles.buttonText}>{done.length + 1 < pickers.length ? '決定' : 'メンバー確認へ'}</Text>
           </Pressable>
         ) : (
-          <Pressable style={styles.button} onPress={() => setSquad(fillSquad(squad))}>
+          <Pressable style={styles.button} onPress={autoFill}>
             <Text style={styles.buttonText}>おまかせ（あと{SQUAD_SIZE - squad.length}人）</Text>
           </Pressable>
         )}
@@ -261,31 +277,56 @@ interface FacesProps {
 }
 
 /**
+ * Every 3D model on the screen, drawn in one canvas under the faces and the ratings card so that the screen holds a
+ * single 3D view: each character's head where its icon is, and the shown character's whole body where the card's
+ * left side is (issue #172).
+ */
+function Models({ focus, layout }: { focus: CharacterId | null; layout: Layout }) {
+  const { grid, zoom } = layout;
+  const face = (grid.icon * FACE_FIT) / zoom;
+  return (
+    <View style={styles.models}>
+      <Canvas orthographic camera={{ position: [0, 0, 10], zoom }}>
+        <ambientLight intensity={0.9} />
+        <directionalLight position={[-2, 3, 4]} intensity={1.4} />
+        {CHARACTER_LIST.map((c, i) => (
+          <Fitted key={c.id} at={faceSpot(i, layout)} fit={[face, face]} active={c.id === focus} character={c}>
+            <ThrowerHead character={c} />
+          </Fitted>
+        ))}
+        {focus && (
+          <Fitted
+            key={focus}
+            at={modelSpot(layout)}
+            fit={[(MODEL_WIDTH - 8) / zoom, (PANEL_HEIGHT - 12) / zoom]}
+            active
+            character={CHARACTERS[focus]}
+          >
+            <StandingModel character={CHARACTERS[focus]} />
+          </Fitted>
+        )}
+      </Canvas>
+    </View>
+  );
+}
+
+/** A character's whole body standing with its arms folded, as in the card. */
+function StandingModel({ character }: { character: Character }) {
+  const rig = useRef<ThrowerRig>(null);
+  useLayoutEffect(() => rig.current?.watch(null), [character]);
+  return <ThrowerModel character={character} rig={rig} />;
+}
+
+/**
  * Every character as a face icon with their name, in a grid that takes more, smaller columns as the roster grows
  * (see faceGrid). Tapping one picks it into the first empty slot, or drops it if it is picked; holding one shows its
- * ratings only. The faces are the models' own heads, all drawn in one canvas under the icons, each where its icon is,
- * so that the screen holds a single 3D view.
+ * ratings only. The faces themselves are drawn by Models, under the icons.
  */
 function Faces({ squad, focus, color, layout, onTap, onFocus }: FacesProps) {
   const full = squad.length === SQUAD_SIZE;
   const { grid } = layout;
   return (
     <View style={{ width: layout.width, height: grid.height }}>
-      <View style={styles.models}>
-        <Canvas orthographic camera={{ position: [0, 0, 10], zoom: layout.zoom }}>
-          <ambientLight intensity={0.9} />
-          <directionalLight position={[-2, 3, 4]} intensity={1.4} />
-          {CHARACTER_LIST.map((c, i) => (
-            <FaceIcon
-              key={c.id}
-              character={c}
-              at={faceSpot(i, layout)}
-              fit={(grid.icon * FACE_FIT) / layout.zoom}
-              active={c.id === focus}
-            />
-          ))}
-        </Canvas>
-      </View>
       <View style={styles.faces}>
         {CHARACTER_LIST.map((c) => {
           const at = squad.indexOf(c.id);
@@ -329,26 +370,45 @@ function Faces({ squad, focus, color, layout, onTap, onFocus }: FacesProps) {
   );
 }
 
-/** Where the middle of icon `i` is in the canvas, in the units its camera draws, origin at the centre. */
+/** Where a point `x`, `y` pixels from the top left of the canvas is, in the units its camera draws, origin at the centre. */
+function canvasSpot(x: number, y: number, layout: Layout): [number, number] {
+  return [(x - layout.width / 2) / layout.zoom, (layout.stage / 2 - y) / layout.zoom];
+}
+
+/** Where the middle of icon `i` is in the canvas. */
 function faceSpot(i: number, layout: Layout): [number, number] {
-  const { zoom, grid } = layout;
+  const { grid } = layout;
   const col = i % grid.columns;
   const row = Math.floor(i / grid.columns);
   const x = col * (grid.icon + CELL.gap) + grid.icon / 2;
   const y = row * (grid.icon + CELL.label + CELL.gap) + grid.icon / 2;
-  return [(x - layout.width / 2) / zoom, (grid.height / 2 - y) / zoom];
+  return canvasSpot(x, y, layout);
+}
+
+/** Where the middle of the model on the ratings card's left is in the canvas. */
+function modelSpot(layout: Layout): [number, number] {
+  return canvasSpot(MODEL_WIDTH / 2, layout.grid.height + CARD_GAP + PANEL_HEIGHT / 2, layout);
+}
+
+interface FittedProps {
+  character: Character;
+  at: [number, number];
+  /** The most room it may take, wide and tall, metres. */
+  fit: [number, number];
+  active: boolean;
+  children: ReactNode;
 }
 
 /**
- * A character's head at `at`, centred on its headwear and all, shrunk only if wider or taller than `fit` metres
- * (a chef's hat, a farmer's brim). The focused one turns its head from side to side.
+ * A model of `character` at `at`, centred on its headwear and all, shrunk only if wider or taller than `fit` (a chef's
+ * hat, a farmer's brim; a whole body). The active one turns from side to side.
  */
-function FaceIcon({ character, at, fit, active }: { character: Character; at: [number, number]; fit: number; active: boolean }) {
+function Fitted({ character, at, fit: [fitX, fitY], active, children }: FittedProps) {
   const frame = useRef<Group>(null);
   const spin = useRef<Group>(null);
-  const head = useRef<Group>(null);
-  // The head holds still within its icon, so it is baked: its parts drawn in few meshes (issue #142, #165).
-  useLayoutEffect(() => bake(head.current!), [character]);
+  const model = useRef<Group>(null);
+  // The model holds still in its spot, so it is baked: its parts drawn in few meshes (issue #142, #165).
+  useLayoutEffect(() => bake(model.current!), [character]);
   useLayoutEffect(() => {
     const g = frame.current!;
     g.scale.setScalar(1);
@@ -357,10 +417,10 @@ function FaceIcon({ character, at, fit, active }: { character: Character; at: [n
     const box = new Box3().setFromObject(g);
     const size = box.getSize(new Vector3());
     const centre = box.getCenter(new Vector3()).sub(g.parent!.getWorldPosition(new Vector3()));
-    const scale = Math.min(1, fit / size.x, fit / size.y);
+    const scale = Math.min(1, fitX / size.x, fitY / size.y);
     g.scale.setScalar(scale);
     g.position.set(-centre.x * scale, -centre.y * scale, 0);
-  }, [character, fit]);
+  }, [character, fitX, fitY]);
   const was = useRef(active);
   useFrame(({ clock }) => {
     if (!spin.current) return;
@@ -373,9 +433,7 @@ function FaceIcon({ character, at, fit, active }: { character: Character; at: [n
       <group ref={frame}>
         {/* Models face -Z; turned about, the face looks at the camera. */}
         <group ref={spin} rotation-y={FACE_TURN}>
-          <group ref={head}>
-            <ThrowerHead character={character} />
-          </group>
+          <group ref={model}>{children}</group>
         </group>
       </group>
     </group>
@@ -402,36 +460,23 @@ function tagColors(tag: StatTag) {
 }
 
 /**
- * The ratings of the character last tapped, large, under the faces. With nobody tapped it is left blank at the
- * same height, so the screen does not jump when someone is (issue #163).
+ * The character last tapped, under the faces: their model on the left, drawn by Models under this card, and their
+ * ratings packed on the right. With nobody tapped it is left blank at the same height, so the screen does not jump
+ * when someone is (issues #163, #172).
  */
 function StatsPanel({ character, picked, color }: { character: Character | null; picked: boolean; color: string }) {
-  if (!character) {
-    return (
-      <View style={styles.panel} aria-hidden importantForAccessibility="no-hide-descendants" testID="stats-empty">
-        {/* Laid out like a real panel but never shown, only to hold the panel's height. */}
-        <View style={styles.hidden}>
-          <View style={styles.panelHeader}>
-            <View style={styles.swatch} />
-            <Text style={styles.panelTitle}> </Text>
-          </View>
-          <StatsBars name="" stats={null} color={color} />
-        </View>
-      </View>
-    );
-  }
+  if (!character) return <View style={styles.panel} aria-hidden testID="stats-empty" />;
   return (
     <View style={styles.panel} testID="stats-panel">
-      <View style={styles.panelHeader}>
-        <View
-          style={[styles.swatch, { backgroundColor: character.colors.body, borderColor: character.colors.headwear }]}
-        />
-        <Text style={styles.panelTitle} numberOfLines={1}>
-          {character.name}
-        </Text>
-        {picked && <Text style={[styles.pickedTag, { backgroundColor: color }]}>選択中</Text>}
+      <View style={styles.panelRatings}>
+        <View style={styles.panelHeader}>
+          <Text style={styles.panelTitle} numberOfLines={1}>
+            {character.name}
+          </Text>
+          {picked && <Text style={[styles.pickedTag, { backgroundColor: color }]}>選択中</Text>}
+        </View>
+        <StatsBars name={character.name} stats={character.stats} color={color} />
       </View>
-      <StatsBars name={character.name} stats={character.stats} color={color} />
     </View>
   );
 }
@@ -443,18 +488,14 @@ const RATING_MAX = 5;
  * A character's six ratings, each as one unbroken bar filled to its value and ticked at every point, with no numbers
  * (issue #163); then their range and their favorite ground as colored chips.
  */
-function StatsBars({ name, stats, color }: { name: string; stats: Stats | null; color: string }) {
-  // With nobody shown, the bars are empty and the chips hold no words, only their room.
-  const tags: { key: string; label: string; bg?: string; fg?: string }[] = stats
-    ? statTags(stats).map((tag) => ({ key: tag.kind, label: tag.label, ...tagColors(tag) }))
-    : [{ key: 'range', label: '\u00a0' }];
+function StatsBars({ name, stats, color }: { name: string; stats: Stats; color: string }) {
   return (
     <View style={styles.stats} accessibilityLabel={`${name}の能力値`}>
-      {ratingLines(stats ?? STANDARD_STATS).map(({ key, name: rating, value }) => (
+      {ratingLines(stats).map(({ key, name: rating, value }) => (
         <View key={key} style={styles.statRow} accessibilityLabel={`${rating} ${value}`}>
           <Text style={styles.statName}>{rating}</Text>
           <View style={styles.bar} testID={`bar-${key}`}>
-            {stats && <View style={[styles.fill, { width: `${(value / RATING_MAX) * 100}%`, backgroundColor: color }]} />}
+            <View style={[styles.fill, { width: `${(value / RATING_MAX) * 100}%`, backgroundColor: color }]} />
             {Array.from({ length: RATING_MAX - 1 }, (_, n) => (
               <View key={n} style={[styles.tick, { left: `${((n + 1) / RATING_MAX) * 100}%` }]} />
             ))}
@@ -462,11 +503,14 @@ function StatsBars({ name, stats, color }: { name: string; stats: Stats | null; 
         </View>
       ))}
       <View style={styles.tags}>
-        {tags.map(({ key, label, bg, fg }) => (
-          <Text key={key} style={[styles.tag, { backgroundColor: bg, color: fg }]}>
-            {label}
-          </Text>
-        ))}
+        {statTags(stats).map((tag) => {
+          const { bg, fg } = tagColors(tag);
+          return (
+            <Text key={tag.kind} style={[styles.tag, { backgroundColor: bg, color: fg }]} numberOfLines={1}>
+              {tag.label}
+            </Text>
+          );
+        })}
       </View>
     </View>
   );
@@ -479,7 +523,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 12,
     alignItems: 'center',
-    gap: 8,
+    gap: CARD_GAP,
     maxWidth: MAX_WIDTH + 20,
   },
   title: { color: '#fff', fontSize: 20 },
@@ -554,14 +598,15 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   panel: {
-    alignSelf: 'stretch',
-    gap: 6,
-    paddingVertical: 10,
+    height: PANEL_HEIGHT,
+    paddingLeft: MODEL_WIDTH,
+    paddingRight: 10,
     borderRadius: 12,
     backgroundColor: 'rgba(255,255,255,0.06)',
   },
-  panelHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  panelTitle: { color: '#fff', fontSize: 17, flexShrink: 1 },
+  panelRatings: { flex: 1, justifyContent: 'center', gap: 4 },
+  panelHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  panelTitle: { color: '#fff', fontSize: 14, flexShrink: 1 },
   pickedTag: {
     color: '#fff',
     fontSize: 10,
@@ -570,22 +615,22 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     overflow: 'hidden',
   },
-  stats: { alignSelf: 'stretch', gap: 5, paddingHorizontal: 12 },
-  statRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  statName: { color: '#fff', fontSize: 13, width: 100 },
-  bar: { flex: 1, height: 11, borderRadius: 3, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.15)' },
+  stats: { gap: 3 },
+  statRow: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 11 },
+  statName: { color: '#fff', fontSize: 10, lineHeight: 11, width: 74 },
+  bar: { flex: 1, height: 8, borderRadius: 2, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.15)' },
   fill: { position: 'absolute', top: 0, bottom: 0, left: 0 },
   tick: { position: 'absolute', top: 0, bottom: 0, width: 1, marginLeft: -0.5, backgroundColor: 'rgba(20,20,20,0.45)' },
-  tags: { flexDirection: 'row', gap: 6, justifyContent: 'center', marginTop: 4 },
+  tags: { flexDirection: 'row', gap: 4, marginTop: 2 },
   tag: {
     color: '#fff',
-    fontSize: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 3,
+    fontSize: 10,
+    lineHeight: 14,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
     borderRadius: 8,
     overflow: 'hidden',
   },
-  hidden: { opacity: 0, gap: 6 },
   row: { flexDirection: 'row', gap: 10 },
   button: { backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 12, paddingHorizontal: 18, paddingVertical: 10 },
   buttonText: { color: '#fff', fontSize: 16 },
