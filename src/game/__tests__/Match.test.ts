@@ -1,7 +1,17 @@
 import { describe, expect, jest, test } from '@jest/globals';
 import * as CANNON from 'cannon-es';
 
-import { Aim, BATONS_PER_TURN, BATON, COURT, INITIAL_AIM, PIECES, PLAYER_BASELINE_Z, TARGET_BASELINE_SPOTS } from '../court';
+import {
+  Aim,
+  BATONS_PER_TURN,
+  BATON,
+  COURT,
+  INITIAL_AIM,
+  PIECES,
+  PLAYER_BASELINE_Z,
+  TARGET_BASELINE_SPOTS,
+  handSpot,
+} from '../court';
 import { Match } from '../Match';
 import { PENALTY_CLEARANCE, other } from '../rules';
 import { Rating, STANDARD_STATS, Stats } from '../stats';
@@ -438,6 +448,27 @@ describe('handing the turn over', () => {
       expect(m.throwing).toBe('baton');
       // In team 0's frame those kubbs are now at z = 1.5 and 2.5.
       expect(m.world.throwLine).toBeCloseTo(1.5);
+    });
+
+    test('advantage line: once every opponent kubb is down, the batons at the king go from the baseline (issue #166)', () => {
+      const m = toInkast();
+      throwWith(m, () => moveTo(m, 'b0', 1, -1.5));
+      throwWith(m, () => moveTo(m, 'b3', -1, -2.5));
+      missOut(m);
+      m.nextTurn();
+      expect(m.world.throwLine).toBeCloseTo(1.5);
+      // Team 0 fells the base kubbs left in team 1's half, so only the king is left to throw at.
+      throwWith(m, () => ['b1', 'b2', 'b4'].forEach((id) => tip(m, id)));
+      expect(m.hit).toEqual({ kind: 'multi', count: 3, cleared: true });
+      m.nextThrow();
+      expect(m.world.throwLine).toBe(PLAYER_BASELINE_Z);
+      // The baton in hand and the thrower dragged along the line stay on the baseline.
+      m.world.standAt(0.5);
+      const hand = handSpot(0.5, PLAYER_BASELINE_Z);
+      expect(m.world.projectile.position.x).toBeCloseTo(hand.x);
+      expect(m.world.projectile.position.z).toBeCloseTo(hand.z);
+      throwWith(m, () => tip(m, 'king'));
+      expect(m.rules.winner).toEqual({ team: 0, by: 'king' });
     });
   });
 });
