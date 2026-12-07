@@ -68,7 +68,8 @@ const styles = StyleSheet.create({
   pillText: { color: '#fff', fontSize: 15 },
   mark: { color: '#fff', fontSize: 22 },
   // The ⚙ glyph sits small in its em box, so it is set larger to fill the button like the ☰ and the ？ (issue #141).
-  gear: { color: '#fff', fontSize: 28, lineHeight: 32 },
+  // Its ink also sits 2px below the line box's middle, so it is drawn 2px higher to centre it in the ring (issue #155).
+  gear: { color: '#fff', fontSize: 28, lineHeight: 32, transform: [{ translateY: -2 }] },
   bars: { gap: 4 },
   bar: { width: 20, height: 3, borderRadius: 1.5, backgroundColor: '#fff' },
 });
