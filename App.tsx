@@ -51,9 +51,6 @@ interface Setup {
 /** Extra pixels around the thrower that still grab them. */
 const GRAB_SLOP = 12;
 
-const describeStand = (x: number) =>
-  Math.abs(x) < 0.05 ? '中央' : `${x < 0 ? '左' : '右'} ${Math.abs(x).toFixed(1)}m`;
-
 /** cpu: the player throws first and the computer plays 後手. versus: two people pass one device. */
 type Mode = 'cpu' | 'versus';
 const CPU_TEAM: Team = 1;
@@ -396,15 +393,13 @@ function Game() {
         {match.notice && <Text style={[styles.hint, styles.notice]}>{match.notice}</Text>}
         {canThrow && (
           <Text style={styles.hint}>
-            {standing
-              ? `立ち位置 ${describeStand(setup.x)}`
-              : pitchOpen
-                ? '扇形を閉じると投げられます'
-                : inkast
-                  ? '上へ引っ張って相手陣地へ投げ入れる'
-                  : advanced
-                    ? '黄線から投げられます・上へ引っ張って投げる'
-                    : '上へ引っ張って投げる'}
+            {pitchOpen
+              ? '扇形を閉じると投げられます'
+              : inkast
+                ? '上へ引っ張って相手陣地へ投げ入れる'
+                : advanced
+                  ? '黄線から投げられます・上へ引っ張って投げる'
+                  : '上へ引っ張って投げる'}
           </Text>
         )}
         {canPlace && (

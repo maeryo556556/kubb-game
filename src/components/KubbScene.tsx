@@ -274,7 +274,8 @@ const Simulation = memo(function Simulation({
     if (holding) world.crouchFor(aim?.power ?? null);
     const projectile = world.projectileKind;
     const land = showPreview(aim, line, projectile, world.roll, flightDots.current, rollDots.current, landing.current);
-    showSpread(spread, aim, line, spreadFor, band.current, landingArea.current, landing.current, flightDots.current);
+    const pathDots = [flightDots.current, rollDots.current];
+    showSpread(spread, aim, line, spreadFor, band.current, landingArea.current, landing.current, pathDots);
     stand.current?.position.set(world.standingAt, 0.003, handZ);
     if (world.state === 'holding') thrownAt.current = null;
     else thrownAt.current ??= clock.elapsedTime;
@@ -522,8 +523,9 @@ function makeBandGeometry(points: number): BufferGeometry {
 }
 
 /**
- * Shows the spread band and landing area for `aim` thrown with `spread`, in place of the flight dots and
- * landing ring, or hides them for an exact throw or no throw. The spread is only worked out again when
+ * Shows the spread band and landing area for `aim` thrown with `spread`, in place of the path's dots (both the
+ * flight's and the yellow roll line down the middle, issue #167) and the landing ring, or hides them for an exact
+ * throw or no throw. The spread is only worked out again when
  * the aim moves.
  */
 function showSpread(
@@ -534,14 +536,14 @@ function showSpread(
   band: Mesh | null,
   area: Object3D | null,
   ring: Object3D | null,
-  flightDots: (Object3D | null)[],
+  pathDots: (Object3D | null)[][],
 ) {
   const on = !!(spread && aim);
   if (band) band.visible = on;
   if (area) area.visible = on;
   if (!spread || !aim) return;
   if (ring) ring.visible = false;
-  flightDots.forEach((dot) => dot && (dot.visible = false));
+  pathDots.forEach((dots) => dots.forEach((dot) => dot && (dot.visible = false)));
 
   const key = [aim.x, aim.yaw, aim.pitch, aim.power, line, spread.yaw, spread.pitch, spread.power, spread.tail].join();
   if (laidOutFor.current === key) return;
