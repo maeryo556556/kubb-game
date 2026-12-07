@@ -13,6 +13,7 @@ import { CELL, faceGrid, oneLineFontSize } from './faceGrid';
 import { THROW_KIND } from './ThrowKindBanner';
 import { NO_BROWSER_PAN } from './PullToThrow';
 import { ThrowerHead } from './ThrowerModel';
+import { bake } from './bake';
 import { HEAD } from './thrower/rig';
 import { Pressable } from './TapPressable';
 
@@ -345,6 +346,9 @@ function faceSpot(i: number, layout: Layout): [number, number] {
 function FaceIcon({ character, at, fit, active }: { character: Character; at: [number, number]; fit: number; active: boolean }) {
   const frame = useRef<Group>(null);
   const spin = useRef<Group>(null);
+  const head = useRef<Group>(null);
+  // The head holds still within its icon, so it is baked: its parts drawn in few meshes (issue #142, #165).
+  useLayoutEffect(() => bake(head.current!), [character]);
   useLayoutEffect(() => {
     const g = frame.current!;
     g.scale.setScalar(1);
@@ -369,7 +373,9 @@ function FaceIcon({ character, at, fit, active }: { character: Character; at: [n
       <group ref={frame}>
         {/* Models face -Z; turned about, the face looks at the camera. */}
         <group ref={spin} rotation-y={FACE_TURN}>
-          <ThrowerHead character={character} />
+          <group ref={head}>
+            <ThrowerHead character={character} />
+          </group>
         </group>
       </group>
     </group>

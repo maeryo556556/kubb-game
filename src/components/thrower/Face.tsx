@@ -1,7 +1,9 @@
 import { DoubleSide } from 'three';
 
 import { Character, CharacterId } from '../../game/characters';
+import { Surface, segments } from './lowPoly';
 import { HEAD } from './rig';
+import { VikingBeard } from './Viking';
 
 const r = HEAD.radius;
 const EYE = { x: r * 0.36, y: r * 0.1 } as const;
@@ -23,8 +25,10 @@ export function Hair({ character }: { character: Character }) {
     <>
       <mesh>
         {/* The back half of the head, from the crown to below the ears. */}
-        <sphereGeometry args={[r * 1.04, 20, 12, 0, Math.PI, 0, Math.PI * 0.72]} />
-        <meshStandardMaterial color={hair} side={DoubleSide} />
+        <sphereGeometry
+          args={[r * 1.04, segments(character, 20, 8), segments(character, 12, 5), 0, Math.PI, 0, Math.PI * 0.72]}
+        />
+        <Surface character={character} color={hair} side={DoubleSide} />
       </mesh>
       {character.id === 'witch' && (
         <>
@@ -69,7 +73,8 @@ export function Face({ character }: { character: Character }) {
               rotation-z={side * (id === 'witch' ? 0.25 : -0.12)}
             >
               <boxGeometry args={[r * 0.32, r * 0.07, r * 0.06]} />
-              <meshStandardMaterial color={hair} />
+              {/* Double-sided like the hair, which it then merges with once baked: a closed box looks the same. */}
+              <Surface character={character} color={hair} side={DoubleSide} />
             </mesh>
           )}
           {/* Rosy cheeks. */}
@@ -83,8 +88,8 @@ export function Face({ character }: { character: Character }) {
       ))}
       {!NO_NOSE.includes(id) && (
         <mesh position={[0, -r * 0.08, onFace(0, -r * 0.08, -0.01)]} scale={id === 'witch' ? [0.9, 0.9, 1.6] : 1}>
-          <sphereGeometry args={[r * 0.14, 10, 8]} />
-          <meshStandardMaterial color={skin} />
+          <sphereGeometry args={[r * 0.14, segments(character, 10, 6), segments(character, 8, 4)]} />
+          <Surface character={character} color={skin} />
         </mesh>
       )}
       {!NO_MOUTH.includes(id) && (
@@ -101,30 +106,10 @@ export function Face({ character }: { character: Character }) {
 
 /** What sets one face apart: beards, a moustache, a grille, buck teeth and whiskers, eye black. */
 function FaceExtras({ character }: { character: Character }) {
-  const { hair, trim } = character.colors;
+  const { hair } = character.colors;
   switch (character.id) {
     case 'viking':
-      return (
-        <>
-          <mesh position={[0, -r * 0.62, -r * 0.55]} scale={[1.15, 1.25, 0.75]}>
-            <sphereGeometry args={[r * 0.68, 16, 12]} />
-            <meshStandardMaterial color={hair} />
-          </mesh>
-          <Moustache color={hair} width={1.1} />
-          {[-1, 1].map((side) => (
-            <group key={side} position={[side * r * 0.32, -r * 1.35, -r * 1.05]}>
-              <mesh>
-                <cylinderGeometry args={[r * 0.11, r * 0.07, r * 0.6, 8]} />
-                <meshStandardMaterial color={hair} />
-              </mesh>
-              <mesh position-y={-r * 0.32}>
-                <sphereGeometry args={[r * 0.09, 8, 6]} />
-                <meshStandardMaterial color={trim} />
-              </mesh>
-            </group>
-          ))}
-        </>
-      );
+      return <VikingBeard character={character} />;
     case 'lumberjack':
       return (
         <>

@@ -1,5 +1,6 @@
 import { Character } from '../../game/characters';
 import { HEAD } from './rig';
+import { VikingHelmet } from './Viking';
 
 /** What sits on (or is) the head, centred on the head. */
 export function Headwear({ character }: { character: Character }) {
@@ -7,32 +8,7 @@ export function Headwear({ character }: { character: Character }) {
   const r = HEAD.radius;
   switch (character.headwear) {
     case 'horns':
-      return (
-        <>
-          <mesh position-y={r * 0.15}>
-            <sphereGeometry args={[r * 1.06, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2]} />
-            <meshStandardMaterial color={headwear} metalness={0.4} roughness={0.5} />
-          </mesh>
-          <mesh position-y={r * 0.2}>
-            <cylinderGeometry args={[r * 1.08, r * 1.08, r * 0.16, 20]} />
-            <meshStandardMaterial color="#8a6a3a" metalness={0.5} roughness={0.4} />
-          </mesh>
-          <mesh position-y={r * 0.6}>
-            <boxGeometry args={[r * 0.16, r * 0.1, r * 2.18]} />
-            <meshStandardMaterial color="#8a6a3a" metalness={0.5} roughness={0.4} />
-          </mesh>
-          <mesh position={[0, -r * 0.05, -r * 1.02]}>
-            <boxGeometry args={[r * 0.14, r * 0.5, r * 0.08]} />
-            <meshStandardMaterial color={headwear} metalness={0.4} roughness={0.5} />
-          </mesh>
-          {[-1, 1].map((side) => (
-            <mesh key={side} position={[side * r * 1.15, r * 0.55, 0]} rotation-z={-side * 0.9}>
-              <coneGeometry args={[r * 0.22, r * 0.9, 10]} />
-              <meshStandardMaterial color={trim} />
-            </mesh>
-          ))}
-        </>
-      );
+      return <VikingHelmet character={character} />;
     case 'beanie':
       return (
         <>
