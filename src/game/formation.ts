@@ -1,10 +1,10 @@
-// Putting a team together (issues #94, #159): tapping a card adds or drops a member, tapping a filled slot drops
-// it, and the slots can be dragged sideways into another throwing order. The squad's order is the order its
+// Putting a team together (issues #94, #159, #163): tapping a card adds or drops a member, and the slots can be
+// dragged sideways into another throwing order. The squad's order is the order its
 // members throw in, and a new member takes the first empty slot.
 
 import { CHARACTERS, CharacterId, SQUAD_SIZE, Squad } from './characters';
-import { GROUNDS } from './stages';
-import { RANGE_NAME, RATING_NAME, RatingKey, Stats, inkastSpecialist } from './stats';
+import { GROUNDS, GroundId } from './stages';
+import { RANGE_NAME, RATING_NAME, Range, RatingKey, Stats, inkastSpecialist } from './stats';
 
 /** `squad` with `id` dropped if it is in it, else added at the end while there is room. */
 export function toggleMember(squad: Squad, id: CharacterId): CharacterId[] {
@@ -55,9 +55,22 @@ export function ratingLines(stats: Stats): RatingLine[] {
   return SHOWN_ORDER.map((key) => ({ key, name: RATING_NAME[key], value: stats[key] }));
 }
 
+/** A label under the bars, and what it names, which picks its color (issue #163). */
+export type StatTag = { label: string } & (
+  | { kind: 'range'; range: Range }
+  | { kind: 'ground'; ground: GroundId | null }
+);
+
 /** What a character's ratings panel says under the bars: their range and their favorite ground. */
-export function statTags(stats: Stats): string[] {
-  return [RANGE_NAME[stats.range], `得意：${stats.favorite ? GROUNDS[stats.favorite].name : 'なし'}`];
+export function statTags(stats: Stats): StatTag[] {
+  return [
+    { kind: 'range', range: stats.range, label: RANGE_NAME[stats.range] },
+    {
+      kind: 'ground',
+      ground: stats.favorite,
+      label: `得意：${stats.favorite ? GROUNDS[stats.favorite].name : 'なし'}`,
+    },
+  ];
 }
 
 export interface LineupMember {
