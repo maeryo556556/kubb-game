@@ -134,6 +134,8 @@ interface Props {
   /** Who is throwing, or null for nobody on the line. */
   thrower: Character | null;
   stage: StageId;
+  /** Only the stage's landscape (ground, trees, sky): no court, pebbles, pieces, guides or people (issue #186). */
+  landscapeOnly: boolean;
   /** The opponent's standing baseline kubbs: a dotted line runs down each one's column. */
   columns: readonly Spot[];
   /** Filled every frame with where the thrower is on screen, or null while they cannot be moved. */
@@ -157,19 +159,22 @@ export function KubbScene(props: Props) {
       <color attach="background" args={[STAGES[props.stage].sky]} />
       <ambientLight intensity={0.6} />
       <directionalLight position={[4, 8, 5]} intensity={1.4} />
-      <Court stage={props.stage} />
+      <Court stage={props.stage} lined={!props.landscapeOnly} />
       <Scenery stage={props.stage} />
-      <Pebbles world={props.world} />
-      <Simulation
-        world={props.world}
-        view={props.view}
-        onSettled={props.onSettled}
-        thrower={props.thrower}
-        throwerOnScreen={props.throwerOnScreen}
-        groundAt={props.groundAt}
-      />
-      <ColumnGuides columns={props.columns} fromZ={props.world.throwLine} />
-      <Spectators team={props.spectators} hit={props.hit} />
+      {/* Kept mounted while hidden: the simulation keeps moving the camera and settling the match. */}
+      <group visible={!props.landscapeOnly}>
+        <Pebbles world={props.world} />
+        <Simulation
+          world={props.world}
+          view={props.view}
+          onSettled={props.onSettled}
+          thrower={props.thrower}
+          throwerOnScreen={props.throwerOnScreen}
+          groundAt={props.groundAt}
+        />
+        <ColumnGuides columns={props.columns} fromZ={props.world.throwLine} />
+        <Spectators team={props.spectators} hit={props.hit} />
+      </group>
     </Canvas>
   );
 }
@@ -650,7 +655,8 @@ const ColumnGuides = memo(function ColumnGuides({ columns, fromZ }: { columns: r
   return <instancedMesh key={dashes.length} ref={mesh} args={[geometry, material, dashes.length]} />;
 });
 
-const Court = memo(function Court({ stage }: { stage: StageId }) {
+/** The ground around the court, and with `lined` the court itself: its surface, lines and stakes. */
+const Court = memo(function Court({ stage, lined }: { stage: StageId; lined: boolean }) {
   const halfL = COURT.length / 2;
   const groundId = STAGES[stage].ground;
   const { colors } = GROUNDS[groundId];
@@ -670,30 +676,34 @@ const Court = memo(function Court({ stage }: { stage: StageId }) {
   );
   // It holds still: baked once laid out (issue #142).
   const root = useRef<Group>(null);
-  useLayoutEffect(() => bake(root.current!), [stage]);
+  useLayoutEffect(() => bake(root.current!), [stage, lined]);
   return (
     <group ref={root}>
       <mesh rotation-x={-Math.PI / 2} position-y={-0.002}>
         <planeGeometry args={[OUTFIELD, OUTFIELD]} />
         <meshStandardMaterial map={textures.outfield} />
       </mesh>
-      <mesh rotation-x={-Math.PI / 2}>
-        <planeGeometry args={[COURT.width, COURT.length]} />
-        <meshStandardMaterial map={textures.court} />
-      </mesh>
-      {[-halfL, 0, halfL].map((z) => (
-        <Line key={`h${z}`} x={0} z={z} w={COURT.width} d={LINE_WIDTH} color={colors.line} />
-      ))}
-      {[-COURT.width / 2, COURT.width / 2].map((x) => (
-        <Line key={`v${x}`} x={x} z={0} w={LINE_WIDTH} d={COURT.length} color={colors.line} />
-      ))}
-      {/* The stakes: one at each corner and one at each end of the centre line. */}
-      {STAKES.map(({ x, z }) => (
-        <mesh key={`${x}:${z}`} position={[x, 0.15, z]}>
-          <cylinderGeometry args={[0.02, 0.02, 0.3, 8]} />
-          <meshStandardMaterial color={colors.line} />
-        </mesh>
-      ))}
+      {lined && (
+        <>
+          <mesh rotation-x={-Math.PI / 2}>
+            <planeGeometry args={[COURT.width, COURT.length]} />
+            <meshStandardMaterial map={textures.court} />
+          </mesh>
+          {[-halfL, 0, halfL].map((z) => (
+            <Line key={`h${z}`} x={0} z={z} w={COURT.width} d={LINE_WIDTH} color={colors.line} />
+          ))}
+          {[-COURT.width / 2, COURT.width / 2].map((x) => (
+            <Line key={`v${x}`} x={x} z={0} w={LINE_WIDTH} d={COURT.length} color={colors.line} />
+          ))}
+          {/* The stakes: one at each corner and one at each end of the centre line. */}
+          {STAKES.map(({ x, z }) => (
+            <mesh key={`${x}:${z}`} position={[x, 0.15, z]}>
+              <cylinderGeometry args={[0.02, 0.02, 0.3, 8]} />
+              <meshStandardMaterial color={colors.line} />
+            </mesh>
+          ))}
+        </>
+      )}
     </group>
   );
 });
