@@ -5,9 +5,10 @@ import { Box3, Group, Vector3 } from 'three';
 
 import { Text } from './AppText';
 import { CHARACTER_LIST, CHARACTERS, Character, CharacterId, SQUAD_SIZE, Squad, fillSquad } from '../game/characters';
-import { dropSlot, moveMember, orderSlots, ratingLines, slotShift, statTags, toggleMember } from '../game/formation';
+import { StatTag, dropSlot, moveMember, orderSlots, ratingLines, slotShift, statTags, toggleMember } from '../game/formation';
 import { Team } from '../game/rules';
-import { Stats } from '../game/stats';
+import { GroundId } from '../game/stages';
+import { Range, STANDARD_STATS, Stats } from '../game/stats';
 import { CELL, faceGrid, oneLineFontSize } from './faceGrid';
 import { THROW_KIND } from './ThrowKindBanner';
 import { NO_BROWSER_PAN } from './PullToThrow';
@@ -61,23 +62,25 @@ interface Props {
 }
 
 /**
- * Each person in turn picks SQUAD_SIZE characters for their team (issue #159). The throwing order is the row of
- * slots at the top: a tapped face takes the first empty slot, a tapped slot or a picked face tapped again drops its
- * member, and a slot dragged sideways changes the order. The ratings of the character last tapped show at the bottom.
+ * Each person in turn picks SQUAD_SIZE characters for their team (issues #159, #163). The throwing order is the row
+ * of slots at the top: a tapped face takes the first empty slot, a picked face tapped again drops its member, and a
+ * slot dragged sideways changes the order; a tapped slot only shows its member. The ratings of the character last
+ * tapped show at the bottom, and nobody's while none is.
  */
 export function CharacterSelect({ pickers, teamName, teamColor, initial, onDone, onBack }: Props) {
   /** Squads of the teams that have finished picking, in `pickers` order. */
   const [done, setDone] = useState<Squad[]>(() => (initial ? pickers.slice(0, -1).map((t) => initial[t]) : []));
   const [squad, setSquad] = useState<CharacterId[]>(() => (initial ? [...initial[pickers[pickers.length - 1]]] : []));
-  /** Shown in the ratings panel and turning its head in its icon: the character last tapped. */
-  const [shown, setShown] = useState<CharacterId>(() => squad[0] ?? CHARACTER_LIST[0].id);
+  /** Shown in the ratings panel and turning its head in its icon: the character last tapped, or null for none. */
+  const [shown, setShown] = useState<CharacterId | null>(null);
   const layout = layoutFor(useWindowDimensions());
   const team = pickers[done.length];
   const color = teamColor[team];
   const full = squad.length === SQUAD_SIZE;
 
   const toggle = (id: CharacterId) => {
-    setShown(id);
+    // A face tapped to drop its member is no longer selected, so the panel empties.
+    setShown(squad.includes(id) ? null : id);
     setSquad(toggleMember(squad, id));
   };
   const confirm = () => {
@@ -85,6 +88,7 @@ export function CharacterSelect({ pickers, teamName, teamColor, initial, onDone,
     if (next.length < pickers.length) {
       setDone(next);
       setSquad([]);
+      setShown(null);
       return;
     }
     const squads = {} as Record<Team, Squad>;
@@ -96,6 +100,7 @@ export function CharacterSelect({ pickers, teamName, teamColor, initial, onDone,
     if (done.length === 0) return onBack();
     setSquad([...done[done.length - 1]]);
     setDone(done.slice(0, -1));
+    setShown(null);
   };
 
   return (
@@ -103,7 +108,7 @@ export function CharacterSelect({ pickers, teamName, teamColor, initial, onDone,
       <Text style={styles.title}>
         <Text style={{ color }}>{teamName[team]}</Text>のチーム
       </Text>
-      <Text style={styles.sub}>投げる順に{SQUAD_SIZE}人選ぶ・スロットは横ドラッグで入れ替え、タップで外す</Text>
+      <Text style={styles.sub}>投げる順に{SQUAD_SIZE}人選ぶ・横ドラッグで入れ替え・顔の再タップで外す</Text>
       <Slots
         squad={squad}
         focus={shown}
@@ -111,10 +116,9 @@ export function CharacterSelect({ pickers, teamName, teamColor, initial, onDone,
         layout={layout}
         onFocus={setShown}
         onMove={(from, to) => setSquad(moveMember(squad, from, to))}
-        onRemove={(i) => setSquad(toggleMember(squad, squad[i]))}
       />
       <Faces squad={squad} focus={shown} color={color} layout={layout} onTap={toggle} onFocus={setShown} />
-      <StatsPanel character={CHARACTERS[shown]} picked={squad.includes(shown)} color={color} />
+      <StatsPanel character={shown && CHARACTERS[shown]} picked={!!shown && squad.includes(shown)} color={color} />
       <View style={styles.row}>
         <Pressable style={styles.button} onPress={back}>
           <Text style={styles.buttonText}>戻る</Text>
@@ -135,23 +139,21 @@ export function CharacterSelect({ pickers, teamName, teamColor, initial, onDone,
 
 interface SlotsProps {
   squad: Squad;
-  /** The character whose ratings are showing; their slot is marked. */
-  focus: CharacterId;
+  /** The character whose ratings are showing, if any; their slot is marked. */
+  focus: CharacterId | null;
   color: string;
   layout: Layout;
   onFocus: (id: CharacterId) => void;
   /** A member was dragged from one slot and let go over another. */
   onMove: (from: number, to: number) => void;
-  /** A filled slot was tapped. */
-  onRemove: (slot: number) => void;
 }
 
 /**
  * The throwing order, a row of SQUAD_SIZE slots numbered from 1, the inkaster's tagged. A filled slot can be dragged
- * sideways to another place in the order, the members in between stepping aside, or tapped to drop its member.
- * Touch and mouse alike drag it.
+ * sideways to another place in the order, the members in between stepping aside, or tapped to show its member's
+ * ratings; it never drops its member (issue #163). Touch and mouse alike drag it.
  */
-function Slots({ squad, focus, color, layout, onFocus, onMove, onRemove }: SlotsProps) {
+function Slots({ squad, focus, color, layout, onFocus, onMove }: SlotsProps) {
   const [drag, setDrag] = useState<{ from: number; dx: number; moved: boolean } | null>(null);
   /** The page x the drag started at, and the drag itself for the release, which may outrun a render. */
   const startX = useRef(0);
@@ -180,9 +182,8 @@ function Slots({ squad, focus, color, layout, onFocus, onMove, onRemove }: Slots
   const release = () => {
     const d = dragRef.current;
     update(null);
-    if (!d) return;
-    if (!d.moved) onRemove(d.from);
-    else onMove(d.from, dropSlot(d.from, d.dx, pitch, squad.length));
+    // A tap only focused the member, on grant.
+    if (d?.moved) onMove(d.from, dropSlot(d.from, d.dx, pitch, squad.length));
   };
 
   return (
@@ -216,7 +217,7 @@ function Slots({ squad, focus, color, layout, onFocus, onMove, onRemove }: Slots
             accessibilityLabel={
               c ? `${i + 1}番目 ${c.name}${member.inkaster ? ' インカスト担当' : ''}` : `${i + 1}番目 空き`
             }
-            accessibilityHint={c ? 'タップで外す・横ドラッグで投げる順番を入れ替え' : undefined}
+            accessibilityHint={c ? 'タップで能力値を表示・横ドラッグで投げる順番を入れ替え' : undefined}
             testID={`slot-${i}`}
             {...handlers}
           >
@@ -251,7 +252,7 @@ function Slots({ squad, focus, color, layout, onFocus, onMove, onRemove }: Slots
 
 interface FacesProps {
   squad: Squad;
-  focus: CharacterId;
+  focus: CharacterId | null;
   color: string;
   layout: Layout;
   onTap: (id: CharacterId) => void;
@@ -375,10 +376,46 @@ function FaceIcon({ character, at, fit, active }: { character: Character; at: [n
   );
 }
 
-/** The ratings of the character last tapped, large, under the faces. */
-function StatsPanel({ character, picked, color }: { character: Character; picked: boolean; color: string }) {
+/** Range chips' colors: rose close in, blue far out, violet between (issue #163). */
+const RANGE_TAG: Record<Range, { bg: string; fg: string }> = {
+  short: { bg: '#c9415d', fg: '#fff' },
+  allround: { bg: '#8a5cc9', fg: '#fff' },
+  long: { bg: '#2f7bd0', fg: '#fff' },
+};
+/** Favorite-ground chips' colors, each after its ground; grey for none. */
+const GROUND_TAG: Record<GroundId | 'none', { bg: string; fg: string }> = {
+  grass: { bg: '#3f9a3a', fg: '#fff' },
+  sand: { bg: '#e0c27a', fg: '#3b2a0a' },
+  snow: { bg: '#e8f0f8', fg: '#2f5d8a' },
+  soil: { bg: '#8c6440', fg: '#fff' },
+  none: { bg: 'rgba(255,255,255,0.15)', fg: '#fff' },
+};
+
+function tagColors(tag: StatTag) {
+  return tag.kind === 'range' ? RANGE_TAG[tag.range] : GROUND_TAG[tag.ground ?? 'none'];
+}
+
+/**
+ * The ratings of the character last tapped, large, under the faces. With nobody tapped it is left blank at the
+ * same height, so the screen does not jump when someone is (issue #163).
+ */
+function StatsPanel({ character, picked, color }: { character: Character | null; picked: boolean; color: string }) {
+  if (!character) {
+    return (
+      <View style={styles.panel} aria-hidden importantForAccessibility="no-hide-descendants" testID="stats-empty">
+        {/* Laid out like a real panel but never shown, only to hold the panel's height. */}
+        <View style={styles.hidden}>
+          <View style={styles.panelHeader}>
+            <View style={styles.swatch} />
+            <Text style={styles.panelTitle}> </Text>
+          </View>
+          <StatsBars name="" stats={null} color={color} />
+        </View>
+      </View>
+    );
+  }
   return (
-    <View style={styles.panel}>
+    <View style={styles.panel} testID="stats-panel">
       <View style={styles.panelHeader}>
         <View
           style={[styles.swatch, { backgroundColor: character.colors.body, borderColor: character.colors.headwear }]}
@@ -393,25 +430,35 @@ function StatsPanel({ character, picked, color }: { character: Character; picked
   );
 }
 
-/** A character's six ratings as bars of five, then their range and their favorite ground. */
-function StatsBars({ name, stats, color }: { name: string; stats: Stats; color: string }) {
+/** The most a rating can be: the bar's full length. */
+const RATING_MAX = 5;
+
+/**
+ * A character's six ratings, each as one unbroken bar filled to its value and ticked at every point, with no numbers
+ * (issue #163); then their range and their favorite ground as colored chips.
+ */
+function StatsBars({ name, stats, color }: { name: string; stats: Stats | null; color: string }) {
+  // With nobody shown, the bars are empty and the chips hold no words, only their room.
+  const tags: { key: string; label: string; bg?: string; fg?: string }[] = stats
+    ? statTags(stats).map((tag) => ({ key: tag.kind, label: tag.label, ...tagColors(tag) }))
+    : [{ key: 'range', label: '\u00a0' }];
   return (
     <View style={styles.stats} accessibilityLabel={`${name}の能力値`}>
-      {ratingLines(stats).map(({ key, name: rating, value }) => (
+      {ratingLines(stats ?? STANDARD_STATS).map(({ key, name: rating, value }) => (
         <View key={key} style={styles.statRow} accessibilityLabel={`${rating} ${value}`}>
           <Text style={styles.statName}>{rating}</Text>
-          <View style={styles.bar}>
-            {[1, 2, 3, 4, 5].map((n) => (
-              <View key={n} style={[styles.pip, n <= value && { backgroundColor: color }]} />
+          <View style={styles.bar} testID={`bar-${key}`}>
+            {stats && <View style={[styles.fill, { width: `${(value / RATING_MAX) * 100}%`, backgroundColor: color }]} />}
+            {Array.from({ length: RATING_MAX - 1 }, (_, n) => (
+              <View key={n} style={[styles.tick, { left: `${((n + 1) / RATING_MAX) * 100}%` }]} />
             ))}
           </View>
-          <Text style={styles.statValue}>{value}</Text>
         </View>
       ))}
       <View style={styles.tags}>
-        {statTags(stats).map((tag) => (
-          <Text key={tag} style={styles.tag}>
-            {tag}
+        {tags.map(({ key, label, bg, fg }) => (
+          <Text key={key} style={[styles.tag, { backgroundColor: bg, color: fg }]}>
+            {label}
           </Text>
         ))}
       </View>
@@ -520,9 +567,9 @@ const styles = StyleSheet.create({
   stats: { alignSelf: 'stretch', gap: 5, paddingHorizontal: 12 },
   statRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   statName: { color: '#fff', fontSize: 13, width: 100 },
-  bar: { flex: 1, flexDirection: 'row', gap: 3 },
-  pip: { flex: 1, height: 11, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.15)' },
-  statValue: { color: '#fff', fontSize: 13, width: 14, textAlign: 'right' },
+  bar: { flex: 1, height: 11, borderRadius: 3, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.15)' },
+  fill: { position: 'absolute', top: 0, bottom: 0, left: 0 },
+  tick: { position: 'absolute', top: 0, bottom: 0, width: 1, marginLeft: -0.5, backgroundColor: 'rgba(20,20,20,0.45)' },
   tags: { flexDirection: 'row', gap: 6, justifyContent: 'center', marginTop: 4 },
   tag: {
     color: '#fff',
@@ -531,8 +578,8 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: 8,
     overflow: 'hidden',
-    backgroundColor: 'rgba(255,255,255,0.15)',
   },
+  hidden: { opacity: 0, gap: 6 },
   row: { flexDirection: 'row', gap: 10 },
   button: { backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 12, paddingHorizontal: 18, paddingVertical: 10 },
   buttonText: { color: '#fff', fontSize: 16 },

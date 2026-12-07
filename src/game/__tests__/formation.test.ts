@@ -103,10 +103,13 @@ describe('the ratings panel', () => {
   });
 
   test('says the range and the favorite ground', () => {
-    expect(statTags(CHARACTERS.viking.stats)).toEqual(['遠距離型', '得意：雪']);
+    expect(statTags(CHARACTERS.viking.stats)).toEqual([
+      { kind: 'range', range: 'long', label: '遠距離型' },
+      { kind: 'ground', ground: 'snow', label: '得意：雪' },
+    ]);
     expect(statTags({ ...CHARACTERS.viking.stats, range: 'allround', favorite: null })).toEqual([
-      '万能型',
-      '得意：なし',
+      { kind: 'range', range: 'allround', label: '万能型' },
+      { kind: 'ground', ground: null, label: '得意：なし' },
     ]);
   });
 
