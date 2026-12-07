@@ -57,7 +57,7 @@ export function playCpuMatch(
     switch (match.phase) {
       case 'aiming': {
         const thrown = { kind: match.throwing, id: match.rules.inkast[0] };
-        const aim = planThrow(match, undefined, random);
+        const aim = planThrow(match, undefined, random).aim;
         match.world.standAt(aim.x);
         match.throw(aim);
         log.throws += 1;

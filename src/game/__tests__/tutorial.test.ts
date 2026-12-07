@@ -150,7 +150,7 @@ test.each(LESSONS.map((l) => [l.title, l] as const))('%s can be cleared on the r
     m.load(l.position());
     while (progress(l, m).kind === 'playing') {
       if (m.phase === 'settled') m.nextThrow();
-      const aim = planThrow(m, undefined, random);
+      const aim = planThrow(m, undefined, random).aim;
       m.world.standAt(aim.x);
       m.throw(aim);
       runToRest(m);

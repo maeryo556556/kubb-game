@@ -1,7 +1,7 @@
 // The computer opponent: decides each throw from the field as it stands, then throws it with the same
 // Aim a person would set, so it plays by the same physics and rules.
 
-import { Aim, COURT, Projectile, THROW, ThrowSpread, handSpot, previewTrajectory, scatter } from './court';
+import { Aim, COURT, Preview, Projectile, THROW, ThrowSpread, handSpot, previewTrajectory, scatter } from './court';
 import type { Match } from './Match';
 import { PENALTY_CLEARANCE, Spot, other, standingIn } from './rules';
 import type { RollModel } from './stages';
@@ -27,15 +27,29 @@ const STAND_STEP = 0.1;
 
 type Random = () => number;
 
+/** A throw the CPU is about to make: the `aim` it throws, and what is shown of it beforehand. */
+export interface CpuThrow {
+  aim: Aim;
+  /**
+   * A baton's is the throw it meant, with the band and area its spread covers, as a person's pull shows
+   * (issue #193); an inkast kubb's is the exact arc of `aim`, as a person's is.
+   */
+  preview: Preview;
+}
+
 /**
  * The throw the side to move makes next: an inkast kubb or a baton, as `match.throwing` says. `skill` is how
  * far a standard thrower strays; a baton strays by that as the thrower's ratings change it, as a person's does.
  */
-export function planThrow(match: Match, skill: ThrowSpread = CPU_NORMAL, random: Random = Math.random): Aim {
+export function planThrow(match: Match, skill: ThrowSpread = CPU_NORMAL, random: Random = Math.random): CpuThrow {
   const lineZ = match.world.throwLine;
-  if (match.throwing === 'inkast') return scatter(planInkast(lineZ, match.world.roll, random), skill, random);
+  if (match.throwing === 'inkast') {
+    const aim = scatter(planInkast(lineZ, match.world.roll, random), skill, random);
+    return { aim, preview: { aim, spread: null } };
+  }
   const intended = planBaton(match, lineZ);
-  return scatter(intended, match.throwSpread(intended, skill), random);
+  const spread = match.throwSpread(intended, skill);
+  return { aim: scatter(intended, spread, random), preview: { aim: intended, spread } };
 }
 
 interface Stand {

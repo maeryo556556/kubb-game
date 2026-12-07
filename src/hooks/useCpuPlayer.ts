@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
-import { Aim } from '../game/court';
+import { Preview } from '../game/court';
 import { planPenaltyPlacement, planThrow } from '../game/cpu';
 import { Match } from '../game/Match';
 import { Team } from '../game/rules';
@@ -15,12 +15,12 @@ const HAND_OVER_MS = 1600;
  * Plays `cpu`'s part in `match`: on its turns, aims and throws each inkast kubb and baton, picks up the baton
  * after each throw, and hands the turn back; on the other team's turns, places their penalty kubbs in its
  * own half, as the defenders do (issue #114). A penalty kubb of its own is left to the other team to place.
- * Returns the aim the computer is about to throw, for the preview, or null. Pass null as `cpu` for a game
+ * Returns what to preview of the throw the computer is about to make, or null. Pass null as `cpu` for a game
  * between two people.
  */
-export function useCpuPlayer(match: Match, cpu: Team | null): Aim | null {
+export function useCpuPlayer(match: Match, cpu: Team | null): Preview | null {
   const version = useSyncExternalStore(match.subscribe, () => match.version);
-  const [aim, setAim] = useState<Aim | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
   const cpuActs = cpu !== null && (match.phase === 'placing' ? match.placer : match.rules.turn) === cpu;
 
   useEffect(() => {
@@ -30,10 +30,10 @@ export function useCpuPlayer(match: Match, cpu: Team | null): Aim | null {
     switch (match.phase) {
       case 'aiming':
         after(THINK_MS, () => {
-          const next = planThrow(match);
-          match.world.standAt(next.x);
-          setAim(next);
-          after(SHOW_AIM_MS, () => match.throw(next));
+          const { aim, preview } = planThrow(match);
+          match.world.standAt(aim.x);
+          setPreview(preview);
+          after(SHOW_AIM_MS, () => match.throw(aim));
         });
         break;
       case 'placing':
@@ -48,9 +48,9 @@ export function useCpuPlayer(match: Match, cpu: Team | null): Aim | null {
     }
     return () => {
       timers.forEach(clearTimeout);
-      setAim(null);
+      setPreview(null);
     };
   }, [match, cpuActs, version]);
 
-  return aim;
+  return preview;
 }
