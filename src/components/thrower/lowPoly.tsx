@@ -8,8 +8,20 @@ import { BufferGeometry, Float32BufferAttribute, Vector3 } from 'three';
 import { Character, CharacterId } from '../../game/characters';
 import { PAINTED } from '../bake';
 
-/** Characters drawn in the low-poly look: the viking (issue #165), then those remade for issue #179. */
-export const LOW_POLY: readonly CharacterId[] = ['viking', 'papa', 'mama', 'kid', 'lumberjack'];
+/** Characters drawn in the low-poly look: the viking (issue #165), then those made or remade for issue #179. */
+export const LOW_POLY: readonly CharacterId[] = [
+  'viking',
+  'papa',
+  'mama',
+  'kid',
+  'lumberjack',
+  'robot',
+  'witch',
+  'chef',
+  'rabbit',
+  'slugger',
+  'ninja',
+];
 
 export const isLowPoly = (character: Character) => LOW_POLY.includes(character.id);
 
