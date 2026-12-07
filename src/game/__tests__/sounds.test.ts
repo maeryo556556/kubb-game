@@ -1,11 +1,11 @@
 // Issue #99: the physics reports what should be heard, and the app plays a sound for each.
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 
-import { BATONS_PER_TURN, INITIAL_AIM } from '../court';
+import { INITIAL_AIM } from '../court';
 import { aimAtKubb } from '../cpu';
 import { SoundEvent } from '../KubbWorld';
 import { Match } from '../Match';
-import { endTurn, newMatch, resolveBaton } from '../rules';
+import { batonsForTurn, endTurn, newMatch, resolveBaton } from '../rules';
 import { runToRest } from './headless';
 
 /** Freezes cannon-es's clock so it never drops substeps: the same throw plays out the same on any machine. */
@@ -44,7 +44,7 @@ test('a baton that fells a kubb swishes, knocks on wood, thuds down, and lands',
 /** Team 1 to move, with b0, felled last turn, to throw in. */
 function toThrowIn(): Match {
   let s = resolveBaton(newMatch(), ['b0'], false).state;
-  for (let i = 1; i < BATONS_PER_TURN; i++) s = resolveBaton(s, [], false).state;
+  for (let i = 1; i < batonsForTurn(1); i++) s = resolveBaton(s, [], false).state;
   const match = new Match();
   match.load({ rules: endTurn(s), moved: {}, off: ['b0'] });
   return match;

@@ -3,7 +3,9 @@ import { describe, expect, test } from '@jest/globals';
 import { BATON, BATONS_PER_TURN, COURT, KUBB_SIZE, PLAYER_BASELINE_Z, STAKES } from '../court';
 import {
   MatchState,
+  OPENING_BATONS,
   OUT_MARGIN,
+  batonsForTurn,
   countIn,
   endTurn,
   inTargetHalf,
@@ -25,7 +27,7 @@ const B = ['b0', 'b1', 'b2', 'b3', 'b4'];
 /** Team 0 fells `felled` with its first baton and passes the turn: team 1 must throw them in. */
 function afterTurnFelling(felled: string[]): MatchState {
   let s = resolveBaton(newMatch(), felled, false).state;
-  for (let i = 1; i < BATONS_PER_TURN; i++) s = resolveBaton(s, [], false).state;
+  for (let i = 1; i < batonsForTurn(1); i++) s = resolveBaton(s, [], false).state;
   return endTurn(s);
 }
 
@@ -36,9 +38,9 @@ function landAll(s: MatchState): MatchState {
 }
 
 describe('newMatch', () => {
-  test('starts with team 0 to throw six batons at five base kubbs a side', () => {
+  test('starts with team 0 to throw two batons at five base kubbs a side', () => {
     const s = newMatch();
-    expect(s).toMatchObject({ turn: 0, turnNumber: 1, inkast: [], down: [], batonsLeft: BATONS_PER_TURN, winner: null });
+    expect(s).toMatchObject({ turn: 0, turnNumber: 1, inkast: [], down: [], batonsLeft: 2, winner: null });
     expect(standingIn(s, 0).sort()).toEqual(A);
     expect(standingIn(s, 1).sort()).toEqual(B);
     expect(countIn(s, 0)).toEqual({ base: 5, field: 0 });
@@ -51,11 +53,54 @@ describe('newMatch', () => {
   });
 });
 
+describe('the 2-4-6 opening (issue #169)', () => {
+  /** Plays out the turn of the team to move without felling anything, counting its batons. */
+  function playOut(s: MatchState): { batons: number; next: MatchState } {
+    let batons = 0;
+    while (s.batonsLeft > 0) {
+      s = resolveBaton(s, [], false).state;
+      batons += 1;
+    }
+    return { batons, next: endTurn(s) };
+  }
+
+  test('先手 throws 2 on its first turn, 後手 4 on its first, then both 6 every turn', () => {
+    let s = newMatch();
+    const turns: { turn: number; batons: number }[] = [];
+    for (let i = 0; i < 6; i++) {
+      const { batons, next } = playOut(s);
+      turns.push({ turn: s.turn, batons });
+      s = next;
+    }
+    expect(turns).toEqual([
+      { turn: 0, batons: 2 },
+      { turn: 1, batons: 4 },
+      { turn: 0, batons: BATONS_PER_TURN },
+      { turn: 1, batons: BATONS_PER_TURN },
+      { turn: 0, batons: BATONS_PER_TURN },
+      { turn: 1, batons: BATONS_PER_TURN },
+    ]);
+  });
+
+  test('batonsForTurn gives 2, 4, then BATONS_PER_TURN', () => {
+    expect(OPENING_BATONS).toEqual([2, 4]);
+    expect([1, 2, 3, 4, 10].map(batonsForTurn)).toEqual([2, 4, 6, 6, 6]);
+    expect(BATONS_PER_TURN).toBe(6);
+  });
+
+  test('先手 felling kubbs on its 2 batons still hands 後手 its 4', () => {
+    const one = resolveBaton(newMatch(), ['b0'], false).state;
+    const two = resolveBaton(one, ['b1'], false).state;
+    expect(two.batonsLeft).toBe(0);
+    expect(endTurn(two)).toMatchObject({ turn: 1, turnNumber: 2, inkast: ['b0', 'b1'], batonsLeft: 4 });
+  });
+});
+
 describe('resolveBaton', () => {
   test('counts a felled base kubb in the opponent half and uses up a baton', () => {
     const { state, restand } = resolveBaton(newMatch(), ['b2'], false);
     expect(state.down).toEqual(['b2']);
-    expect(state.batonsLeft).toBe(BATONS_PER_TURN - 1);
+    expect(state.batonsLeft).toBe(1);
     expect(restand).toEqual([]);
     expect(standingIn(state, 1)).not.toContain('b2');
     expect(countIn(state, 1)).toEqual({ base: 4, field: 0 });
@@ -186,7 +231,7 @@ describe('resolveBaton', () => {
 describe('endTurn and landInkast', () => {
   test('hands the turn over with fresh batons and the felled kubbs to throw in, in order', () => {
     const s = endTurn(resolveBaton(resolveBaton(newMatch(), ['b3'], false).state, ['b1'], false).state);
-    expect(s).toMatchObject({ turn: 1, turnNumber: 2, inkast: ['b3', 'b1'], down: [], batonsLeft: BATONS_PER_TURN, winner: null });
+    expect(s).toMatchObject({ turn: 1, turnNumber: 2, inkast: ['b3', 'b1'], down: [], batonsLeft: 4, winner: null });
     // Kubbs waiting to be thrown in stand nowhere.
     expect(standingIn(s, 0)).not.toContain('b3');
     expect(standingIn(s, 1)).not.toContain('b3');

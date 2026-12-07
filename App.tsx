@@ -22,7 +22,6 @@ import { ThrowKindBanner } from './src/components/ThrowKindBanner';
 import { applauds } from './src/game/applause';
 import { CHARACTERS, CHARACTER_IDS, SQUAD_SIZE, Squad } from './src/game/characters';
 import {
-  BATONS_PER_TURN,
   INITIAL_AIM,
   PLAYER_BASELINE_Z,
   PLAYER_SPREAD,
@@ -356,7 +355,7 @@ function Game() {
           {inkast ? (
             <InkastIcons count={rules.inkast.length} color={TEAM_COLOR[other(turn)]} />
           ) : (
-            <BatonIcons left={rules.batonsLeft} total={BATONS_PER_TURN} />
+            <BatonIcons left={rules.batonsLeft} total={match.batonsThisTurn} />
           )}
         </PracticeGuide>
       ) : (
@@ -372,7 +371,7 @@ function Game() {
             {inkast ? (
               <InkastIcons count={rules.inkast.length} color={TEAM_COLOR[other(turn)]} />
             ) : (
-              <BatonIcons left={rules.batonsLeft} total={BATONS_PER_TURN} />
+              <BatonIcons left={rules.batonsLeft} total={match.batonsThisTurn} />
             )}
             <View style={[styles.hudSection, styles.hudDivider]}>
               <KubbIcons {...kubbsIn(rules, 0)} label={label.half[0]} color={TEAM_COLOR[0]} />
@@ -386,8 +385,8 @@ function Game() {
         {teams && (phase === 'aiming' || phase === 'flying') && (
           <ThrowKindBanner
             kind={match.throwing}
-            count={inkast ? rules.inkast.length : BATONS_PER_TURN - rules.batonsLeft + 1}
-            total={BATONS_PER_TURN}
+            count={inkast ? rules.inkast.length : match.batonsThisTurn - rules.batonsLeft + 1}
+            total={match.batonsThisTurn}
           />
         )}
         {match.notice && <Text style={[styles.hint, styles.notice]}>{match.notice}</Text>}

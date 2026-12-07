@@ -2,13 +2,12 @@
 // rules.ts (PR #21); it is the `hit` that `resolveBaton` reports for each baton.
 import { expect, test } from '@jest/globals';
 
-import { BATONS_PER_TURN } from '../court';
-import { MatchState, endTurn, landInkast, newMatch, resolveBaton } from '../rules';
+import { MatchState, batonsForTurn, endTurn, landInkast, newMatch, resolveBaton } from '../rules';
 
 /** Team 1 to throw, with b0 and b1 standing as field kubbs in team 0's half. */
 function withFieldKubbs(): MatchState {
   let s = resolveBaton(newMatch(), ['b0', 'b1'], false).state;
-  for (let i = 1; i < BATONS_PER_TURN; i++) s = resolveBaton(s, [], false).state;
+  for (let i = 1; i < batonsForTurn(1); i++) s = resolveBaton(s, [], false).state;
   s = endTurn(s);
   while (s.inkast.length > 0) s = landInkast(s);
   return s;
