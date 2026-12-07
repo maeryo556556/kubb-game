@@ -10,6 +10,10 @@ import { Surface, isLowPoly, segments } from './thrower/lowPoly';
 import { Headwear } from './thrower/Headwear';
 import { ArmGear, LegGear, Outfit } from './thrower/Outfit';
 import { ARM, HALF_WIDTH, HEAD, LEG, SHOULDER_Y, TORSO } from './thrower/rig';
+import { KidShoe } from './thrower/Kid';
+import { LumberjackShoe } from './thrower/Lumberjack';
+import { MamaShoe } from './thrower/Mama';
+import { PapaShoe } from './thrower/Papa';
 import { VikingBoot } from './thrower/Viking';
 
 const REACH = ARM.length + ARM.hand / 2;
@@ -185,15 +189,7 @@ export function ThrowerModel({ character, rig }: Props) {
               <Surface character={character} color={colors.legs} />
             </mesh>
           </group>
-          {character.id === 'viking' ? (
-            <VikingBoot character={character} />
-          ) : (
-            // A shoe, longer than wide and pointing forward.
-            <mesh position={[0, 0.035, -0.03]} scale={[0.95, 0.55, 1.45]}>
-              <sphereGeometry args={[0.07, 14, 10]} />
-              <meshStandardMaterial color={colors.shoes} roughness={0.6} />
-            </mesh>
-          )}
+          <Shoe character={character} />
         </group>
       ))}
       {/* Everything above the hips, which drop and lean forward from them as the thrower crouches. */}
@@ -238,21 +234,48 @@ function Torso({ character }: { character: Character }) {
       return (
         <mesh>
           <boxGeometry args={[half * 2, TORSO.height, 0.26]} />
-          <meshStandardMaterial color={color} />
+          <Surface character={character} color={color} />
         </mesh>
       );
-    case 'slim':
+    case 'slim': {
+      const sides = segments(character, 16, 8);
       return (
         <mesh>
-          <cylinderGeometry args={[half, half * 0.8, TORSO.height, 16]} />
-          <meshStandardMaterial color={color} />
+          <cylinderGeometry
+            args={[half, half * 0.8, TORSO.height, sides, 1, false, isLowPoly(character) ? Math.PI / sides : 0]}
+          />
+          <Surface character={character} color={color} />
         </mesh>
       );
+    }
     case 'round':
       return (
         <mesh scale={[1, TORSO.height / (2 * half), 0.85]}>
-          <sphereGeometry args={[half, 20, 16]} />
-          <meshStandardMaterial color={color} />
+          <sphereGeometry args={[half, segments(character, 20, 8), segments(character, 16, 6)]} />
+          <Surface character={character} color={color} />
+        </mesh>
+      );
+  }
+}
+
+/** A foot, toe forward: each low-poly character's own, else a smooth shoe, longer than wide and pointing forward. */
+function Shoe({ character }: { character: Character }) {
+  switch (character.id) {
+    case 'viking':
+      return <VikingBoot character={character} />;
+    case 'papa':
+      return <PapaShoe character={character} />;
+    case 'mama':
+      return <MamaShoe character={character} />;
+    case 'kid':
+      return <KidShoe character={character} />;
+    case 'lumberjack':
+      return <LumberjackShoe character={character} />;
+    default:
+      return (
+        <mesh position={[0, 0.035, -0.03]} scale={[0.95, 0.55, 1.45]}>
+          <sphereGeometry args={[0.07, 14, 10]} />
+          <meshStandardMaterial color={character.colors.shoes} roughness={0.6} />
         </mesh>
       );
   }

@@ -1,7 +1,11 @@
-import { Color, DoubleSide } from 'three';
+import { Color, DoubleSide, FrontSide } from 'three';
 
 import { Character, CharacterId } from '../../game/characters';
 import { Faceted, Surface, isLowPoly, paintedIn, segments } from './lowPoly';
+import { KidPlaster } from './Kid';
+import { LumberjackBeard } from './Lumberjack';
+import { MamaLashes } from './Mama';
+import { PapaGlasses } from './Papa';
 import { HEAD } from './rig';
 import { VikingBeard } from './Viking';
 
@@ -16,13 +20,16 @@ const NO_MOUTH: readonly CharacterId[] = ['viking', 'lumberjack', 'ninja', 'robo
 const NO_NOSE: readonly CharacterId[] = ['ninja', 'robot', 'rabbit'];
 /**
  * Characters drawn with no brows: the viking's would show through its helmet, so it has bushy ones of its own under
- * the helmet's band.
+ * the helmet's band, and the lumberjack has bushy ones of its own under the beanie.
  */
-const NO_BROWS: readonly CharacterId[] = ['robot', 'rabbit', 'viking'];
+const NO_BROWS: readonly CharacterId[] = ['robot', 'rabbit', 'viking', 'lumberjack'];
 /** Rosy cheeks' color, and how much of it shows over the skin. */
 const BLUSH = { color: '#f08c8c', opacity: 0.55 } as const;
-/** Characters whose hair shows below their headwear at the back of the head. */
-const HAIR_AT_BACK: readonly CharacterId[] = ['viking', 'lumberjack', 'farmer', 'witch', 'chef', 'slugger'];
+/**
+ * Characters whose hair shows below their headwear at the back of the head. Those remade in the low-poly look for
+ * issue #179 have hair of their own, with their headwear.
+ */
+const HAIR_AT_BACK: readonly CharacterId[] = ['viking', 'witch', 'chef', 'slugger'];
 
 /** Hair at the back of the head, and the witch's long locks. */
 export function Hair({ character }: { character: Character }) {
@@ -81,8 +88,11 @@ export function Face({ character }: { character: Character }) {
               rotation-z={side * (id === 'witch' ? 0.25 : -0.12)}
             >
               <boxGeometry args={[r * 0.32, r * 0.07, r * 0.06]} />
-              {/* Double-sided like the hair, which it then merges with once baked: a closed box looks the same. */}
-              <Surface character={character} color={hair} side={DoubleSide} />
+              {/*
+                Double-sided like the hair, which it then merges with once baked: a closed box looks the same. In the
+                low-poly look the hair is one-sided, and so are the brows.
+              */}
+              <Surface character={character} color={hair} side={lowPoly ? FrontSide : DoubleSide} />
             </mesh>
           )}
           {/* Rosy cheeks: see-through, or in the low-poly look solid in the skin and blush mixed, faceted. */}
@@ -108,7 +118,7 @@ export function Face({ character }: { character: Character }) {
         // A smile: the lower half of a ring, tilted back to follow the chin.
         <mesh position={[0, -r * 0.35, onFace(0, -r * 0.35, 0.004)]} rotation={[-0.35, 0, Math.PI]}>
           <torusGeometry args={[r * 0.2, r * 0.035, 6, 12, Math.PI]} />
-          <meshBasicMaterial color="#7a2e2e" />
+          <meshBasicMaterial color="#7a2e2e" {...paintedIn(character)} />
         </mesh>
       )}
       <FaceExtras character={character} />
@@ -123,15 +133,13 @@ function FaceExtras({ character }: { character: Character }) {
     case 'viking':
       return <VikingBeard character={character} />;
     case 'lumberjack':
-      return (
-        <>
-          <mesh position={[0, -r * 0.5, -r * 0.5]} scale={[1.2, 0.95, 0.75]}>
-            <sphereGeometry args={[r * 0.62, 16, 12]} />
-            <meshStandardMaterial color={hair} />
-          </mesh>
-          <Moustache color={hair} width={1} />
-        </>
-      );
+      return <LumberjackBeard character={character} />;
+    case 'papa':
+      return <PapaGlasses />;
+    case 'mama':
+      return <MamaLashes />;
+    case 'kid':
+      return <KidPlaster />;
     case 'chef':
       return <Moustache color={hair} width={1.4} curl />;
     case 'robot':
@@ -189,14 +197,6 @@ function FaceExtras({ character }: { character: Character }) {
             </mesh>
           ))}
         </>
-      );
-    case 'farmer':
-      // A stalk of wheat at the corner of the mouth.
-      return (
-        <mesh position={[r * 0.45, -r * 0.4, -r * 1.05]} rotation={[-0.9, 0, -1.1]}>
-          <cylinderGeometry args={[r * 0.025, r * 0.025, r * 0.9, 5]} />
-          <meshStandardMaterial color="#e8c766" />
-        </mesh>
       );
     default:
       return null;

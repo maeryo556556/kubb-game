@@ -8,8 +8,8 @@ import { BufferGeometry, Float32BufferAttribute, Vector3 } from 'three';
 import { Character, CharacterId } from '../../game/characters';
 import { PAINTED } from '../bake';
 
-/** Characters drawn in the low-poly look. */
-const LOW_POLY: readonly CharacterId[] = ['viking'];
+/** Characters drawn in the low-poly look: the viking (issue #165), then those remade for issue #179. */
+export const LOW_POLY: readonly CharacterId[] = ['viking', 'papa', 'mama', 'kid', 'lumberjack'];
 
 export const isLowPoly = (character: Character) => LOW_POLY.includes(character.id);
 
@@ -148,4 +148,14 @@ export function fringe({ radius, thickness, teeth, long, short, flare }: FringeS
     ];
   });
   return loft(rows, { around: true });
+}
+
+/**
+ * A lock of hair from `from`, bowed out through `via`, tapering from `radius` at its root to a point at `to`, `sides`
+ * faces round.
+ */
+export function strand(from: Vector3, via: Vector3, to: Vector3, radius: number, sides = 5): BufferGeometry {
+  const count = 5;
+  const radii = Array.from({ length: count }, (_, i) => radius * (1 - i / (count - 1)) ** 0.8);
+  return tube(bend(from, via, to, count), radii, sides);
 }

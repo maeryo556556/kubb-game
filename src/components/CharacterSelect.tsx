@@ -401,7 +401,7 @@ interface FittedProps {
 
 /**
  * A model of `character` at `at`, centred on its headwear and all, shrunk only if wider or taller than `fit` (a chef's
- * hat, a farmer's brim; a whole body). The active one turns from side to side.
+ * hat, a witch's brim; a whole body). The active one turns from side to side.
  */
 function Fitted({ character, at, fit: [fitX, fitY], active, children }: FittedProps) {
   const frame = useRef<Group>(null);

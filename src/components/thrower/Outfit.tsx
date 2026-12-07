@@ -2,6 +2,10 @@ import { ReactNode } from 'react';
 import { DoubleSide } from 'three';
 
 import { BodyShape, Character } from '../../game/characters';
+import { KidArm, KidLeg, KidOutfit } from './Kid';
+import { LumberjackArm, LumberjackLeg, LumberjackOutfit } from './Lumberjack';
+import { MamaArm, MamaOutfit } from './Mama';
+import { PapaArm, PapaLeg, PapaOutfit } from './Papa';
 import { ARM, HALF_WIDTH, LEG, TORSO, torsoDepth } from './rig';
 import { VikingBootShaft, VikingBracer, VikingOutfit } from './Viking';
 
@@ -50,37 +54,14 @@ export function Outfit({ character }: { character: Character }) {
   switch (character.id) {
     case 'viking':
       return <VikingOutfit character={character} />;
-    case 'lumberjack': {
-      // Plaid: dark stripes across and down the shirt.
-      const front = -torsoDepth('block', CHEST_Y) - 0.003;
-      return (
-        <>
-          {[0.68, 0.84, 1.0].map((y) => (
-            <mesh key={y} position={[0, y, front]}>
-              <boxGeometry args={[HALF_WIDTH.block * 2, 0.035, 0.004]} />
-              <meshStandardMaterial color="#6e1a14" />
-            </mesh>
-          ))}
-          {[-0.12, 0, 0.12].map((x) => (
-            <mesh key={x} position={[x, TORSO.bottom + TORSO.height / 2, front - 0.002]}>
-              <boxGeometry args={[0.035, TORSO.height, 0.004]} />
-              <meshStandardMaterial color="#6e1a14" />
-            </mesh>
-          ))}
-          <Band character={character} y={WAIST_Y} color="#3b2a1c" />
-          <OnBack character={character} y={CHEST_Y} lean={0.5}>
-            <mesh>
-              <cylinderGeometry args={[0.016, 0.018, 0.6, 8]} />
-              <meshStandardMaterial color={WOOD} />
-            </mesh>
-            <mesh position={[0.05, 0.25, 0]}>
-              <boxGeometry args={[0.12, 0.09, 0.02]} />
-              <meshStandardMaterial color={STEEL} metalness={0.7} roughness={0.3} />
-            </mesh>
-          </OnBack>
-        </>
-      );
-    }
+    case 'lumberjack':
+      return <LumberjackOutfit character={character} />;
+    case 'papa':
+      return <PapaOutfit character={character} />;
+    case 'mama':
+      return <MamaOutfit character={character} />;
+    case 'kid':
+      return <KidOutfit character={character} />;
     case 'robot':
       return (
         <>
@@ -121,46 +102,6 @@ export function Outfit({ character }: { character: Character }) {
           ))}
         </>
       );
-    case 'farmer': {
-      // Dungarees: a bib and straps over the shirt, in the trousers' denim.
-      const bibY = TORSO.bottom + 0.15;
-      return (
-        <>
-          <Band character={character} y={TORSO.bottom + 0.05} color={legs} height={0.11} />
-          <OnChest character={character} x={0} y={bibY}>
-            <mesh>
-              <boxGeometry args={[0.2, 0.2, 0.02]} />
-              <meshStandardMaterial color={legs} />
-            </mesh>
-            <mesh position={[0, 0.02, -0.012]}>
-              <boxGeometry args={[0.09, 0.06, 0.005]} />
-              <meshStandardMaterial color="#2c46c9" />
-            </mesh>
-          </OnChest>
-          {[-1, 1].map((side) => (
-            <group key={side}>
-              <mesh
-                position={[side * 0.08, bibY + 0.2, -torsoDepth('slim', bibY + 0.2) - 0.006]}
-                rotation-x={-0.06}
-              >
-                <boxGeometry args={[0.035, 0.24, 0.01]} />
-                <meshStandardMaterial color={legs} />
-              </mesh>
-              <OnChest character={character} x={side * 0.08} y={bibY + 0.09}>
-                <mesh position-z={-0.012}>
-                  <sphereGeometry args={[0.014, 8, 6]} />
-                  <meshStandardMaterial color={GOLD} metalness={0.6} />
-                </mesh>
-              </OnChest>
-            </group>
-          ))}
-          <mesh position-y={TORSO.bottom + TORSO.height - 0.01} rotation-x={Math.PI / 2}>
-            <torusGeometry args={[0.13, 0.03, 8, 18]} />
-            <meshStandardMaterial color={trim} />
-          </mesh>
-        </>
-      );
-    }
     case 'witch':
       return (
         <>
@@ -233,51 +174,6 @@ export function Outfit({ character }: { character: Character }) {
         </>
       );
     }
-    case 'knight':
-      return (
-        <>
-          {/* A red cross on the breastplate, a belt, and a shield on the back. */}
-          <OnChest character={character} x={0} y={CHEST_Y}>
-            <mesh>
-              <boxGeometry args={[0.05, 0.22, 0.01]} />
-              <meshStandardMaterial color={trim} />
-            </mesh>
-            <mesh position-y={0.03}>
-              <boxGeometry args={[0.18, 0.05, 0.01]} />
-              <meshStandardMaterial color={trim} />
-            </mesh>
-          </OnChest>
-          <Band character={character} y={WAIST_Y + 0.03} color="#5a3d24" height={0.06} />
-          <OnChest character={character} x={0} y={WAIST_Y + 0.03}>
-            <mesh>
-              <boxGeometry args={[0.06, 0.06, 0.02]} />
-              <meshStandardMaterial color={GOLD} metalness={0.6} roughness={0.3} />
-            </mesh>
-          </OnChest>
-          <mesh position-y={TORSO.bottom - 0.06}>
-            <cylinderGeometry args={[0.2, 0.22, 0.12, 16]} />
-            <meshStandardMaterial color={legs} metalness={0.5} roughness={0.4} />
-          </mesh>
-          <OnBack character={character} y={CHEST_Y - 0.03} lean={0}>
-            <mesh>
-              <boxGeometry args={[0.3, 0.32, 0.03]} />
-              <meshStandardMaterial color={trim} />
-            </mesh>
-            <mesh position-y={-0.16} rotation-z={Math.PI / 4}>
-              <boxGeometry args={[0.212, 0.212, 0.03]} />
-              <meshStandardMaterial color={trim} />
-            </mesh>
-            <mesh position={[0, -0.03, 0.02]}>
-              <boxGeometry args={[0.05, 0.36, 0.01]} />
-              <meshStandardMaterial color={GOLD} metalness={0.5} />
-            </mesh>
-            <mesh position={[0, 0.04, 0.02]}>
-              <boxGeometry args={[0.24, 0.05, 0.01]} />
-              <meshStandardMaterial color={GOLD} metalness={0.5} />
-            </mesh>
-          </OnBack>
-        </>
-      );
     case 'ninja':
       return (
         <>
@@ -377,19 +273,14 @@ export function ArmGear({ character, side }: { character: Character; side: -1 | 
   const { trim } = character.colors;
   const cuffY = -ARM.length * 0.8;
   switch (character.id) {
-    case 'knight':
-      return (
-        <>
-          <mesh position-y={0.02} scale={[1.2, 0.9, 1.2]}>
-            <sphereGeometry args={[ARM.radius * 1.6, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2]} />
-            <meshStandardMaterial color={STEEL} metalness={0.6} roughness={0.35} />
-          </mesh>
-          <mesh position-y={cuffY}>
-            <cylinderGeometry args={[ARM.radius * 1.15, ARM.radius * 1.3, ARM.length * 0.3, 10]} />
-            <meshStandardMaterial color={STEEL} metalness={0.6} roughness={0.35} />
-          </mesh>
-        </>
-      );
+    case 'papa':
+      return <PapaArm character={character} side={side} />;
+    case 'mama':
+      return <MamaArm character={character} />;
+    case 'kid':
+      return <KidArm />;
+    case 'lumberjack':
+      return <LumberjackArm character={character} />;
     case 'viking':
       return <VikingBracer character={character} />;
     case 'robot':
@@ -464,8 +355,12 @@ export function LegGear({ character }: { character: Character }) {
     case 'ninja':
       // Leg wraps.
       return <>{[0.1, 0.17, 0.24].map((y) => ring(y, '#44445a', 0.03))}</>;
-    case 'knight':
-      return <>{ring(LEG.length * 0.45, STEEL, 0.07, 0.6)}</>;
+    case 'papa':
+      return <PapaLeg />;
+    case 'kid':
+      return <KidLeg character={character} />;
+    case 'lumberjack':
+      return <LumberjackLeg character={character} />;
     case 'robot':
       return <>{ring(LEG.length * 0.5, '#4a545e', 0.05, 0.6)}</>;
     default:

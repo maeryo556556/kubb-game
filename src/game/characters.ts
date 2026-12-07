@@ -9,12 +9,13 @@ export type BodyShape = 'barrel' | 'block' | 'slim' | 'round';
 /** What sits on (or is) the head. */
 export type Headwear =
   | 'horns'
+  | 'parted'
+  | 'bun'
+  | 'school'
   | 'beanie'
   | 'antenna'
-  | 'straw'
   | 'witch'
   | 'chef'
-  | 'helmet'
   | 'hood'
   | 'ears'
   | 'cap';
@@ -38,17 +39,22 @@ export interface Character {
   };
 }
 
+/**
+ * In the order of issue #179's roster of fifteen, of whom these are drawn so far: angel, macho, doctor and alien are
+ * still to come, between the slugger and the ninja.
+ */
 export const CHARACTER_IDS = [
+  'papa',
+  'mama',
+  'kid',
   'viking',
   'lumberjack',
   'robot',
-  'farmer',
   'witch',
   'chef',
-  'knight',
-  'ninja',
   'rabbit',
   'slugger',
+  'ninja',
 ] as const;
 export type CharacterId = (typeof CHARACTER_IDS)[number];
 
@@ -67,6 +73,57 @@ function stats(
 }
 
 export const CHARACTERS: Record<CharacterId, Character> = {
+  papa: {
+    id: 'papa',
+    name: 'パパ',
+    body: 'barrel',
+    headwear: 'parted',
+    // A steady all-rounder with a dad's arm, at home on the lawn of the local park; not one for lucky breaks.
+    stats: stats(3, 4, 3, 2, 2, 4, 'allround', 'grass'),
+    colors: {
+      body: '#8fb4de',
+      legs: '#a88d5e',
+      skin: '#efc39b',
+      headwear: '#3b2a1e',
+      trim: '#2b3f6b',
+      hair: '#3b2a1e',
+      shoes: '#5a3825',
+    },
+  },
+  mama: {
+    id: 'mama',
+    name: 'ママ',
+    body: 'slim',
+    headwear: 'bun',
+    // Careful hands: true close in and the best at placing a kubb, if not strong; she keeps the garden's soil.
+    stats: stats(4, 2, 5, 3, 2, 2, 'short', 'soil'),
+    colors: {
+      body: '#e57c93',
+      legs: '#3f4f7a',
+      skin: '#f6d3b8',
+      headwear: '#6b3a22',
+      trim: '#fbf1dc',
+      hair: '#6b3a22',
+      shoes: '#c0504d',
+    },
+  },
+  kid: {
+    id: 'kid',
+    name: 'こども',
+    body: 'round',
+    headwear: 'school',
+    // Small and wild but lucky, with a lively spin; happiest in the sandpit.
+    stats: stats(2, 1, 3, 5, 4, 3, 'short', 'sand'),
+    colors: {
+      body: '#55b4e6',
+      legs: '#f6d0a8',
+      skin: '#f6d0a8',
+      headwear: '#ffd23a',
+      trim: '#d93c3c',
+      hair: '#3a2618',
+      shoes: '#3d6fd9',
+    },
+  },
   viking: {
     id: 'viking',
     name: 'ヴァイキング',
@@ -85,7 +142,7 @@ export const CHARACTERS: Record<CharacterId, Character> = {
   },
   lumberjack: {
     id: 'lumberjack',
-    name: 'きこり',
+    name: '木こり',
     body: 'block',
     headwear: 'beanie',
     stats: stats(2, 5, 2, 2, 3, 4, 'allround', 'soil'),
@@ -115,25 +172,9 @@ export const CHARACTERS: Record<CharacterId, Character> = {
       shoes: '#4a545e',
     },
   },
-  farmer: {
-    id: 'farmer',
-    name: 'のうか',
-    body: 'slim',
-    headwear: 'straw',
-    stats: stats(3, 3, 3, 3, 2, 4, 'allround', 'grass'),
-    colors: {
-      body: '#7cb342',
-      legs: '#3d5afe',
-      skin: '#c68a5c',
-      headwear: '#e8c766',
-      trim: '#b8432f',
-      hair: '#3a2a1c',
-      shoes: '#7a5232',
-    },
-  },
   witch: {
     id: 'witch',
-    name: 'うぃっち',
+    name: '魔女',
     body: 'slim',
     headwear: 'witch',
     stats: stats(2, 2, 5, 5, 3, 1, 'short', 'snow'),
@@ -163,25 +204,9 @@ export const CHARACTERS: Record<CharacterId, Character> = {
       shoes: '#222222',
     },
   },
-  knight: {
-    id: 'knight',
-    name: 'きし',
-    body: 'block',
-    headwear: 'helmet',
-    stats: stats(4, 4, 2, 2, 3, 3, 'long', 'grass'),
-    colors: {
-      body: '#b8c0c8',
-      legs: '#6b7480',
-      skin: '#e8bf98',
-      headwear: '#d0d6dc',
-      trim: '#c0392b',
-      hair: '#6b4a2c',
-      shoes: '#6b7480',
-    },
-  },
   ninja: {
     id: 'ninja',
-    name: 'にんじゃ',
+    name: '忍者',
     body: 'slim',
     headwear: 'hood',
     stats: stats(4, 2, 4, 3, 4, 1, 'short', 'sand'),
@@ -197,7 +222,7 @@ export const CHARACTERS: Record<CharacterId, Character> = {
   },
   rabbit: {
     id: 'rabbit',
-    name: 'うさぎ',
+    name: 'ウサギ',
     body: 'round',
     headwear: 'ears',
     stats: stats(3, 1, 3, 5, 2, 4, 'short', 'soil'),

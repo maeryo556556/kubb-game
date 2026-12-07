@@ -23,7 +23,7 @@ describe('picking by tapping', () => {
 
   test('a full team takes no one more', () => {
     expect(SQUAD).toHaveLength(SQUAD_SIZE);
-    expect(toggleMember(SQUAD, 'knight')).toEqual(SQUAD);
+    expect(toggleMember(SQUAD, 'papa')).toEqual(SQUAD);
   });
 });
 
