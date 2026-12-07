@@ -1,4 +1,4 @@
-import { Aim, PLAYER_BASELINE_Z, Team, ThrowSpread, throwDistance } from './court';
+import { Aim, PLAYER_BASELINE_Z, Team, ThrowSpread, slipAim, throwDistance } from './court';
 import { KubbWorld, Spot } from './KubbWorld';
 import { Pebble, scatterPebbles } from './pebbles';
 import {
@@ -18,7 +18,7 @@ import {
   standingIn,
   throwLine,
 } from './rules';
-import { STANDARD_STATS, Stats, inkastSpecialist, luckChance, throwSpread } from './stats';
+import { STANDARD_STATS, Stats, inkastSpecialist, luckChance, slipChance, throwSpread } from './stats';
 
 /**
  * aiming: something is in hand. flying: it is in the air. placing: an inkast kubb went out twice in a row,
@@ -49,6 +49,11 @@ export class Match {
   inkastTry: 1 | 2 = 1;
   hit: Hit | null = null;
   notice: string | null = null;
+  /**
+   * The baton last thrown slipped from the thrower's hand (issue #195) and went where it pleased, not where it
+   * was aimed. Set as it leaves the hand, and cleared once the next throw is up.
+   */
+  slipped = false;
   /** Kubbs this turn that went out twice in a row (penalty kubbs), to be or already placed by hand. */
   inkastPlacements = 0;
   /** Bumped on every change, for useSyncExternalStore. */
@@ -61,8 +66,14 @@ export class Match {
   /** Each team's members' ratings in throwing order; null plays everyone as standard, as the practice does. */
   private teams: Record<Team, readonly Stats[]> | null = null;
 
-  /** `random` decides whether luck tips a leaning kubb over; seed it to replay a match. */
-  constructor(private readonly random: () => number = Math.random) {
+  /**
+   * `random` decides whether luck tips a leaning kubb over, and `slipRandom` whether a baton slips from the hand
+   * and where it then goes; seed them to replay a match.
+   */
+  constructor(
+    private readonly random: () => number = Math.random,
+    private readonly slipRandom: () => number = Math.random,
+  ) {
     this.startThrowing();
   }
 
@@ -131,10 +142,17 @@ export class Match {
     return () => this.listeners.delete(listener);
   };
 
+  /**
+   * Lets go of what is in hand with `aim`, as it is actually thrown. A baton may slip from the hand on the way,
+   * by the thrower's stability (issue #195), and then goes as `slipAim` says instead; the practice, whose
+   * match has no teams, never slips.
+   */
   throw(aim: Aim): void {
     if (this.phase !== 'aiming') return;
     this.hit = null;
     this.notice = null;
+    this.slipped = this.throwing === 'baton' && this.teams !== null && this.slipRandom() < slipChance(this.throwerStats);
+    if (this.slipped) aim = slipAim(aim, this.slipRandom);
     if (this.throwing === 'inkast') {
       this.world.throwKubb(aim);
     } else {
@@ -163,6 +181,7 @@ export class Match {
     if (this.phase !== 'settled') return;
     this.hit = null;
     this.notice = null;
+    this.slipped = false;
     this.world.setThrowLine(this.batonLine());
     this.world.returnBaton();
     this.phase = 'aiming';
@@ -177,6 +196,7 @@ export class Match {
     this.world.flip();
     this.hit = null;
     this.notice = null;
+    this.slipped = false;
     this.startThrowing();
     this.changed();
   }
@@ -199,6 +219,7 @@ export class Match {
     this.inkastPlacements = 0;
     this.hit = null;
     this.notice = null;
+    this.slipped = false;
     this.startThrowing();
     this.changed();
   }

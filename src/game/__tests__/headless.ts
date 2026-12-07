@@ -109,7 +109,8 @@ export function baseKubbHitRate(
   for (const id of BASE_TARGETS) {
     const mine = { hits: 0, throws: 0 };
     for (let i = 0; i < perKubb; i++) {
-      const match = new Match(luck);
+      // Never slips (issue #195): this measures the aimed throw.
+      const match = new Match(luck, () => 1);
       match.setTeams(everyone(stats));
       const meant = aimAtKubb(match, id);
       const aim = scatter(meant, match.throwSpread(meant, spread), random);

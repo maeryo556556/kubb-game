@@ -41,9 +41,9 @@ const DEG = Math.PI / 180;
 const rated = (changes: Partial<Stats>): Stats => ({ ...STANDARD_STATS, ...changes });
 const RATINGS: Rating[] = [1, 2, 3, 4, 5];
 
-/** A match whose every member, on both teams, is rated `stats`. */
+/** A match whose every member, on both teams, is rated `stats`, whose batons never slip from the hand (issue #195). */
 function matchFor(stats: Stats, random?: () => number): Match {
-  const m = new Match(random);
+  const m = new Match(random, () => 1);
   m.setTeams(everyone(stats));
   return m;
 }
