@@ -176,6 +176,27 @@ export function scatter(aim: Aim, spread: ThrowSpread, random: () => number = Ma
   return offsetAim(aim, spread, { yaw: off(), pitch: off(), power: off() });
 }
 
+/**
+ * A baton that slips from the hand (issue #195): it leaves weakly, at a launch angle and to a side of its own,
+ * whatever was aimed, and comes down a short way in front of the thrower, about 0.5 to 3 m off.
+ */
+export const SLIP = {
+  maxYaw: (60 * Math.PI) / 180,
+  pitch: { min: (5 * Math.PI) / 180, max: (40 * Math.PI) / 180 },
+  power: { min: 0.05, max: 0.4 },
+} as const;
+
+/** `aim` as it goes once the baton slips: from where the thrower stands, but in a direction `random` picks. */
+export function slipAim(aim: Aim, random: () => number = Math.random): Aim {
+  const between = (range: { min: number; max: number }) => range.min + random() * (range.max - range.min);
+  return {
+    x: aim.x,
+    yaw: (random() * 2 - 1) * SLIP.maxYaw,
+    pitch: between(SLIP.pitch),
+    power: between(SLIP.power),
+  };
+}
+
 /** Horizontal distance from the hand to where `aim` thrown with `projectile` first comes down, m. */
 export function throwDistance(aim: Aim, lineZ: number, projectile: Projectile): number {
   const o = handSpot(aim.x, lineZ);

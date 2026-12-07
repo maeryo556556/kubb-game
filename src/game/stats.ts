@@ -68,6 +68,11 @@ const SPIN_SIDE_STEP = 0.25;
 const INKAST_SPIN_ROLL: Record<Rating, number> = { 1: 1.5, 2: 1.25, 3: 1, 4: 0.5, 5: 0.05 };
 /** Chance per point of luck that a kubb left leaning goes over. */
 const LUCK_STEP = 0.06;
+/**
+ * Chance that a baton slips from the hand as it is let go (issue #195), by stability: about one throw in three
+ * at 1, all but never at 5.
+ */
+const SLIP_CHANCE: Record<Rating, number> = { 1: 0.3, 2: 0.15, 3: 0.06, 4: 0.02, 5: 0.005 };
 
 /** Spread multiplier from accuracy alone: 1 at 3, 0.76 at 5, 1.24 at 1. */
 export function accuracyFactor(stats: Stats): number {
@@ -137,6 +142,11 @@ export function inkastRollFactor(stats: Stats, ground: GroundId): number {
 /** Chance that a kubb left leaning after a baton goes over: 6% per point of luck. */
 export function luckChance(stats: Stats): number {
   return LUCK_STEP * stats.luck;
+}
+
+/** Chance that a baton slips from this thrower's hand: 30% at stability 1, 15% at 2, 6% at 3, 2% at 4, 0.5% at 5. */
+export function slipChance(stats: Stats): number {
+  return SLIP_CHANCE[stats.stability];
 }
 
 /** The ratings add up to the same total for every character. */

@@ -44,6 +44,7 @@ import { makeGroundTexture, TILE_METRES } from './groundTexture';
 import { KingModel } from './KingModel';
 import { Pebbles } from './Pebbles';
 import { Scenery } from './Scenery';
+import { HEAD } from './thrower/rig';
 import { ThrowerModel, ThrowerRig, handOffset, shownCrouch } from './ThrowerModel';
 import { THROW_KIND } from './ThrowKindBanner';
 
@@ -88,6 +89,10 @@ const PLACE_FROM = new Vector3(0, 0.88, 0.47).normalize();
 const PLACE_MARGIN = 0.5;
 /** Where a penalty kubb may not be placed, around the king and each stake. */
 const KEEP_OUT_COLOR = '#e53935';
+/** The 「！」 by the thrower's face when a baton slips from the hand (issue #195): beside the head, to the right. */
+const SLIP_MARK = { x: 0.26, y: HEAD.y + HEAD.radius + 0.12, color: '#e53935', outline: '#ffffff' } as const;
+/** Seconds the mark takes to pop up to full size, overshooting a little on the way. */
+const SLIP_POP_S = 0.25;
 /** The ground, for finding where on the court a point on screen lies. */
 const GROUND = new Plane(new Vector3(0, 1, 0), 0);
 
@@ -107,6 +112,8 @@ export interface SceneView {
    * is picked. Null otherwise.
    */
   placing: { at: Spot | null } | null;
+  /** The baton just thrown slipped from the thrower's hand (issue #195): a 「！」 shows by their face. */
+  slipped: boolean;
 }
 
 /** The point on the ground under a point on screen, in pixels from the canvas' top-left corner; null off the ground. */
@@ -205,6 +212,9 @@ const Simulation = memo(function Simulation({
   const screen = useRef<{ camera: Camera; size: { width: number; height: number } } | null>(null);
   const throwerBody = useRef<Group>(null);
   const throwerRig = useRef<ThrowerRig>(null);
+  const slipMark = useRef<Object3D>(null);
+  /** Clock time the 「！」 last appeared, or null while it is hidden. */
+  const slippedAt = useRef<number | null>(null);
   /** Clock time the projectile last left the hand, or null while it is held. */
   const thrownAt = useRef<number | null>(null);
   const look = useRef(HOME_LOOK.clone());
@@ -243,7 +253,7 @@ const Simulation = memo(function Simulation({
   }, [groundAtRef]);
 
   useFrame(({ camera, clock, size }, delta) => {
-    const { preview, zoom, dragging, paused, placing } = view();
+    const { preview, zoom, dragging, paused, placing, slipped } = view();
     screen.current = { camera, size };
     const dt = Math.min(delta, MAX_FRAME_DT);
     if (!paused && world.step(dt)) settledRef.current();
@@ -287,6 +297,9 @@ const Simulation = memo(function Simulation({
       if (holding) throwerOnScreenRef.current = screenBox(body, camera, size, scratch.a, scratch.b);
     }
     throwerRig.current?.pose(world.crouch, sinceThrow);
+    if (!slipped) slippedAt.current = null;
+    else slippedAt.current ??= clock.elapsedTime;
+    showSlipMark(slipMark.current, slippedAt.current === null ? null : clock.elapsedTime - slippedAt.current);
     if (advantageLine.current) {
       advantageLine.current.visible = line < PLAYER_BASELINE_Z - 1e-3;
       advantageLine.current.position.z = line;
@@ -346,6 +359,7 @@ const Simulation = memo(function Simulation({
       {thrower && (
         <group ref={throwerBody}>
           <ThrowerModel character={thrower} rig={throwerRig} />
+          <SlipMark mark={slipMark} />
         </group>
       )}
       <mesh ref={stand} rotation-x={-Math.PI / 2}>
@@ -428,6 +442,43 @@ const Simulation = memo(function Simulation({
     </>
   );
 });
+
+/**
+ * A 「！」 beside the thrower's head: a tapering bar over a dot, red outlined in white, drawn over everything so
+ * the head never hides it. Hidden until `showSlipMark` shows it.
+ */
+function SlipMark({ mark }: { mark: MutableRefObject<Object3D | null> }) {
+  const parts = (color: string, grow: number, order: number) => (
+    <>
+      <mesh position-y={0.07} scale={grow} renderOrder={order}>
+        <cylinderGeometry args={[0.045, 0.028, 0.18, 12]} />
+        <meshBasicMaterial color={color} depthTest={false} depthWrite={false} transparent />
+      </mesh>
+      <mesh position-y={-0.08} scale={grow} renderOrder={order}>
+        <sphereGeometry args={[0.035, 12, 8]} />
+        <meshBasicMaterial color={color} depthTest={false} depthWrite={false} transparent />
+      </mesh>
+    </>
+  );
+  return (
+    <group ref={mark} position={[SLIP_MARK.x, SLIP_MARK.y, 0]} rotation-z={-0.2} visible={false}>
+      {parts(SLIP_MARK.outline, 1.45, 10)}
+      {parts(SLIP_MARK.color, 1, 11)}
+    </group>
+  );
+}
+
+/** Shows the 「！」 `since` seconds after the slip, popping up to full size, or hides it for null. */
+function showSlipMark(mark: Object3D | null, since: number | null) {
+  if (!mark) return;
+  mark.visible = since !== null;
+  if (since === null) return;
+  const t = Math.min(since / SLIP_POP_S, 1);
+  // Up to 1.2× and back to 1 over the pop, then a gentle bob.
+  const pop = t < 1 ? Math.sin((t * Math.PI) / 2) * (1 + 0.2 * Math.sin(t * Math.PI)) : 1;
+  mark.scale.setScalar(Math.max(pop, 0.01));
+  mark.position.y = SLIP_MARK.y + 0.02 * Math.sin(since * 8);
+}
 
 /**
  * Into `out`: where the camera goes to look down on the whole opponent half, from PLACE_FROM, far

@@ -187,15 +187,17 @@ function Game() {
   // direction, and the camera narrows onto it. The arc is what the player aims for: batons stray
   // from it by up to PLAYER_SPREAD as the thrower's ratings change it, so their arc is drawn as the
   // band and area that spread covers. A kubb thrown in goes exactly where aimed. The CPU's throws are
-  // shown the same way: a baton's meant arc with its band and area, an inkast kubb's exact arc.
+  // shown the same way: a baton's meant arc with its band and area, an inkast kubb's exact arc. Whether a
+  // baton slips from the hand (issue #195) is only decided as it is let go, so no preview shows it.
   const view = useCallback((): SceneView => {
     const { match, setup, canThrow, cpuPreview, standing, inkast, paused, placing } = live.current;
-    if (cpuPreview) return { preview: cpuPreview, zoom: false, dragging: false, paused, placing };
-    if (!canThrow) return { preview: null, zoom: false, dragging: false, paused, placing };
-    if (pull.current === null) return { preview: null, zoom: false, dragging: standing, paused, placing };
+    const { slipped } = match;
+    if (cpuPreview) return { preview: cpuPreview, zoom: false, dragging: false, paused, placing, slipped };
+    if (!canThrow) return { preview: null, zoom: false, dragging: false, paused, placing, slipped };
+    if (pull.current === null) return { preview: null, zoom: false, dragging: standing, paused, placing, slipped };
     const aim = { ...setup, ...pull.current };
     const spread = inkast ? null : match.throwSpread(aim, PLAYER_SPREAD);
-    return { preview: { aim, spread }, zoom: true, dragging: false, paused, placing };
+    return { preview: { aim, spread }, zoom: true, dragging: false, paused, placing, slipped };
   }, []);
 
   // The scene writes where the thrower is on screen every frame; a press inside that box drags them.
