@@ -5,7 +5,11 @@ import { Faceted, Surface, isLowPoly, paintedIn, segments } from './lowPoly';
 import { KidPlaster } from './Kid';
 import { LumberjackBeard } from './Lumberjack';
 import { MamaLashes } from './Mama';
+import { ChefMoustache } from './Chef';
 import { PapaGlasses } from './Papa';
+import { RabbitMuzzle } from './Rabbit';
+import { RobotFace } from './Robot';
+import { SluggerEyeBlack } from './Slugger';
 import { HEAD } from './rig';
 import { VikingBeard } from './Viking';
 
@@ -29,9 +33,9 @@ const BLUSH = { color: '#f08c8c', opacity: 0.55 } as const;
  * Characters whose hair shows below their headwear at the back of the head. Those remade in the low-poly look for
  * issue #179 have hair of their own, with their headwear.
  */
-const HAIR_AT_BACK: readonly CharacterId[] = ['viking', 'witch', 'chef', 'slugger'];
+const HAIR_AT_BACK: readonly CharacterId[] = ['viking'];
 
-/** Hair at the back of the head, and the witch's long locks. */
+/** Hair at the back of the head. */
 export function Hair({ character }: { character: Character }) {
   const { hair } = character.colors;
   if (!HAIR_AT_BACK.includes(character.id)) return null;
@@ -44,20 +48,6 @@ export function Hair({ character }: { character: Character }) {
         />
         <Surface character={character} color={hair} side={DoubleSide} />
       </mesh>
-      {character.id === 'witch' && (
-        <>
-          <mesh position={[0, -r * 0.75, r * 0.55]} scale={[1, 1, 0.45]}>
-            <capsuleGeometry args={[r * 0.75, r * 0.9, 6, 14]} />
-            <meshStandardMaterial color={hair} />
-          </mesh>
-          {[-1, 1].map((side) => (
-            <mesh key={side} position={[side * r * 0.88, -r * 0.55, -r * 0.15]} rotation-z={side * 0.12}>
-              <capsuleGeometry args={[r * 0.16, r * 0.8, 4, 8]} />
-              <meshStandardMaterial color={hair} />
-            </mesh>
-          ))}
-        </>
-      )}
     </>
   );
 }
@@ -128,7 +118,6 @@ export function Face({ character }: { character: Character }) {
 
 /** What sets one face apart: beards, a moustache, a grille, buck teeth and whiskers, eye black. */
 function FaceExtras({ character }: { character: Character }) {
-  const { hair } = character.colors;
   switch (character.id) {
     case 'viking':
       return <VikingBeard character={character} />;
@@ -141,82 +130,15 @@ function FaceExtras({ character }: { character: Character }) {
     case 'kid':
       return <KidPlaster />;
     case 'chef':
-      return <Moustache color={hair} width={1.4} curl />;
+      return <ChefMoustache character={character} />;
     case 'robot':
-      return (
-        <>
-          {/* A speaker grille for a mouth and bolts for ears. */}
-          {[-1, 0, 1].map((row) => (
-            <mesh key={row} position={[0, -r * 0.4 + row * r * 0.12, -r * 0.87]}>
-              <boxGeometry args={[r * 0.8, r * 0.05, r * 0.04]} />
-              <meshStandardMaterial color="#3d464f" />
-            </mesh>
-          ))}
-          {[-1, 1].map((side) => (
-            <mesh key={side} position-x={side * r * 0.95} rotation-z={Math.PI / 2}>
-              <cylinderGeometry args={[r * 0.28, r * 0.28, r * 0.16, 12]} />
-              <meshStandardMaterial color="#5d6873" metalness={0.6} roughness={0.35} />
-            </mesh>
-          ))}
-        </>
-      );
+      return <RobotFace />;
     case 'rabbit':
-      return (
-        <>
-          {[-1, 1].map((side) => (
-            <group key={side}>
-              <mesh position={[side * r * 0.07, -r * 0.42, onFace(r * 0.07, -r * 0.42, 0.002)]}>
-                <boxGeometry args={[r * 0.13, r * 0.18, r * 0.05]} />
-                <meshStandardMaterial color="#ffffff" />
-              </mesh>
-              {[-1, 1].map((tilt) => (
-                <mesh
-                  key={tilt}
-                  position={[side * r * 0.42, -r * 0.18 + tilt * r * 0.06, onFace(r * 0.3, -r * 0.18, 0.004)]}
-                  rotation-z={tilt * side * 0.18}
-                >
-                  <boxGeometry args={[r * 0.42, r * 0.015, r * 0.015]} />
-                  <meshBasicMaterial color="#8a7a72" />
-                </mesh>
-              ))}
-            </group>
-          ))}
-          <mesh position={[0, -r * 0.3, onFace(0, -r * 0.3, 0.002)]}>
-            <boxGeometry args={[r * 0.03, r * 0.2, r * 0.03]} />
-            <meshBasicMaterial color="#c97a8a" />
-          </mesh>
-        </>
-      );
+      return <RabbitMuzzle character={character} />;
     case 'slugger':
-      return (
-        <>
-          {[-1, 1].map((side) => (
-            <mesh key={side} position={[side * EYE.x, -r * 0.12, onFace(EYE.x, -r * 0.12, 0.002)]}>
-              <boxGeometry args={[r * 0.3, r * 0.08, r * 0.04]} />
-              <meshBasicMaterial color="#1a1a1a" />
-            </mesh>
-          ))}
-        </>
-      );
-    default:
+      return <SluggerEyeBlack />;
+    case 'witch':
+    case 'ninja':
       return null;
   }
-}
-
-/** Two tufts under the nose, curled up at the ends for the chef. */
-function Moustache({ color, width, curl = false }: { color: string; width: number; curl?: boolean }) {
-  return (
-    <>
-      {[-1, 1].map((side) => (
-        <mesh
-          key={side}
-          position={[side * r * 0.2 * width, -r * 0.27, onFace(r * 0.2, -r * 0.27, 0.01)]}
-          rotation-z={side * (curl ? -0.35 : 0.25) + Math.PI / 2}
-        >
-          <capsuleGeometry args={[r * 0.09, r * 0.28 * width, 4, 8]} />
-          <meshStandardMaterial color={color} />
-        </mesh>
-      ))}
-    </>
-  );
 }

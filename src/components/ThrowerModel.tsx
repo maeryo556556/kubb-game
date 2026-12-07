@@ -10,11 +10,17 @@ import { Surface, isLowPoly, segments } from './thrower/lowPoly';
 import { Headwear } from './thrower/Headwear';
 import { ArmGear, LegGear, Outfit } from './thrower/Outfit';
 import { ARM, HALF_WIDTH, HEAD, LEG, SHOULDER_Y, TORSO } from './thrower/rig';
+import { ChefShoe } from './thrower/Chef';
 import { KidShoe } from './thrower/Kid';
 import { LumberjackShoe } from './thrower/Lumberjack';
 import { MamaShoe } from './thrower/Mama';
+import { NinjaShoe } from './thrower/Ninja';
 import { PapaShoe } from './thrower/Papa';
+import { RabbitShoe } from './thrower/Rabbit';
+import { RobotHead, RobotShoe } from './thrower/Robot';
+import { SluggerShoe } from './thrower/Slugger';
 import { VikingBoot } from './thrower/Viking';
+import { WitchShoe } from './thrower/Witch';
 
 const REACH = ARM.length + ARM.hand / 2;
 const REST_ANGLE = 0.15;
@@ -258,7 +264,7 @@ function Torso({ character }: { character: Character }) {
   }
 }
 
-/** A foot, toe forward: each low-poly character's own, else a smooth shoe, longer than wide and pointing forward. */
+/** A foot, toe forward: each character's own. */
 function Shoe({ character }: { character: Character }) {
   switch (character.id) {
     case 'viking':
@@ -271,29 +277,33 @@ function Shoe({ character }: { character: Character }) {
       return <KidShoe character={character} />;
     case 'lumberjack':
       return <LumberjackShoe character={character} />;
-    default:
-      return (
-        <mesh position={[0, 0.035, -0.03]} scale={[0.95, 0.55, 1.45]}>
-          <sphereGeometry args={[0.07, 14, 10]} />
-          <meshStandardMaterial color={character.colors.shoes} roughness={0.6} />
-        </mesh>
-      );
+    case 'robot':
+      return <RobotShoe character={character} />;
+    case 'witch':
+      return <WitchShoe character={character} />;
+    case 'chef':
+      return <ChefShoe character={character} />;
+    case 'rabbit':
+      return <RabbitShoe character={character} />;
+    case 'slugger':
+      return <SluggerShoe character={character} />;
+    case 'ninja':
+      return <NinjaShoe character={character} />;
   }
 }
 
 /** An arm hanging from its shoulder pivot: -1 is the left arm, 1 the throwing arm. */
 function Arm({ character, side }: { character: Character; side: -1 | 1 }) {
-  const metal = character.id === 'robot';
   return (
     <>
       {/* A rounded shoulder, so the arm does not show a cut end as it swings. */}
       <mesh>
         <sphereGeometry args={[ARM.radius * 1.15, segments(character, 12, 6), segments(character, 8, 4)]} />
-        <Surface character={character} color={character.colors.body} metalness={metal ? 0.5 : 0} />
+        <Surface character={character} color={character.colors.body} />
       </mesh>
       <mesh position-y={-ARM.length / 2}>
         <cylinderGeometry args={[ARM.radius, ARM.radius * 0.85, ARM.length, segments(character, 10, 6)]} />
-        <Surface character={character} color={character.colors.body} metalness={metal ? 0.5 : 0} />
+        <Surface character={character} color={character.colors.body} />
       </mesh>
       <mesh position-y={-ARM.length}>
         <sphereGeometry args={[ARM.hand, segments(character, 12, 6), segments(character, 10, 4)]} />
@@ -311,10 +321,7 @@ export function ThrowerHead({ character }: { character: Character }) {
   return (
     <>
       {character.id === 'robot' ? (
-        <mesh>
-          <boxGeometry args={[r * 1.8, r * 1.7, r * 1.7]} />
-          <meshStandardMaterial color={skin} metalness={0.5} roughness={0.4} />
-        </mesh>
+        <RobotHead character={character} />
       ) : (
         <mesh>
           <sphereGeometry args={[r, segments(character, 22, 12), segments(character, 16, 9)]} />
