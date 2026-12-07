@@ -97,7 +97,7 @@ describe('the ratings panel', () => {
       { key: 'power', name: 'パワー', value: stats.power },
       { key: 'spin', name: '回転', value: stats.spin },
       { key: 'stability', name: '安定感', value: stats.stability },
-      { key: 'inkast', name: 'インカスト', value: stats.inkast },
+      { key: 'inkast', name: 'インカスト精度', value: stats.inkast },
       { key: 'luck', name: '運', value: stats.luck },
     ]);
   });
