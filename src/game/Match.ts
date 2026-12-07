@@ -157,6 +157,7 @@ export class Match {
     if (this.phase !== 'settled') return;
     this.hit = null;
     this.notice = null;
+    this.world.setThrowLine(this.batonLine());
     this.world.returnBaton();
     this.phase = 'aiming';
     this.changed();
@@ -294,9 +295,18 @@ export class Match {
       this.world.holdKubb(next);
       return;
     }
-    const own = standingIn(this.rules, this.rules.turn).filter((id) => this.rules.kubbs[id].role === 'field');
-    this.world.setThrowLine(throwLine(own.map((id) => this.world.positionOf(id).z)));
+    this.world.setThrowLine(this.batonLine());
     this.world.returnBaton();
+  }
+
+  /**
+   * The line the next baton is thrown from: the advantage line while opponent kubbs stand, but the baseline
+   * once they are all down and the king is the target (issue #166).
+   */
+  private batonLine(): number {
+    if (standingIn(this.rules, other(this.rules.turn)).length === 0) return PLAYER_BASELINE_Z;
+    const own = standingIn(this.rules, this.rules.turn).filter((id) => this.rules.kubbs[id].role === 'field');
+    return throwLine(own.map((id) => this.world.positionOf(id).z));
   }
 
   private changed(): void {
