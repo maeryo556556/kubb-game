@@ -10,7 +10,7 @@ import type { WorldSound } from '../game/KubbWorld';
 import { SoundSettings, parseSoundSettings, serializeSoundSettings } from './settings';
 import { readSettings, writeSettings } from './settingsFile';
 
-export type Effect = WorldSound | 'applause' | 'win' | 'lose' | 'tap';
+export type Effect = WorldSound | 'applause' | 'win' | 'lose' | 'tap' | 'turn' | 'cpuTurn';
 export type Music = 'menu' | 'match';
 
 /**
@@ -27,6 +27,8 @@ const EFFECTS: Record<Effect, { source: number; gain: number; voices: number }> 
   win: { source: require('../../assets/sounds/win.wav'), gain: 0.8, voices: 1 },
   lose: { source: require('../../assets/sounds/lose.wav'), gain: 0.8, voices: 1 },
   tap: { source: require('../../assets/sounds/tap.wav'), gain: 0.4, voices: 2 },
+  turn: { source: require('../../assets/sounds/turn.wav'), gain: 0.6, voices: 1 },
+  cpuTurn: { source: require('../../assets/sounds/cpuTurn.wav'), gain: 0.55, voices: 1 },
 };
 
 /**

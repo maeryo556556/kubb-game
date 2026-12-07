@@ -19,6 +19,7 @@ import { SettingsPanel } from './src/components/SettingsPanel';
 import { StageSelect } from './src/components/StageSelect';
 import { Pressable } from './src/components/TapPressable';
 import { ThrowKindBanner } from './src/components/ThrowKindBanner';
+import { TurnBanner } from './src/components/TurnBanner';
 import { applauds } from './src/game/applause';
 import { CHARACTERS, CHARACTER_IDS, SQUAD_SIZE, Squad } from './src/game/characters';
 import {
@@ -34,6 +35,7 @@ import { Spot, Team, TEAM_NAME, other } from './src/game/rules';
 import { chooseWatchers } from './src/game/spectators';
 import { DEFAULT_STAGE, GROUNDS, STAGES, StageId, randomStage } from './src/game/stages';
 import { LESSONS, progress as judge } from './src/game/tutorial';
+import { turnStart } from './src/game/turnStart';
 import { useCpuPlayer } from './src/hooks/useCpuPlayer';
 
 /** No dotted guides: one empty list, so the scene sees no change from one render to the next. */
@@ -123,6 +125,8 @@ function Game() {
   const [picked, setPicked] = useState<Record<Team, Squad> | null>(null);
   /** Whether the picked squads are on the lineup screen, waiting for 試合開始. */
   const [reviewing, setReviewing] = useState(false);
+  /** Counts the matches started, so the first turn of each is signalled anew (issue #190). */
+  const [matchNo, setMatchNo] = useState(0);
   /** Which few of the team not throwing watch, and where they stand: drawn anew for each match (issue #113). */
   const [watchers, setWatchers] = useState(() => chooseWatchers(SQUAD_SIZE));
   const label = LABELS[mode ?? 'versus'];
@@ -261,6 +265,7 @@ function Game() {
     setReviewing(true);
   };
   const start = () => {
+    setMatchNo((n) => n + 1);
     setWatchers(chooseWatchers(SQUAD_SIZE));
     setCast(picked);
     setReviewing(false);
@@ -314,7 +319,10 @@ function Game() {
   );
   const advanced = !inkast && world.throwLine < PLAYER_BASELINE_Z - 1e-3;
   const result = !practice && phase === 'over' ? rules.winner : null;
+  /** The turn of the match under way, signalled with a banner and a chime as it starts (issue #190); not in the practice. */
+  const turnUnderWay = !practice && cast !== null ? turnStart(rules, matchNo, mode === 'cpu' ? CPU_TEAM : null) : null;
   useGameAudio({
+    turn: turnUnderWay,
     world,
     cheered: spectators.length > 0 && applauds(match.hit) ? match.hit : null,
     // Against the computer, its win is the player's loss; between two players someone always wins.
@@ -349,6 +357,20 @@ function Game() {
       )}
       {canPlace && <PlaceOnCourt onPick={pickSpot} />}
       {match.hit && <HitEffect key={version} hit={match.hit} />}
+      {turnUnderWay && (
+        <TurnBanner
+          key={turnUnderWay.key}
+          title={`${label.team[turnUnderWay.team]}のターン`}
+          sub={
+            mode === 'versus'
+              ? `ターン ${turnUnderWay.turnNumber}・端末を持ったら投げよう`
+              : turnUnderWay.cue === 'cpuTurn'
+                ? `ターン ${turnUnderWay.turnNumber}・CPUが投げます`
+                : `ターン ${turnUnderWay.turnNumber}・あなたが投げる番です`
+          }
+          color={TEAM_COLOR[turnUnderWay.team]}
+        />
+      )}
       {canThrow && (
         <PitchControl
           pitch={setup.pitch}
