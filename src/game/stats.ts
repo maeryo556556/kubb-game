@@ -60,8 +60,12 @@ const POWER_STEP = 0.2;
 const SPIN_STEP = 0.15;
 /** How much harder a strike from the side moves a kubb, per point of spin, at the very edge. */
 const SPIN_SIDE_STEP = 0.25;
-/** Inkast roll distance per point of inkast. */
-const INKAST_STEP = 0.15;
+/**
+ * How far an inkast kubb rolls on after landing, as a share of a standard thrower's, by the backspin each inkast
+ * rating puts on it (issue #168): none at 1, where the kubb's own forward tumble carries it well on; some at 3,
+ * the standard; a strong backspin at 5 that stops it dead where it lands.
+ */
+const INKAST_SPIN_ROLL: Record<Rating, number> = { 1: 1.5, 2: 1.25, 3: 1, 4: 0.5, 5: 0.05 };
 /** Chance per point of luck that a kubb left leaning goes over. */
 const LUCK_STEP = 0.06;
 
@@ -114,9 +118,20 @@ export function deflectionFactor(stats: Stats): number {
   return 1 - SPIN_STEP * (stats.spin - 3);
 }
 
-/** How far an inkast kubb rolls after landing, as a share of the standard: backspin and the favorite ground. */
+/**
+ * How hard the backspin on an inkast kubb bites once it lands (issue #168): 0 at inkast 3 and below, where the
+ * kubb tumbles on as it always has; 0.5 at 4; 0.95 at 5, where it stops turning almost at once.
+ */
+export function inkastBite(stats: Stats): number {
+  return Math.max(0, 1 - INKAST_SPIN_ROLL[stats.inkast]);
+}
+
+/**
+ * How far an inkast kubb rolls after landing, as a share of the standard: its backspin (×1.5 at inkast 1, ×1 at 3,
+ * ×0.05 at 5) and the favorite ground (×0.9).
+ */
 export function inkastRollFactor(stats: Stats, ground: GroundId): number {
-  return (1 - INKAST_STEP * (stats.inkast - 3)) * groundFactor(stats, ground);
+  return INKAST_SPIN_ROLL[stats.inkast] * groundFactor(stats, ground);
 }
 
 /** Chance that a kubb left leaning after a baton goes over: 6% per point of luck. */

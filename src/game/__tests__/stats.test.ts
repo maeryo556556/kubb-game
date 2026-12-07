@@ -17,6 +17,7 @@ import {
   deflectionFactor,
   groundFactor,
   hitFactor,
+  inkastBite,
   inkastRollFactor,
   inkastSpecialist,
   luckChance,
@@ -38,6 +39,7 @@ afterEach(() => {
 
 const DEG = Math.PI / 180;
 const rated = (changes: Partial<Stats>): Stats => ({ ...STANDARD_STATS, ...changes });
+const RATINGS: Rating[] = [1, 2, 3, 4, 5];
 
 /** A match whose every member, on both teams, is rated `stats`. */
 function matchFor(stats: Stats, random?: () => number): Match {
@@ -391,17 +393,30 @@ describe('inkast', () => {
   const meanRoll = (stats: Stats, ground: GroundId = 'grass') =>
     AIMS.reduce((sum, aim) => sum + rolled(stats, ground, aim), 0) / AIMS.length;
 
-  test('rolls 15% less a point: ×0.7 at 5, ×1.3 at 1', () => {
-    expect(inkastRollFactor(rated({ inkast: 3 }), 'grass')).toBe(1);
-    expect(inkastRollFactor(rated({ inkast: 5 }), 'grass')).toBeCloseTo(0.7, 10);
-    expect(inkastRollFactor(rated({ inkast: 1 }), 'grass')).toBeCloseTo(1.3, 10);
+  test('backspin sets how far it rolls: ×1.5 at 1, ×1 at 3, ×0.05 at 5, falling point by point', () => {
+    const factors = RATINGS.map((inkast) => inkastRollFactor(rated({ inkast }), 'grass'));
+    expect(factors).toEqual([1.5, 1.25, 1, 0.5, 0.05]);
   });
 
-  test('on the court the kubb rolls as far as the rating says: ×1.3 at 1, ×0.7 at 5', () => {
+  test('backspin bites only above the standard, hardest at 5', () => {
+    expect(RATINGS.map((inkast) => inkastBite(rated({ inkast })))).toEqual([0, 0, 0, expect.closeTo(0.5, 10), expect.closeTo(0.95, 10)]);
+  });
+
+  test('on the court the kubb rolls as far as its backspin says: ×1.5 at 1, ×0.05 at 5', () => {
     const standard = meanRoll(STANDARD_STATS);
-    expect(meanRoll(rated({ inkast: 1 })) / standard).toBeCloseTo(1.3, 1);
-    expect(meanRoll(rated({ inkast: 5 })) / standard).toBeCloseTo(0.7, 1);
+    expect(meanRoll(rated({ inkast: 1 })) / standard).toBeCloseTo(1.5, 1);
+    expect(meanRoll(rated({ inkast: 5 })) / standard).toBeCloseTo(0.05, 1);
   }, 60_000);
+
+  // Issue #168: measured on every ground, inkast 5 stops dead, 1 rolls furthest, and each point rolls less.
+  test.each(['grass', 'soil', 'sand', 'snow'] as const)('on %s each point of inkast rolls less, 5 stopping dead', (ground) => {
+    const rolls = RATINGS.map((inkast) => meanRoll(rated({ inkast }), ground));
+    for (let i = 1; i < rolls.length; i++) expect(rolls[i]).toBeLessThan(rolls[i - 1]);
+    expect(Math.min(...rolls)).toBe(rolls[4]);
+    expect(Math.max(...rolls)).toBe(rolls[0]);
+    expect(rolls[4]).toBeLessThan(0.2);
+    expect(rolls[4] / rolls[2]).toBeLessThan(0.1);
+  }, 120_000);
 
   test.each(['sand', 'snow'] as const)('on the court the kubb rolls ×0.9 on the thrower’s favorite ground (%s)', (ground) => {
     const fan = rated({ favorite: ground });
@@ -409,10 +424,29 @@ describe('inkast', () => {
     expect(meanRoll(fan, 'grass')).toBe(meanRoll(STANDARD_STATS, 'grass'));
   }, 60_000);
 
-  test('rating and favorite ground multiply: inkast 5 on the favorite ground rolls ×0.63', () => {
-    const ratio = meanRoll(rated({ inkast: 5, favorite: 'soil' }), 'soil') / meanRoll(STANDARD_STATS, 'soil');
-    expect(ratio).toBeCloseTo(0.63, 1);
+  test('backspin and favorite ground multiply: inkast 1 on the favorite ground rolls ×1.35', () => {
+    const ratio = meanRoll(rated({ inkast: 1, favorite: 'soil' }), 'soil') / meanRoll(STANDARD_STATS, 'soil');
+    expect(ratio).toBeCloseTo(1.35, 1);
   }, 60_000);
+
+  test('the favorite ground still takes a tenth off inkast 5’s roll', () => {
+    const ace = rated({ inkast: 5 });
+    expect(inkastRollFactor({ ...ace, favorite: 'soil' }, 'soil')).toBeCloseTo(0.045, 10);
+    expect(meanRoll({ ...ace, favorite: 'soil' }, 'soil')).toBeLessThan(meanRoll(ace, 'soil'));
+  }, 60_000);
+
+  test('a baton never takes the backspin: it lands and rolls the same whatever the inkast rating', () => {
+    const batonRestsAt = (inkast: Rating) => {
+      const m = matchFor(rated({ inkast }));
+      expect(m.throwing).toBe('baton');
+      m.throw({ x: 0.5, yaw: 0, pitch: 20 * DEG, power: 0.5 });
+      runToRest(m);
+      const { x, y, z } = m.world.projectile.position;
+      return { x, y, z };
+    };
+    expect(batonRestsAt(5)).toEqual(batonRestsAt(1));
+    expect(matchFor(rated({ inkast: 5 })).world.roll).toEqual(GROUNDS.grass.roll);
+  });
 
   test('the predicted roll, which the preview and the CPU use, shrinks with it', () => {
     const keep = (stats: Stats) => inkastMatch(stats).world.roll.keep;
