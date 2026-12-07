@@ -1,5 +1,6 @@
-// Putting a team together (issue #94): tapping adds or drops a member, and the slots can then be dragged
-// into another throwing order. The squad's order is the order its members throw in.
+// Putting a team together (issues #94, #159): tapping a card adds or drops a member, tapping a filled slot drops
+// it, and the slots can be dragged sideways into another throwing order. The squad's order is the order its
+// members throw in, and a new member takes the first empty slot.
 
 import { CHARACTERS, CharacterId, SQUAD_SIZE, Squad } from './characters';
 import { GROUNDS } from './stages';
@@ -21,15 +22,16 @@ export function moveMember(squad: Squad, from: number, to: number): CharacterId[
 }
 
 /**
- * The slot a member dragged from slot `from` lands in after moving `dy` pixels down (negative is up),
- * with slots `pitch` pixels apart. It goes no further than the first and last of the `filled` slots.
+ * The slot a member dragged from slot `from` lands in after moving `d` pixels along the row of slots (towards
+ * later slots positive), with slots `pitch` pixels apart. It goes no further than the first and last of the
+ * `filled` slots.
  */
-export function dropSlot(from: number, dy: number, pitch: number, filled: number): number {
-  return Math.min(Math.max(from + Math.round(dy / pitch), 0), filled - 1);
+export function dropSlot(from: number, d: number, pitch: number, filled: number): number {
+  return Math.min(Math.max(from + Math.round(d / pitch), 0), filled - 1);
 }
 
 /**
- * How many slots the member in slot `i` moves (down positive) while the one in `from` is held over `to`:
+ * How many slots the member in slot `i` moves (towards later slots positive) while the one in `from` is held over `to`:
  * the members between the two step aside to make room for it.
  */
 export function slotShift(i: number, from: number, to: number): number {
@@ -70,4 +72,13 @@ export interface LineupMember {
 export function lineup(squad: Squad): LineupMember[] {
   const inkaster = inkastSpecialist(squad.map((id) => CHARACTERS[id].stats));
   return squad.map((id, i) => ({ order: i + 1, id, inkaster: i === inkaster }));
+}
+
+/**
+ * The SQUAD_SIZE throwing-order slots the select shows (issue #159): the members picked so far in order, the one
+ * best at throwing kubbs in among them marked, then null for each slot still empty.
+ */
+export function orderSlots(squad: Squad): (LineupMember | null)[] {
+  const members = squad.length > 0 ? lineup(squad) : [];
+  return Array.from({ length: SQUAD_SIZE }, (_, i) => members[i] ?? null);
 }
