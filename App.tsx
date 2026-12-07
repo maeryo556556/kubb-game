@@ -108,17 +108,15 @@ function Game() {
   const progress = lesson && judge(lesson, match);
   /** The match on screen stands still while the menu or the settings are over it; the practice is never under them. */
   const paused = practice === null && (menuOpen || settingsOpen);
-  /** Kept between matches; the scene shows it while it is being picked. */
+  /** Kept between matches; the match is played on it. Picking one leaves the backdrop as it is (issue #186). */
   const [stage, setStage] = useState<StageId>(DEFAULT_STAGE);
   const [stageChosen, setStageChosen] = useState(false);
   /**
    * The scenery behind the title menu and the screens that set a match up, drawn at random (issue #180): drawn
    * again at start-up and each time a match ends or is abandoned for the title menu. Scenery only: the match is
-   * played on `stage`.
+   * played on `stage`, whichever stage is picked (issue #186).
    */
   const [backdrop, setBackdrop] = useState(randomStage);
-  /** Whether a stage was tapped or settled on since the mode was chosen: from then on the scene shows `stage`. */
-  const [stageShown, setStageShown] = useState(false);
   /** Each team's members in throwing order; null while they are being chosen. Kept for もう一試合. */
   const [cast, setCast] = useState<Record<Team, Squad> | null>(null);
   /** The squads last picked, kept so going back from the lineup picks again from them. */
@@ -251,7 +249,6 @@ function Game() {
     game.restart();
     setMode(next);
     setStageChosen(false);
-    setStageShown(false);
     setCast(null);
     setPicked(null);
     setReviewing(false);
@@ -296,10 +293,12 @@ function Game() {
   const preGame = !practice && (menuOpen || (mode !== null && cast === null));
   /** The ⚙ button: on the menu and in or after a match, not on the screens that set a match up (issue #141). */
   const settingsShown = !practice && (menuOpen || cast !== null);
-  /** The scenery on screen: the backdrop on the title menu and on the setup screens until a stage is shown. */
-  const scenery = title || (preGame && !stageShown) ? backdrop : stage;
+  /**
+   * The title menu and the screens that set a match up show the backdrop's landscape alone, with no court or pieces
+   * (issue #186); the menu over a match still going shows the match.
+   */
+  const backdropShown = title || (!practice && !menuOpen && mode !== null && cast === null);
   const pickStage = (next: StageId) => {
-    setStageShown(true);
     setStage(next);
     match.world.setGround(GROUNDS[STAGES[next].ground]);
   };
@@ -335,7 +334,8 @@ function Game() {
         view={view}
         onSettled={settle}
         thrower={thrower}
-        stage={scenery}
+        stage={backdropShown ? backdrop : stage}
+        landscapeOnly={backdropShown}
         columns={columns}
         throwerOnScreen={throwerOnScreen}
         groundAt={groundAt}
@@ -376,9 +376,9 @@ function Game() {
             <BatonIcons left={rules.batonsLeft} total={match.batonsThisTurn} />
           )}
         </PracticeGuide>
-      ) : (
+      ) : backdropShown ? null : (
         // Only what the throw at hand needs (issue #125): whose turn, who throws, what is left to throw, and
-        // the kubbs standing in each half.
+        // the kubbs standing in each half. Not over the backdrop: there is no match to show yet (issue #186).
         <View style={styles.topBar} pointerEvents="box-none">
           <View style={styles.hud}>
             <View style={styles.hudHeader}>
@@ -497,10 +497,7 @@ function Game() {
             <StageSelect
               stage={stage}
               onChange={pickStage}
-              onDone={() => {
-                setStageShown(true);
-                setStageChosen(true);
-              }}
+              onDone={() => setStageChosen(true)}
               onBack={toMenu}
             />
           </ScrollView>
