@@ -90,15 +90,15 @@ describe('reordering by dragging a slot', () => {
 });
 
 describe('the ratings panel', () => {
-  test('lists every rating of the character shown, by name, with its value', () => {
+  test('lists every rating of the character shown, by name, with its value, in the order of issue #153', () => {
     const { stats } = CHARACTERS.viking;
     expect(ratingLines(stats)).toEqual([
       { key: 'accuracy', name: '投擲精度', value: stats.accuracy },
       { key: 'power', name: 'パワー', value: stats.power },
-      { key: 'inkast', name: 'インカスト', value: stats.inkast },
-      { key: 'luck', name: '運', value: stats.luck },
       { key: 'spin', name: '回転', value: stats.spin },
       { key: 'stability', name: '安定感', value: stats.stability },
+      { key: 'inkast', name: 'インカスト精度', value: stats.inkast },
+      { key: 'luck', name: '運', value: stats.luck },
     ]);
   });
 

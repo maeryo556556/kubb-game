@@ -3,7 +3,7 @@
 
 import { CHARACTERS, CharacterId, SQUAD_SIZE, Squad } from './characters';
 import { GROUNDS } from './stages';
-import { RANGE_NAME, RATING_KEYS, RATING_NAME, RatingKey, Stats, inkastSpecialist } from './stats';
+import { RANGE_NAME, RATING_NAME, RatingKey, Stats, inkastSpecialist } from './stats';
 
 /** `squad` with `id` dropped if it is in it, else added at the end while there is room. */
 export function toggleMember(squad: Squad, id: CharacterId): CharacterId[] {
@@ -45,9 +45,12 @@ export interface RatingLine {
   value: number;
 }
 
+/** The order a character's ratings are shown in, everywhere they are shown (issue #153). */
+const SHOWN_ORDER: readonly RatingKey[] = ['accuracy', 'power', 'spin', 'stability', 'inkast', 'luck'];
+
 /** A character's six ratings, named, in the order they are shown. */
 export function ratingLines(stats: Stats): RatingLine[] {
-  return RATING_KEYS.map((key) => ({ key, name: RATING_NAME[key], value: stats[key] }));
+  return SHOWN_ORDER.map((key) => ({ key, name: RATING_NAME[key], value: stats[key] }));
 }
 
 /** What a character's ratings panel says under the bars: their range and their favorite ground. */

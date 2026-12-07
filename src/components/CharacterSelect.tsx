@@ -377,7 +377,7 @@ const styles = StyleSheet.create({
   popupTitle: { color: '#fff', fontSize: 20 },
   stats: { alignSelf: 'stretch', gap: 3, paddingHorizontal: 8 },
   statRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  statName: { color: '#fff', fontSize: 11, width: 64 },
+  statName: { color: '#fff', fontSize: 11, width: 84 },
   bar: { flex: 1, flexDirection: 'row', gap: 3 },
   pip: { flex: 1, height: 8, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.15)' },
   statValue: { color: '#fff', fontSize: 11, width: 12, textAlign: 'right' },

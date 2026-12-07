@@ -35,7 +35,7 @@ export const STANDARD_STATS: Stats = {
 export const RATING_NAME: Record<RatingKey, string> = {
   accuracy: '投擲精度',
   power: 'パワー',
-  inkast: 'インカスト',
+  inkast: 'インカスト精度',
   luck: '運',
   spin: '回転',
   stability: '安定感',
