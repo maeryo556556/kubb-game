@@ -3,7 +3,7 @@
 import { describe, expect, test } from '@jest/globals';
 
 import { CHARACTERS, CharacterId, SQUAD_SIZE, Squad } from '../characters';
-import { dropSlot, lineup, moveMember, ratingLines, slotShift, statTags, toggleMember } from '../formation';
+import { dropSlot, lineup, moveMember, orderSlots, ratingLines, slotShift, statTags, toggleMember } from '../formation';
 import { Match } from '../Match';
 
 const SQUAD: Squad = ['viking', 'robot', 'witch', 'chef', 'ninja', 'rabbit'];
@@ -134,5 +134,29 @@ describe('the pre-match lineup', () => {
   test('follows the inkaster when the order changes', () => {
     const reordered = moveMember(SQUAD, 2, 5);
     expect(lineup(reordered).find((m) => m.inkaster)).toEqual({ order: 6, id: 'witch', inkaster: true });
+  });
+});
+
+// Issue #159: the select shows the throwing order as a row of SQUAD_SIZE slots above the cards.
+describe('the row of throwing-order slots', () => {
+  test('starts as SQUAD_SIZE empty slots', () => {
+    expect(orderSlots([])).toEqual(Array(SQUAD_SIZE).fill(null));
+  });
+
+  test('a tapped card takes the first empty slot, and the slots after it stay empty', () => {
+    const slots = orderSlots(tapAll(['robot', 'chef']));
+    expect(slots.map((s) => s?.id ?? null)).toEqual(['robot', 'chef', null, null, null, null]);
+    expect(slots.map((s) => s?.order ?? null)).toEqual([1, 2, null, null, null, null]);
+  });
+
+  test('a member taken out of a slot leaves the next card tapped the first empty slot', () => {
+    const squad = toggleMember(tapAll(['robot', 'chef', 'ninja']), 'robot');
+    expect(orderSlots(squad).map((s) => s?.id ?? null)).toEqual(['chef', 'ninja', null, null, null, null]);
+    expect(toggleMember(squad, 'witch')).toEqual(['chef', 'ninja', 'witch']);
+  });
+
+  test('marks one inkaster among the members picked so far, as the lineup does once the team is full', () => {
+    expect(orderSlots(['viking', 'robot']).filter((s) => s?.inkaster)).toHaveLength(1);
+    expect(orderSlots(SQUAD)).toEqual(lineup(SQUAD));
   });
 });

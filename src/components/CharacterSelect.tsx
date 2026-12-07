@@ -1,28 +1,58 @@
 import { Canvas, useFrame } from '@react-three/fiber/native';
 import { useRef, useState } from 'react';
-import { GestureResponderEvent, Modal, StyleSheet, View, Pressable as Inert } from 'react-native';
-
-import { Text } from './AppText';
+import { GestureResponderEvent, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Group } from 'three';
 
+import { Text } from './AppText';
 import { CHARACTER_LIST, CHARACTERS, Character, CharacterId, SQUAD_SIZE, Squad, fillSquad } from '../game/characters';
-import { dropSlot, moveMember, ratingLines, slotShift, statTags, toggleMember } from '../game/formation';
+import { dropSlot, moveMember, orderSlots, ratingLines, slotShift, statTags, toggleMember } from '../game/formation';
 import { Team } from '../game/rules';
 import { Stats } from '../game/stats';
+import { THROW_KIND } from './ThrowKindBanner';
 import { NO_BROWSER_PAN } from './PullToThrow';
 import { ThrowerModel, ThrowerRig } from './ThrowerModel';
 import { Pressable } from './TapPressable';
 
-/** A full preview loop: holding, then a throw and its follow-through. */
+/** The focused character's throw: holding, then a throw and its follow-through. */
 const DEMO_PERIOD_S = 2.6;
 const DEMO_HOLD_S = 1.1;
-const PREVIEW_SIZE = 150;
-/** How long a character is held before their ratings open instead of picking them. */
+/** How long a card is held to show its ratings without picking or dropping it. */
 const LONG_PRESS_MS = 400;
-/** Height of a throwing-order slot, and the distance from one slot to the next, pixels. */
-const SLOT_HEIGHT = 24;
-const SLOT_GAP = 3;
-const SLOT_PITCH = SLOT_HEIGHT + SLOT_GAP;
+/** The widest the slots and the cards get, pixels, and the room the screen and the card's padding take. */
+const MAX_WIDTH = 336;
+const SIDE_ROOM = 56;
+const SLOT_GAP = 5;
+const SLOT_HEIGHT = 74;
+const CARD_GAP = 8;
+const COLUMNS = 3;
+/** Height of the name under a card's model, pixels. */
+const CARD_LABEL = 30;
+/** How far a slot moves before it is being dragged rather than tapped, pixels. */
+const TAP_SLOP = 6;
+/** Height of a thrower model with its headwear, metres: it fills most of its card. */
+const MODEL_HEIGHT = 1.75;
+
+/** Where the slots and the cards go on a screen `screenWidth` wide. */
+function layoutFor(screenWidth: number) {
+  const width = Math.min(MAX_WIDTH, screenWidth - SIDE_ROOM);
+  const slot = (width - SLOT_GAP * (SQUAD_SIZE - 1)) / SQUAD_SIZE;
+  const card = (width - CARD_GAP * (COLUMNS - 1)) / COLUMNS;
+  const model = card * 0.95;
+  const rows = Math.ceil(CHARACTER_LIST.length / COLUMNS);
+  const cardHeight = model + CARD_LABEL;
+  return {
+    width,
+    slot,
+    slotPitch: slot + SLOT_GAP,
+    card,
+    model,
+    /** Pixels per metre in the cards' canvas. */
+    zoom: (model * 0.92) / MODEL_HEIGHT,
+    cardHeight,
+    gridHeight: rows * cardHeight + (rows - 1) * CARD_GAP,
+  };
+}
+type Layout = ReturnType<typeof layoutFor>;
 
 interface Props {
   /** Teams that people pick for, in order; any other team gets a squad picked for it. */
@@ -37,17 +67,17 @@ interface Props {
 }
 
 /**
- * Each person in turn picks SQUAD_SIZE characters for their team. The order picked is the throwing order,
- * and dragging a slot changes it. The ratings of the character last tapped show under the slots.
+ * Each person in turn picks SQUAD_SIZE characters for their team (issue #159). The throwing order is the row of
+ * slots at the top: a tapped card takes the first empty slot, a tapped slot or a picked card tapped again drops its
+ * member, and a slot dragged sideways changes the order. The ratings of the character last tapped show at the bottom.
  */
 export function CharacterSelect({ pickers, teamName, teamColor, initial, onDone, onBack }: Props) {
   /** Squads of the teams that have finished picking, in `pickers` order. */
   const [done, setDone] = useState<Squad[]>(() => (initial ? pickers.slice(0, -1).map((t) => initial[t]) : []));
   const [squad, setSquad] = useState<CharacterId[]>(() => (initial ? [...initial[pickers[pickers.length - 1]]] : []));
-  /** Shown in the preview and the ratings panel: the character or slot last tapped. */
-  const [shown, setShown] = useState<CharacterId>(CHARACTER_LIST[0].id);
-  /** The character whose ratings are open, after a long press. */
-  const [detail, setDetail] = useState<CharacterId | null>(null);
+  /** Shown in the ratings panel and throwing on its card: the character last tapped. */
+  const [shown, setShown] = useState<CharacterId>(() => squad[0] ?? CHARACTER_LIST[0].id);
+  const layout = layoutFor(useWindowDimensions().width);
   const team = pickers[done.length];
   const color = teamColor[team];
   const full = squad.length === SQUAD_SIZE;
@@ -79,48 +109,18 @@ export function CharacterSelect({ pickers, teamName, teamColor, initial, onDone,
       <Text style={styles.title}>
         <Text style={{ color }}>{teamName[team]}</Text>のチーム
       </Text>
-      <Text style={styles.sub}>
-        {SQUAD_SIZE}人選ぶ・ドラッグで順番を入れ替え
-      </Text>
-      <View style={styles.previewRow}>
-        <View style={styles.preview}>
-          <Canvas camera={{ position: [0.75, 1.1, -2.2], fov: 40 }}>
-            <ambientLight intensity={0.7} />
-            <directionalLight position={[2, 4, -4]} intensity={1.4} />
-            <Turntable character={CHARACTERS[shown]} />
-          </Canvas>
-        </View>
-        <Slots
-          squad={squad}
-          focus={shown}
-          color={color}
-          onFocus={setShown}
-          onMove={(from, to) => setSquad(moveMember(squad, from, to))}
-        />
-      </View>
-      <StatsPanel character={CHARACTERS[shown]} color={color} />
-      <View style={styles.choices}>
-        {CHARACTER_LIST.map((c) => {
-          const at = squad.indexOf(c.id);
-          return (
-            <Pressable
-              key={c.id}
-              style={[styles.choice, at >= 0 && { borderColor: color }, at < 0 && full && styles.unavailable]}
-              onPress={() => toggle(c.id)}
-              onLongPress={() => setDetail(c.id)}
-              delayLongPress={LONG_PRESS_MS}
-              accessibilityHint="長押しで能力値を表示"
-            >
-              <View style={[styles.swatch, { backgroundColor: c.colors.body, borderColor: c.colors.headwear }]} />
-              {/* The longest name, やきゅうせんしゅ, takes a second line rather than being cut. */}
-              <Text style={styles.choiceText} numberOfLines={2}>
-                {c.name}
-              </Text>
-              {at >= 0 && <Text style={[styles.badge, { backgroundColor: color }]}>{at + 1}</Text>}
-            </Pressable>
-          );
-        })}
-      </View>
+      <Text style={styles.sub}>投げる順に{SQUAD_SIZE}人選ぶ・スロットは横ドラッグで入れ替え、タップで外す</Text>
+      <Slots
+        squad={squad}
+        focus={shown}
+        color={color}
+        layout={layout}
+        onFocus={setShown}
+        onMove={(from, to) => setSquad(moveMember(squad, from, to))}
+        onRemove={(i) => setSquad(toggleMember(squad, squad[i]))}
+      />
+      <Cards squad={squad} focus={shown} color={color} layout={layout} onTap={toggle} onFocus={setShown} />
+      <StatsPanel character={CHARACTERS[shown]} picked={squad.includes(shown)} color={color} />
       <View style={styles.row}>
         <Pressable style={styles.button} onPress={back}>
           <Text style={styles.buttonText}>戻る</Text>
@@ -135,31 +135,7 @@ export function CharacterSelect({ pickers, teamName, teamColor, initial, onDone,
           </Pressable>
         )}
       </View>
-      {detail && <StatsPopup character={CHARACTERS[detail]} color={color} onClose={() => setDetail(null)} />}
     </View>
-  );
-}
-
-/** A character's ratings over the select, closed by its button or a tap outside it. */
-function StatsPopup({ character, color, onClose }: { character: Character; color: string; onClose: () => void }) {
-  return (
-    <Modal transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="能力値を閉じる">
-        {/* A press on the panel itself stays on it rather than reaching the backdrop. */}
-        <Inert style={styles.popup} onPress={() => {}}>
-          <View style={styles.popupHeader}>
-            <View
-              style={[styles.swatch, { backgroundColor: character.colors.body, borderColor: character.colors.headwear }]}
-            />
-            <Text style={styles.popupTitle}>{character.name}</Text>
-          </View>
-          <StatsBars name={character.name} stats={character.stats} color={color} />
-          <Pressable style={styles.button} onPress={onClose}>
-            <Text style={styles.buttonText}>閉じる</Text>
-          </Pressable>
-        </Inert>
-      </Pressable>
-    </Modal>
   );
 }
 
@@ -168,54 +144,60 @@ interface SlotsProps {
   /** The character whose ratings are showing; their slot is marked. */
   focus: CharacterId;
   color: string;
+  layout: Layout;
   onFocus: (id: CharacterId) => void;
   /** A member was dragged from one slot and let go over another. */
   onMove: (from: number, to: number) => void;
+  /** A filled slot was tapped. */
+  onRemove: (slot: number) => void;
 }
 
 /**
- * The throwing order. A filled slot can be pressed to show that member's ratings, or dragged up or down
- * to another place in the order, the members in between stepping aside. Touch and mouse alike drag it.
+ * The throwing order, a row of SQUAD_SIZE slots numbered from 1, the inkaster's tagged. A filled slot can be dragged
+ * sideways to another place in the order, the members in between stepping aside, or tapped to drop its member.
+ * Touch and mouse alike drag it.
  */
-function Slots({ squad, focus, color, onFocus, onMove }: SlotsProps) {
-  const [drag, setDrag] = useState<{ from: number; dy: number } | null>(null);
-  /** The page y the drag started at, and the drag itself for the release, which may outrun a render. */
-  const startY = useRef(0);
+function Slots({ squad, focus, color, layout, onFocus, onMove, onRemove }: SlotsProps) {
+  const [drag, setDrag] = useState<{ from: number; dx: number; moved: boolean } | null>(null);
+  /** The page x the drag started at, and the drag itself for the release, which may outrun a render. */
+  const startX = useRef(0);
   const dragRef = useRef(drag);
   const update = (next: typeof drag) => {
     dragRef.current = next;
     setDrag(next);
   };
-  const to = drag ? dropSlot(drag.from, drag.dy, SLOT_PITCH, squad.length) : -1;
+  const pitch = layout.slotPitch;
+  const to = drag ? dropSlot(drag.from, drag.dx, pitch, squad.length) : -1;
 
   const grant = (i: number, e: GestureResponderEvent) => {
-    startY.current = e.nativeEvent.pageY;
-    update({ from: i, dy: 0 });
+    startX.current = e.nativeEvent.pageX;
+    update({ from: i, dx: 0, moved: false });
     onFocus(squad[i]);
   };
   const move = (e: GestureResponderEvent) => {
     const d = dragRef.current;
     if (!d) return;
+    const dx = e.nativeEvent.pageX - startX.current;
     // The held slot goes no further than the first and last filled slots.
-    const dy = e.nativeEvent.pageY - startY.current;
-    const min = -d.from * SLOT_PITCH;
-    const max = (squad.length - 1 - d.from) * SLOT_PITCH;
-    update({ ...d, dy: Math.min(Math.max(dy, min), max) });
+    const min = -d.from * pitch;
+    const max = (squad.length - 1 - d.from) * pitch;
+    update({ ...d, dx: Math.min(Math.max(dx, min), max), moved: d.moved || Math.abs(dx) > TAP_SLOP });
   };
   const release = () => {
     const d = dragRef.current;
     update(null);
-    if (d) onMove(d.from, dropSlot(d.from, d.dy, SLOT_PITCH, squad.length));
+    if (!d) return;
+    if (!d.moved) onRemove(d.from);
+    else onMove(d.from, dropSlot(d.from, d.dx, pitch, squad.length));
   };
 
   return (
-    <View style={styles.order}>
-      {Array.from({ length: SQUAD_SIZE }, (_, i) => {
-        const id = squad[i];
+    <View style={[styles.slots, { width: layout.width }]}>
+      {orderSlots(squad).map((member, i) => {
         const held = drag?.from === i;
-        const shift = !drag ? 0 : held ? to - i : slotShift(i, drag.from, to);
-        const offset = held ? drag.dy : shift * SLOT_PITCH;
-        const handlers = id && {
+        const shift = !drag?.moved ? 0 : held ? to - i : slotShift(i, drag.from, to);
+        const offset = held && drag.moved ? drag.dx : shift * pitch;
+        const handlers = member && {
           onStartShouldSetResponder: () => true,
           onMoveShouldSetResponder: () => true,
           onResponderTerminationRequest: () => false,
@@ -224,29 +206,46 @@ function Slots({ squad, focus, color, onFocus, onMove }: SlotsProps) {
           onResponderRelease: release,
           onResponderTerminate: () => update(null),
         };
+        const c = member && CHARACTERS[member.id];
         return (
           <View
             key={i}
             style={[
               styles.slot,
-              id && styles.filledSlot,
-              id === focus && { borderColor: color },
+              { width: layout.slot },
+              c && styles.filledSlot,
+              member?.id === focus && { borderColor: color },
               held && styles.heldSlot,
-              { transform: [{ translateY: offset }] },
+              { transform: [{ translateX: offset }] },
             ]}
-            accessibilityLabel={id ? `${i + 1}番目 ${CHARACTERS[id].name}` : `${i + 1}番目 空き`}
-            accessibilityHint={id ? 'ドラッグで投げる順番を入れ替え' : undefined}
+            accessibilityRole={c ? 'button' : undefined}
+            accessibilityLabel={
+              c ? `${i + 1}番目 ${c.name}${member.inkaster ? ' インカスト担当' : ''}` : `${i + 1}番目 あき`
+            }
+            accessibilityHint={c ? 'タップで外す・横ドラッグで投げる順番を入れ替え' : undefined}
             testID={`slot-${i}`}
             {...handlers}
           >
-            <Text style={[styles.slotNumber, { backgroundColor: id ? color : 'rgba(255,255,255,0.15)' }]}>
+            <Text style={[styles.slotNumber, { backgroundColor: c ? color : 'rgba(255,255,255,0.15)' }]}>
               {/* While dragging, each member is numbered for the place they would throw in if let go now. */}
               {i + shift + 1}
             </Text>
-            <Text style={styles.slotName} numberOfLines={1}>
-              {id ? CHARACTERS[id].name : '—'}
-            </Text>
-            {id && <Text style={styles.grip}>≡</Text>}
+            {c ? (
+              <>
+                <View style={[styles.swatch, { backgroundColor: c.colors.body, borderColor: c.colors.headwear }]} />
+                {/* The longest name, やきゅうせんしゅ, takes a second line rather than being cut. */}
+                <Text style={styles.slotName} numberOfLines={2}>
+                  {c.name}
+                </Text>
+                {member.inkaster && (
+                  <Text style={styles.inkastTag} numberOfLines={1}>
+                    インカスト
+                  </Text>
+                )}
+              </>
+            ) : (
+              <Text style={styles.empty}>あき</Text>
+            )}
           </View>
         );
       })}
@@ -254,19 +253,122 @@ function Slots({ squad, focus, color, onFocus, onMove }: SlotsProps) {
   );
 }
 
-/** The ratings of the character last tapped, under the preview and the slots. */
-function StatsPanel({ character, color }: { character: Character; color: string }) {
+interface CardsProps {
+  squad: Squad;
+  focus: CharacterId;
+  color: string;
+  layout: Layout;
+  onTap: (id: CharacterId) => void;
+  onFocus: (id: CharacterId) => void;
+}
+
+/**
+ * Every character as a large card with their 3D model, COLUMNS to a row. Tapping one picks it into the first empty
+ * slot, or drops it if it is picked; holding one shows its ratings only. The models are all drawn in one canvas
+ * under the cards, each where its card is, so that the screen holds a single 3D view.
+ */
+function Cards({ squad, focus, color, layout, onTap, onFocus }: CardsProps) {
+  const full = squad.length === SQUAD_SIZE;
+  return (
+    <View style={{ width: layout.width, height: layout.gridHeight }}>
+      <View style={styles.models}>
+        <Canvas orthographic camera={{ position: [0, 0, 10], zoom: layout.zoom }}>
+          <ambientLight intensity={0.8} />
+          <directionalLight position={[-2, 4, 4]} intensity={1.4} />
+          {CHARACTER_LIST.map((c, i) => (
+            <CardModel key={c.id} character={c} at={modelSpot(i, layout)} active={c.id === focus} />
+          ))}
+        </Canvas>
+      </View>
+      <View style={styles.cards}>
+        {CHARACTER_LIST.map((c) => {
+          const at = squad.indexOf(c.id);
+          return (
+            <Pressable
+              key={c.id}
+              style={[
+                styles.choice,
+                { width: layout.card, height: layout.cardHeight },
+                c.id === focus && styles.focusedChoice,
+                at >= 0 && { borderColor: color },
+                at < 0 && full && styles.unavailable,
+              ]}
+              onPress={() => onTap(c.id)}
+              onLongPress={() => onFocus(c.id)}
+              delayLongPress={LONG_PRESS_MS}
+              accessibilityLabel={`${c.name}${at >= 0 ? ` ${at + 1}番目` : ''}`}
+              accessibilityHint={at >= 0 ? 'タップで外す' : '長押しで能力値だけ表示'}
+              testID={`card-${c.id}`}
+            >
+              <Text style={[styles.choiceText, at < 0 && full && styles.unavailableText]} numberOfLines={2}>
+                {c.name}
+              </Text>
+              {at >= 0 && <Text style={[styles.badge, { backgroundColor: color }]}>{at + 1}</Text>}
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+/** Where the feet of the model on card `i` go in the canvas, in the units its camera draws, origin at the centre. */
+function modelSpot(i: number, layout: Layout): [number, number] {
+  const { zoom } = layout;
+  const col = i % COLUMNS;
+  const row = Math.floor(i / COLUMNS);
+  const x = col * (layout.card + CARD_GAP) + layout.card / 2;
+  const feet = row * (layout.cardHeight + CARD_GAP) + layout.model * 0.97;
+  return [(x - layout.width / 2) / zoom, (layout.gridHeight / 2 - feet) / zoom];
+}
+
+/** A character turned three quarters towards the camera; the focused one sways and throws now and then. */
+function CardModel({ character, at, active }: { character: Character; at: [number, number]; active: boolean }) {
+  const spin = useRef<Group>(null);
+  const rig = useRef<ThrowerRig>(null);
+  const was = useRef(active);
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime;
+    if (active) {
+      if (spin.current) spin.current.rotation.y = Math.PI + 0.5 + Math.sin(t * 0.6) * 0.5;
+      const phase = t % DEMO_PERIOD_S;
+      rig.current?.pose(0, phase < DEMO_HOLD_S ? null : phase - DEMO_HOLD_S);
+    } else if (was.current) {
+      // Back to standing still, holding the baton, once no longer focused.
+      if (spin.current) spin.current.rotation.y = Math.PI + 0.5;
+      rig.current?.pose(0, null);
+    }
+    was.current = active;
+  });
+  return (
+    <group position={[at[0], at[1], 0]}>
+      {/* Models face -Z; turned about, and a little aside, they face the camera three quarters on. */}
+      <group ref={spin} rotation-y={Math.PI + 0.5}>
+        <ThrowerModel character={character} rig={rig} />
+      </group>
+    </group>
+  );
+}
+
+/** The ratings of the character last tapped, large, under the cards. */
+function StatsPanel({ character, picked, color }: { character: Character; picked: boolean; color: string }) {
   return (
     <View style={styles.panel}>
-      <Text style={styles.panelTitle} numberOfLines={1}>
-        {character.name}の能力値
-      </Text>
+      <View style={styles.panelHeader}>
+        <View
+          style={[styles.swatch, { backgroundColor: character.colors.body, borderColor: character.colors.headwear }]}
+        />
+        <Text style={styles.panelTitle} numberOfLines={1}>
+          {character.name}
+        </Text>
+        {picked && <Text style={[styles.pickedTag, { backgroundColor: color }]}>選択中</Text>}
+      </View>
       <StatsBars name={character.name} stats={character.stats} color={color} />
     </View>
   );
 }
 
-/** A character's six ratings as bars of five, their range and their favorite ground. */
+/** A character's six ratings as bars of five, then their range and their favorite ground. */
 function StatsBars({ name, stats, color }: { name: string; stats: Stats; color: string }) {
   return (
     <View style={styles.stats} accessibilityLabel={`${name}の能力値`}>
@@ -292,24 +394,6 @@ function StatsBars({ name, stats, color }: { name: string; stats: Stats; color: 
   );
 }
 
-/** Slowly turns the character and has it throw now and then. */
-function Turntable({ character }: { character: Character }) {
-  const spin = useRef<Group>(null);
-  const rig = useRef<ThrowerRig>(null);
-  useFrame(({ clock, camera }) => {
-    const t = clock.elapsedTime;
-    camera.lookAt(0, 0.75, 0);
-    if (spin.current) spin.current.rotation.y = Math.sin(t * 0.6) * 0.7;
-    const phase = t % DEMO_PERIOD_S;
-    rig.current?.pose(0, phase < DEMO_HOLD_S ? null : phase - DEMO_HOLD_S);
-  });
-  return (
-    <group ref={spin}>
-      <ThrowerModel character={character} rig={rig} />
-    </group>
-  );
-}
-
 const styles = StyleSheet.create({
   card: {
     backgroundColor: 'rgba(20,20,20,0.85)',
@@ -318,33 +402,29 @@ const styles = StyleSheet.create({
     paddingVertical: 18,
     alignItems: 'center',
     gap: 10,
-    maxWidth: 360,
+    maxWidth: MAX_WIDTH + 32,
   },
   title: { color: '#fff', fontSize: 22 },
-  sub: { color: '#fff', fontSize: 13, textAlign: 'center' },
-  previewRow: { flexDirection: 'row', gap: 12, alignItems: 'center' },
-  order: { gap: SLOT_GAP, width: 150 },
+  sub: { color: '#fff', fontSize: 12, textAlign: 'center' },
+  slots: { flexDirection: 'row', gap: SLOT_GAP },
   slot: {
-    flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 3,
     height: SLOT_HEIGHT,
-    paddingHorizontal: 3,
+    paddingTop: 4,
     borderRadius: 8,
-    borderWidth: 1,
+    borderWidth: 2,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(255,255,255,0.25)',
+  },
+  filledSlot: {
+    borderStyle: 'solid',
     borderColor: 'transparent',
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    cursor: 'pointer',
+    ...NO_BROWSER_PAN,
   },
-  filledSlot: { backgroundColor: 'rgba(255,255,255,0.08)', cursor: 'pointer', ...NO_BROWSER_PAN },
-  heldSlot: { zIndex: 1, backgroundColor: 'rgba(255,255,255,0.25)' },
-  grip: { color: 'rgba(255,255,255,0.6)', fontSize: 14, marginLeft: 'auto' },
-  panel: {
-    alignSelf: 'stretch',
-    gap: 4,
-    paddingVertical: 8,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-  },
-  panelTitle: { color: '#fff', fontSize: 13, textAlign: 'center' },
+  heldSlot: { zIndex: 1, backgroundColor: 'rgba(255,255,255,0.28)' },
   slotNumber: {
     color: '#fff',
     fontSize: 11,
@@ -355,68 +435,80 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     textAlign: 'center',
   },
-  slotName: { color: '#fff', fontSize: 12, flexShrink: 1, userSelect: 'none' },
-  preview: {
-    width: PREVIEW_SIZE,
-    height: PREVIEW_SIZE,
-    borderRadius: 12,
+  slotName: { color: '#fff', fontSize: 9, textAlign: 'center', alignSelf: 'stretch', userSelect: 'none' },
+  empty: { color: 'rgba(255,255,255,0.5)', fontSize: 12, marginTop: 8, userSelect: 'none' },
+  inkastTag: {
+    position: 'absolute',
+    bottom: -7,
+    color: '#fff',
+    fontSize: 8,
+    lineHeight: 12,
+    paddingHorizontal: 3,
+    borderRadius: 6,
     overflow: 'hidden',
-    backgroundColor: '#9fd3f5',
+    backgroundColor: THROW_KIND.inkast.color,
+    userSelect: 'none',
   },
-  backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.5)' },
-  popup: {
-    backgroundColor: 'rgba(20,20,20,0.95)',
-    borderRadius: 16,
-    paddingHorizontal: 16,
-    paddingVertical: 18,
-    alignItems: 'center',
-    gap: 12,
-    width: 300,
+  swatch: { width: 18, height: 18, borderRadius: 9, borderWidth: 3 },
+  models: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, pointerEvents: 'none' },
+  cards: { flexDirection: 'row', flexWrap: 'wrap', gap: CARD_GAP },
+  choice: {
+    justifyContent: 'flex-end',
+    paddingBottom: 4,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.1)',
   },
-  popupHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  popupTitle: { color: '#fff', fontSize: 20 },
-  stats: { alignSelf: 'stretch', gap: 3, paddingHorizontal: 8 },
+  focusedChoice: { backgroundColor: 'rgba(255,255,255,0.07)' },
+  choiceText: { color: '#fff', fontSize: 11, textAlign: 'center', lineHeight: 13 },
+  // The model shows through the card from the canvas under it, so a shade over it dims both.
+  unavailable: { backgroundColor: 'rgba(20,20,20,0.6)' },
+  unavailableText: { opacity: 0.5 },
+  badge: {
+    position: 'absolute',
+    top: 4,
+    left: 4,
+    color: '#fff',
+    fontSize: 12,
+    width: 20,
+    height: 20,
+    lineHeight: 20,
+    borderRadius: 10,
+    overflow: 'hidden',
+    textAlign: 'center',
+  },
+  panel: {
+    alignSelf: 'stretch',
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+  },
+  panelHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  panelTitle: { color: '#fff', fontSize: 17, flexShrink: 1 },
+  pickedTag: {
+    color: '#fff',
+    fontSize: 10,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 6,
+    overflow: 'hidden',
+  },
+  stats: { alignSelf: 'stretch', gap: 5, paddingHorizontal: 12 },
   statRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  statName: { color: '#fff', fontSize: 11, width: 84 },
+  statName: { color: '#fff', fontSize: 13, width: 100 },
   bar: { flex: 1, flexDirection: 'row', gap: 3 },
-  pip: { flex: 1, height: 8, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.15)' },
-  statValue: { color: '#fff', fontSize: 11, width: 12, textAlign: 'right' },
-  tags: { flexDirection: 'row', gap: 6, justifyContent: 'center', marginTop: 2 },
+  pip: { flex: 1, height: 11, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.15)' },
+  statValue: { color: '#fff', fontSize: 13, width: 14, textAlign: 'right' },
+  tags: { flexDirection: 'row', gap: 6, justifyContent: 'center', marginTop: 4 },
   tag: {
     color: '#fff',
-    fontSize: 11,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
+    fontSize: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
     borderRadius: 8,
     overflow: 'hidden',
     backgroundColor: 'rgba(255,255,255,0.15)',
-  },
-  choices: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6 },
-  choice: {
-    alignItems: 'center',
-    gap: 4,
-    width: 60,
-    paddingVertical: 6,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: 'transparent',
-    backgroundColor: 'rgba(255,255,255,0.08)',
-  },
-  swatch: { width: 26, height: 26, borderRadius: 13, borderWidth: 4 },
-  choiceText: { color: '#fff', fontSize: 9, textAlign: 'center', alignSelf: 'stretch' },
-  unavailable: { opacity: 0.4 },
-  badge: {
-    position: 'absolute',
-    top: 2,
-    right: 2,
-    color: '#fff',
-    fontSize: 10,
-    width: 16,
-    height: 16,
-    lineHeight: 16,
-    borderRadius: 8,
-    overflow: 'hidden',
-    textAlign: 'center',
   },
   row: { flexDirection: 'row', gap: 10 },
   button: { backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 12, paddingHorizontal: 18, paddingVertical: 10 },
