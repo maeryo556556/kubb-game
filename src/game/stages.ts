@@ -133,3 +133,8 @@ export const STAGES: Record<StageId, Stage> = {
 export const STAGE_LIST: readonly Stage[] = STAGE_IDS.map((id) => STAGES[id]);
 
 export const DEFAULT_STAGE: StageId = 'tachikawa';
+
+/** Any one of the stages, each as likely: the scenery behind the screens before a match (issue #180). */
+export function randomStage(random: () => number = Math.random): StageId {
+  return STAGE_IDS[Math.min(STAGE_IDS.length - 1, Math.floor(random() * STAGE_IDS.length))];
+}
