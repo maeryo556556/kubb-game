@@ -391,7 +391,7 @@ export function ArmGear({ character, side }: { character: Character; side: -1 | 
         </>
       );
     case 'viking':
-      return <VikingBracer />;
+      return <VikingBracer character={character} />;
     case 'robot':
       return (
         <mesh position-y={-ARM.length / 2} rotation-z={Math.PI / 2}>

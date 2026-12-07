@@ -1,10 +1,25 @@
-import { BufferAttribute, BufferGeometry, Material, Matrix4, Mesh, Object3D } from 'three';
+import {
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  Float32BufferAttribute,
+  Material,
+  Matrix4,
+  Mesh,
+  Object3D,
+} from 'three';
 
 /**
  * `userData` for an object moved after it is laid out, such as a joint or a fish: `bake` keeps its transform
  * worked out every frame, and merges what hangs from it only with what else hangs from it.
  */
 export const MOVES = { moves: true } as const;
+
+/**
+ * `userData` for a material whose color may be painted on its mesh's vertices once baked (issue #173): meshes whose
+ * materials differ only in color are then drawn as one, so a part in a new color costs no draw call.
+ */
+export const PAINTED = { painted: true } as const;
 
 /** The roots `bake` has readied and not yet undone. */
 const baked = new WeakSet<Object3D>();
@@ -16,7 +31,8 @@ const baked = new WeakSet<Object3D>();
  *   worked out every frame.
  * - Meshes that hang from the same moving object (or from none) and look the same are drawn as one mesh: one draw
  *   call and one visibility test in place of many. Each part is merged where it is, so the scene looks the same.
- *   The meshes merged are hidden, not removed.
+ *   The meshes merged are hidden, not removed. Meshes whose materials are `PAINTED` need only look the same but for
+ *   their color, which is then painted on each one's vertices.
  *
  * A mesh is merged only if merging cannot change how it is drawn: opaque, untextured, one material, mirrored by
  * nothing. Run it again after anything under `root` changes. A part baked on its own under `root` is left to its own
@@ -59,9 +75,21 @@ export function bake(root: Object3D): () => void {
     for (const meshes of looks.values()) {
       if (meshes.length < 2) continue;
       const first = meshes[0].mesh;
+      const material = (first.material as Material).clone();
+      const painted = isPainted(material);
+      if (painted) {
+        material.color.set(0xffffff);
+        material.vertexColors = true;
+      }
       const merged = new Mesh(
-        mergeGeometries(meshes.map(({ mesh, at }) => mesh.geometry.clone().applyMatrix4(at))),
-        (first.material as Material).clone(),
+        mergeGeometries(
+          meshes.map(({ mesh, at }) => {
+            const geometry = mesh.geometry.clone().applyMatrix4(at);
+            if (painted) paint(geometry, (mesh.material as Material & { color: Color }).color);
+            return geometry;
+          }),
+        ),
+        material,
       );
       merged.renderOrder = first.renderOrder;
       merged.matrixAutoUpdate = false;
@@ -103,12 +131,25 @@ function lookOf(mesh: Mesh, at: Matrix4): string | null {
   const attributes = Object.entries(geometry.attributes).sort(([a], [b]) => (a < b ? -1 : 1));
   if (attributes.some(([, a]) => !(a instanceof BufferAttribute))) return null;
   const { uuid: _uuid, ...look } = material.toJSON();
+  // A painted material's color goes on the vertices, so it need not match.
+  if (isPainted(material)) delete look.color;
   return JSON.stringify([
     look,
     mesh.renderOrder,
     geometry.index !== null,
     attributes.map(([name, a]) => [name, a.itemSize, a.normalized, a.array.constructor.name]),
   ]);
+}
+
+const isPainted = (material: Material): material is Material & { color: Color } =>
+  material.userData.painted === true && (material as { color?: unknown }).color instanceof Color;
+
+/** Gives every vertex of `geometry` the color `color`. */
+function paint(geometry: BufferGeometry, color: Color) {
+  const count = geometry.getAttribute('position').count;
+  const colors = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) colors.set([color.r, color.g, color.b], i * 3);
+  geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
 }
 
 /** One geometry holding all of `geometries`, which share their attributes and are all indexed or all not. */

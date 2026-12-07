@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
-import { BoxGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Vector3 } from 'three';
+import { BoxGeometry, Color, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Vector3 } from 'three';
 
-import { MOVES, bake } from '../bake';
+import { MOVES, PAINTED, bake } from '../bake';
 
 const box = (color: string, x: number, options: { transparent?: boolean } = {}) => {
   const mesh = new Mesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial({ color, ...options }));
@@ -44,6 +44,29 @@ describe('bake', () => {
 
     expect(drawnMeshes(root)).toBe(2);
     expect(drawnCorners(root)).toEqual(before);
+  });
+
+  it('draws painted meshes of different colors as one, each part keeping its color on its vertices', () => {
+    const painted = (color: string, x: number) => {
+      const mesh = box(color, x);
+      (mesh.material as MeshStandardMaterial).userData = PAINTED;
+      return mesh;
+    };
+    const root = new Group();
+    root.add(painted('#ff0000', 0), painted('#0000ff', 2), box('#00ff00', 4), box('#ffff00', 6));
+    bake(root);
+    expect(drawnMeshes(root)).toBe(3);
+
+    const merged = root.children.find((o) => o.visible && o instanceof Mesh && o.geometry.getAttribute('color'))!;
+    const { geometry, material } = merged as Mesh;
+    expect((material as MeshStandardMaterial).vertexColors).toBe(true);
+    expect((material as MeshStandardMaterial).color.getHexString()).toBe('ffffff');
+    const position = geometry.getAttribute('position');
+    const color = geometry.getAttribute('color');
+    const expected = (x: number) => new Color(x < 1 ? '#ff0000' : '#0000ff');
+    for (let i = 0; i < position.count; i++) {
+      expect(new Color().fromBufferAttribute(color, i).equals(expected(position.getX(i)))).toBe(true);
+    }
   });
 
   it('leaves see-through meshes as they are', () => {

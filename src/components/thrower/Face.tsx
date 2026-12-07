@@ -1,7 +1,7 @@
-import { DoubleSide } from 'three';
+import { Color, DoubleSide } from 'three';
 
 import { Character, CharacterId } from '../../game/characters';
-import { Surface, segments } from './lowPoly';
+import { Faceted, Surface, isLowPoly, paintedIn, segments } from './lowPoly';
 import { HEAD } from './rig';
 import { VikingBeard } from './Viking';
 
@@ -14,6 +14,13 @@ const onFace = (x: number, y: number, lift = 0) => -Math.sqrt(Math.max(0, r * r 
 /** Characters whose face hides the mouth or nose behind a beard, a mask or a grille. */
 const NO_MOUTH: readonly CharacterId[] = ['viking', 'lumberjack', 'ninja', 'robot', 'rabbit'];
 const NO_NOSE: readonly CharacterId[] = ['ninja', 'robot', 'rabbit'];
+/**
+ * Characters drawn with no brows: the viking's would show through its helmet, so it has bushy ones of its own under
+ * the helmet's band.
+ */
+const NO_BROWS: readonly CharacterId[] = ['robot', 'rabbit', 'viking'];
+/** Rosy cheeks' color, and how much of it shows over the skin. */
+const BLUSH = { color: '#f08c8c', opacity: 0.55 } as const;
 /** Characters whose hair shows below their headwear at the back of the head. */
 const HAIR_AT_BACK: readonly CharacterId[] = ['viking', 'lumberjack', 'farmer', 'witch', 'chef', 'slugger'];
 
@@ -52,6 +59,7 @@ export function Face({ character }: { character: Character }) {
   const { id } = character;
   const { hair, skin, trim } = character.colors;
   const robot = id === 'robot';
+  const lowPoly = isLowPoly(character);
   return (
     <>
       {[-1, 1].map((side) => (
@@ -59,15 +67,15 @@ export function Face({ character }: { character: Character }) {
           {/* Eyes: a dark oval with a glint, or a glowing lamp for the robot. */}
           <mesh position={[side * EYE.x, EYE.y, onFace(EYE.x, EYE.y, robot ? -0.008 : 0.004)]} scale={[1, 1.3, 0.7]}>
             <sphereGeometry args={[r * (robot ? 0.15 : 0.12), 10, 8]} />
-            <meshBasicMaterial color={robot ? trim : '#241a14'} />
+            <meshBasicMaterial color={robot ? trim : '#241a14'} {...paintedIn(character)} />
           </mesh>
           {!robot && (
             <mesh position={[side * EYE.x + r * 0.04, EYE.y + r * 0.05, onFace(EYE.x, EYE.y, 0.018)]}>
               <sphereGeometry args={[r * 0.035, 6, 4]} />
-              <meshBasicMaterial color="#ffffff" />
+              <meshBasicMaterial color="#ffffff" {...paintedIn(character)} />
             </mesh>
           )}
-          {!robot && id !== 'rabbit' && (
+          {!NO_BROWS.includes(id) && (
             <mesh
               position={[side * EYE.x, EYE.y + r * 0.32, onFace(EYE.x, EYE.y + r * 0.32, 0.006)]}
               rotation-z={side * (id === 'witch' ? 0.25 : -0.12)}
@@ -77,11 +85,15 @@ export function Face({ character }: { character: Character }) {
               <Surface character={character} color={hair} side={DoubleSide} />
             </mesh>
           )}
-          {/* Rosy cheeks. */}
+          {/* Rosy cheeks: see-through, or in the low-poly look solid in the skin and blush mixed, faceted. */}
           {!robot && id !== 'ninja' && (
             <mesh position={[side * r * 0.58, -r * 0.18, onFace(r * 0.58, -r * 0.18, -0.006)]} scale={[1, 0.7, 0.4]}>
-              <sphereGeometry args={[r * 0.17, 10, 8]} />
-              <meshStandardMaterial color="#f08c8c" transparent opacity={0.55} />
+              <sphereGeometry args={[r * 0.17, segments(character, 10, 6), segments(character, 8, 4)]} />
+              {lowPoly ? (
+                <Faceted color={`#${new Color(skin).lerp(new Color(BLUSH.color), BLUSH.opacity).getHexString()}`} />
+              ) : (
+                <meshStandardMaterial color={BLUSH.color} transparent opacity={BLUSH.opacity} />
+              )}
             </mesh>
           )}
         </group>
