@@ -17,7 +17,7 @@ import {
 } from './court';
 import { PEBBLE, Pebble } from './pebbles';
 import { DEFAULT_STAGE, GROUNDS, Ground, RollModel, STAGES } from './stages';
-import { STANDARD_STATS, Stats, deflectionFactor, hitFactor, inkastRollFactor } from './stats';
+import { STANDARD_STATS, Stats, deflectionFactor, hitFactor, inkastBite, inkastRollFactor } from './stats';
 
 const FIXED_STEP = 1 / 450; // Small step so a 22 m/s baton (THROW.maxSpeed) cannot tunnel through a 7 cm kubb.
 const MAX_SUBSTEPS = 20;
@@ -58,6 +58,8 @@ const INKAST_BOUNCE = 0.3;
 const INKAST_SPIN_FLOOR = 2;
 const INKAST_SPIN_RADIUS = 0.15;
 const INKAST_ANGULAR_DAMPING = 0.3;
+/** How fast, per second at full bite, backspin takes the tumble out of an inkast kubb once it has landed (issue #168). */
+const INKAST_BITE_RATE = 30;
 
 /** Wood striking stone: a little livelier than wood on wood, and it slips. */
 const STONE_CONTACT = { friction: 0.25, restitution: 0.35 } as const;
@@ -391,6 +393,9 @@ export class KubbWorld {
       const w = held.angularVelocity;
       const most = INKAST_SPIN_FLOOR + v.length() / INKAST_SPIN_RADIUS;
       if (w.length() > most) w.scale(most / w.length(), w);
+      // Backspin bites into the ground: the kubb stops turning instead of tumbling on in place.
+      const bite = inkastBite(this.thrower);
+      if (bite > 0) w.scale(Math.exp(-INKAST_BITE_RATE * bite * this.world.dt), w);
     }
     const speed = Math.hypot(v.x, v.z);
     if (speed === 0) return;
@@ -400,7 +405,7 @@ export class KubbWorld {
   }
 
   /**
-   * Backspin and the favorite ground (issues #87, #129): once the kubb thrown in has touched the ground, how far
+   * Backspin and the favorite ground (issues #87, #129, #168): once the kubb thrown in has touched the ground, how far
    * it travels over the ground on each physics step is stretched by the thrower's inkast roll factor, so it comes
    * to rest exactly `factor` as far from where it landed. Its speed and spin are left alone: scaling them instead
    * changes how a tumbling block lands on its corners, which swamps the factor.
