@@ -55,8 +55,15 @@ describe('a turn of batons', () => {
     expect(m.world.projectile).toBe(m.world.baton);
   });
 
-  test('aiming → flying → settled → aiming, one member per baton, then turnOver after six', () => {
+  test('aiming → flying → settled → aiming, one member per baton, then turnOver after the turn\'s batons', () => {
     const m = new Match();
+    // Turn 3, the first full turn of 6 after the 2-4 opening.
+    for (let t = 0; t < 2; t++) {
+      missOut(m);
+      m.nextTurn();
+    }
+    expect(m.rules.turnNumber).toBe(3);
+    expect(m.batonsThisTurn).toBe(BATONS_PER_TURN);
     for (let i = 0; i < BATONS_PER_TURN; i++) {
       expect(m.phase).toBe('aiming');
       expect(m.thrower).toBe(i);
@@ -74,6 +81,43 @@ describe('a turn of batons', () => {
     expect(m.phase).toBe('turnOver');
   });
 
+  test('2-4-6 (issue #169): 先手 throws 2 on turn 1, 後手 4 on turn 2, then 6 a turn, members one baton each in order', () => {
+    const m = new Match();
+    const turns: { turn: number; total: number; throwers: number[] }[] = [];
+    for (let t = 0; t < 4; t++) {
+      const total = m.batonsThisTurn;
+      const throwers: number[] = [];
+      while (m.phase === 'aiming' || m.phase === 'settled') {
+        if (m.phase === 'settled') m.nextThrow();
+        throwers.push(m.thrower);
+        throwWith(m);
+      }
+      expect(m.phase).toBe('turnOver');
+      expect(m.rules.batonsLeft).toBe(0);
+      turns.push({ turn: m.rules.turn, total, throwers });
+      m.nextTurn();
+    }
+    expect(turns).toEqual([
+      { turn: 0, total: 2, throwers: [0, 1] },
+      { turn: 1, total: 4, throwers: [0, 1, 2, 3] },
+      { turn: 0, total: 6, throwers: [0, 1, 2, 3, 4, 5] },
+      { turn: 1, total: 6, throwers: [0, 1, 2, 3, 4, 5] },
+    ]);
+  });
+
+  test('restart goes back to the 2-baton opening turn', () => {
+    const m = new Match();
+    for (let t = 0; t < 2; t++) {
+      missOut(m);
+      m.nextTurn();
+    }
+    expect(m.rules.batonsLeft).toBe(BATONS_PER_TURN);
+    m.restart();
+    expect(m.rules.turnNumber).toBe(1);
+    expect(m.batonsThisTurn).toBe(2);
+    expect(m.rules.batonsLeft).toBe(2);
+  });
+
   test('ignores calls out of order', () => {
     const m = new Match();
     m.settle();
@@ -82,7 +126,7 @@ describe('a turn of batons', () => {
     expect(m.phase).toBe('aiming');
     m.throw(INITIAL_AIM);
     m.throw(INITIAL_AIM);
-    expect(m.rules.batonsLeft).toBe(BATONS_PER_TURN);
+    expect(m.rules.batonsLeft).toBe(2);
     m.nextThrow();
     expect(m.phase).toBe('flying');
   });
@@ -257,7 +301,8 @@ describe('handing the turn over', () => {
       expect(m.throwing).toBe('baton');
       expect(m.thrower).toBe(0);
       expect(m.rules.kubbs.b0).toEqual({ half: 0, role: 'field' });
-      expect(m.rules.batonsLeft).toBe(BATONS_PER_TURN);
+      // 後手's first turn: 4 batons (2-4-6).
+      expect(m.rules.batonsLeft).toBe(4);
     });
 
     describe('thrown in by the team\'s best at inkast (issue #95)', () => {

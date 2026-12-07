@@ -3,7 +3,7 @@
 
 import { BATONS_PER_TURN } from './court';
 import type { Match, Position } from './Match';
-import { MatchState, newMatch, other, standingIn } from './rules';
+import { MatchState, OPENING_BATONS, newMatch, other, standingIn } from './rules';
 
 export interface Lesson {
   title: string;
@@ -17,7 +17,15 @@ export interface Lesson {
   reached: (match: Match) => boolean;
 }
 
-const opening = (): Position => ({ rules: newMatch(), moved: {}, off: [] });
+/**
+ * The opening field, as a full turn of BATONS_PER_TURN batons: the practice is not a match, so the short
+ * opening turns of the 2-4-6 rule (issue #169) do not apply. Every lesson's position starts from it.
+ */
+function practiceField(): MatchState {
+  return { ...newMatch(), turnNumber: OPENING_BATONS.length + 1, batonsLeft: BATONS_PER_TURN };
+}
+
+const opening = (): Position => ({ rules: practiceField(), moved: {}, off: [] });
 
 /** `rules` with the kubbs in `field` made field kubbs standing in `half`. */
 function withField(rules: MatchState, half: 0 | 1, field: readonly string[]): MatchState {
@@ -41,7 +49,7 @@ export const LESSONS: readonly Lesson[] = [
   },
   {
     title: 'クッブを倒そう',
-    line: `奥の線に並ぶ相手のクッブを狙います（1ターン${BATONS_PER_TURN}本）。投げる人のドラッグで立ち位置、右のボタンで射角を変えられます。`,
+    line: `奥の線に並ぶ相手のクッブを狙います（1ターン${BATONS_PER_TURN}本。試合の最初だけ先手${OPENING_BATONS[0]}本・後手${OPENING_BATONS[1]}本）。投げる人のドラッグで立ち位置、右のボタンで射角を変えられます。`,
     goal: 'クッブを1本倒す',
     position: opening,
     reached: (m) => m.rules.down.length > 0,
@@ -53,7 +61,7 @@ export const LESSONS: readonly Lesson[] = [
     // Two of the player's kubbs were felled last turn: they wait to be thrown into the opponent half.
     position: () => {
       const felled = ['a0', 'a1'];
-      return { rules: { ...withField(newMatch(), 1, felled), inkast: felled }, moved: {}, off: felled };
+      return { rules: { ...withField(practiceField(), 1, felled), inkast: felled }, moved: {}, off: felled };
     },
     reached: (m) => m.rules.inkast.length === 0,
   },
@@ -64,7 +72,7 @@ export const LESSONS: readonly Lesson[] = [
     // One kubb the player threw in stands in the opponent half; one of theirs, left standing in the
     // player's half, moves the throwing line up.
     position: () => {
-      const rules = withField(withField(newMatch(), 1, ['a2']), 0, ['b4']);
+      const rules = withField(withField(practiceField(), 1, ['a2']), 0, ['b4']);
       return { rules, moved: { a2: { x: 1.2, z: -1.6 }, b4: { x: -1.2, z: 2 } }, off: [] };
     },
     reached: (m) => fieldTargets(m).length === 0,
@@ -76,7 +84,7 @@ export const LESSONS: readonly Lesson[] = [
     // Every kubb in the opponent half is down already.
     position: () => {
       const cleared = ['b0', 'b1', 'b2', 'b3', 'b4'];
-      return { rules: { ...newMatch(), down: cleared }, moved: {}, off: cleared };
+      return { rules: { ...practiceField(), down: cleared }, moved: {}, off: cleared };
     },
     reached: (m) => m.rules.winner?.team === 0 && m.rules.winner.by === 'king',
   },

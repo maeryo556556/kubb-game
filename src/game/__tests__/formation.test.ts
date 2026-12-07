@@ -78,6 +78,15 @@ describe('reordering by dragging a slot', () => {
     const stats = squad.map((id) => CHARACTERS[id].stats);
     const m = new Match();
     m.setTeams({ 0: stats, 1: stats });
+    // Past the 2-4 opening, to team 0's first full turn of SQUAD_SIZE batons.
+    for (let t = 0; t < 2; t++) {
+      while (m.phase !== 'turnOver') {
+        if (m.phase === 'settled') m.nextThrow();
+        m.throw({ x: 0, yaw: 0, pitch: 0, power: 0 });
+        m.settle();
+      }
+      m.nextTurn();
+    }
     const throwers = [];
     for (let i = 0; i < SQUAD_SIZE; i++) {
       throwers.push(m.throwerStats);

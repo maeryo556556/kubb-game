@@ -40,10 +40,22 @@ export type Hit =
   /** Only baseline kubbs fell, and they were raised again because field kubbs still stood. */
   | { kind: 'restand' };
 
+/**
+ * Batons for each of the opening turns (issue #169): the 2-4-6 rule of the Japan Kubb Association's rules
+ * (4-1) and the US national rules. 先手 throws 2 on its first turn, 後手 4 on its first, then both throw
+ * BATONS_PER_TURN every turn.
+ */
+export const OPENING_BATONS: readonly number[] = [2, 4];
+
+/** How many batons the team to move throws on turn `turnNumber` (from 1). */
+export function batonsForTurn(turnNumber: number): number {
+  return OPENING_BATONS[turnNumber - 1] ?? BATONS_PER_TURN;
+}
+
 export function newMatch(): MatchState {
   const kubbs: Record<string, Kubb> = {};
   for (const p of PIECES) if (p.kind === 'kubb' && p.team !== null) kubbs[p.id] = { half: p.team, role: 'base' };
-  return { turn: 0, turnNumber: 1, kubbs, inkast: [], down: [], batonsLeft: BATONS_PER_TURN, winner: null };
+  return { turn: 0, turnNumber: 1, kubbs, inkast: [], down: [], batonsLeft: batonsForTurn(1), winner: null };
 }
 
 /** Kubbs standing in `team`'s half: not felled this turn and not waiting to be thrown in. */
@@ -127,7 +139,7 @@ export function endTurn(s: MatchState): MatchState {
     kubbs,
     inkast: s.down,
     down: [],
-    batonsLeft: BATONS_PER_TURN,
+    batonsLeft: batonsForTurn(s.turnNumber + 1),
     winner: null,
   };
 }

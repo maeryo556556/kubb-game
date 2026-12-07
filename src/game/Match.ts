@@ -1,10 +1,11 @@
-import { Aim, BATONS_PER_TURN, PLAYER_BASELINE_Z, Team, ThrowSpread, throwDistance } from './court';
+import { Aim, PLAYER_BASELINE_Z, Team, ThrowSpread, throwDistance } from './court';
 import { KubbWorld, Spot } from './KubbWorld';
 import { Pebble, scatterPebbles } from './pebbles';
 import {
   Falls,
   Hit,
   MatchState,
+  batonsForTurn,
   OUT_MARGIN,
   endTurn,
   inTargetHalf,
@@ -92,14 +93,19 @@ export class Match {
   }
 
   /**
-   * Which member of the team to move throws (0 to BATONS_PER_TURN - 1): the one about to throw, or the
-   * one who just did until the next throw is up. Members throw one baton each in order; every kubb is
-   * thrown in by the team's inkast specialist.
+   * Which member of the team to move throws (0 up to the turn's batons - 1): the one about to throw, or the
+   * one who just did until the next throw is up. Members throw one baton each in order, from the first, so on
+   * the short opening turns (2-4-6) only the first few throw; every kubb is thrown in by the team's inkast specialist.
    */
   get thrower(): number {
     if (this.throwing === 'inkast') return this.inkaster;
-    const thrown = BATONS_PER_TURN - this.rules.batonsLeft;
+    const thrown = this.batonsThisTurn - this.rules.batonsLeft;
     return this.phase === 'aiming' || this.phase === 'flying' ? thrown : thrown - 1;
+  }
+
+  /** How many batons the team to move throws this turn: 2, then 4, on the opening turns, then 6 (issue #169). */
+  get batonsThisTurn(): number {
+    return batonsForTurn(this.rules.turnNumber);
   }
 
   /** Who places a penalty kubb: the defending team, never the one that threw it (issue #114). */
