@@ -2,7 +2,7 @@ import { Color, DoubleSide, FrontSide } from 'three';
 
 import { Character, CharacterId } from '../../game/characters';
 import { AlienEyes } from './Alien';
-import { Faceted, Surface, isLowPoly, paintedIn, segments } from './lowPoly';
+import { Surface, isLowPoly, isSmooth, paintedIn, segments } from './lowPoly';
 import { KidPlaster } from './Kid';
 import { LumberjackBeard } from './Lumberjack';
 import { MamaLashes } from './Mama';
@@ -53,7 +53,8 @@ export function Hair({ character }: { character: Character }) {
         <sphereGeometry
           args={[r * 1.04, segments(character, 20, 8), segments(character, 12, 5), 0, Math.PI, 0, Math.PI * 0.72]}
         />
-        <Surface character={character} color={hair} side={DoubleSide} />
+        {/* Smooth, it is one-sided, to be drawn with the rest of the head; the head fills it. */}
+        <Surface character={character} color={hair} side={isSmooth(character) ? FrontSide : DoubleSide} />
       </mesh>
     </>
   );
@@ -96,12 +97,15 @@ export function Face({ character }: { character: Character }) {
               <Surface character={character} color={hair} side={lowPoly ? FrontSide : DoubleSide} />
             </mesh>
           )}
-          {/* Rosy cheeks: see-through, or in the low-poly look solid in the skin and blush mixed, faceted. */}
+          {/* Rosy cheeks: see-through, or in the low-poly look solid in the skin and blush mixed. */}
           {!NO_CHEEKS.includes(id) && (
             <mesh position={[side * r * 0.58, -r * 0.18, onFace(r * 0.58, -r * 0.18, -0.006)]} scale={[1, 0.7, 0.4]}>
               <sphereGeometry args={[r * 0.17, segments(character, 10, 6), segments(character, 8, 4)]} />
               {lowPoly ? (
-                <Faceted color={`#${new Color(skin).lerp(new Color(BLUSH.color), BLUSH.opacity).getHexString()}`} />
+                <Surface
+                  character={character}
+                  color={`#${new Color(skin).lerp(new Color(BLUSH.color), BLUSH.opacity).getHexString()}`}
+                />
               ) : (
                 <meshStandardMaterial color={BLUSH.color} transparent opacity={BLUSH.opacity} />
               )}
