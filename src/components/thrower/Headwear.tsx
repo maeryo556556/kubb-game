@@ -228,17 +228,14 @@ export function Headwear({ character }: { character: Character }) {
             <sphereGeometry args={[r * 1.07, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2]} />
             <meshStandardMaterial color={headwear} />
           </mesh>
-          <mesh position={[0, r * 0.55, -r * 0.92]} rotation-x={0.5}>
-            <torusGeometry args={[r * 0.18, r * 0.05, 6, 14]} />
-            <meshStandardMaterial color={trim} />
-          </mesh>
           <mesh position={[0, r * 0.15, -r * 1.05]}>
             <boxGeometry args={[r * 1.4, r * 0.08, r * 0.9]} />
             <meshStandardMaterial color={headwear} />
           </mesh>
+          {/* A plain crown with a button on top: no emblem on the front. */}
           <mesh position-y={r * 1.17}>
             <sphereGeometry args={[r * 0.12, 8, 6]} />
-            <meshStandardMaterial color={trim} />
+            <meshStandardMaterial color={headwear} />
           </mesh>
         </>
       );

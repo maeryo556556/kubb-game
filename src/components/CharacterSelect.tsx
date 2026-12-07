@@ -1,55 +1,49 @@
 import { Canvas, useFrame } from '@react-three/fiber/native';
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { GestureResponderEvent, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { Group } from 'three';
+import { Box3, Group, Vector3 } from 'three';
 
 import { Text } from './AppText';
 import { CHARACTER_LIST, CHARACTERS, Character, CharacterId, SQUAD_SIZE, Squad, fillSquad } from '../game/characters';
 import { dropSlot, moveMember, orderSlots, ratingLines, slotShift, statTags, toggleMember } from '../game/formation';
 import { Team } from '../game/rules';
 import { Stats } from '../game/stats';
+import { CELL, faceGrid, oneLineFontSize } from './faceGrid';
 import { THROW_KIND } from './ThrowKindBanner';
 import { NO_BROWSER_PAN } from './PullToThrow';
-import { ThrowerModel, ThrowerRig } from './ThrowerModel';
+import { ThrowerHead } from './ThrowerModel';
+import { HEAD } from './thrower/rig';
 import { Pressable } from './TapPressable';
 
-/** The focused character's throw: holding, then a throw and its follow-through. */
-const DEMO_PERIOD_S = 2.6;
-const DEMO_HOLD_S = 1.1;
-/** How long a card is held to show its ratings without picking or dropping it. */
+/** How long a face is held to show its ratings without picking or dropping it. */
 const LONG_PRESS_MS = 400;
-/** The widest the slots and the cards get, pixels, and the room the screen and the card's padding take. */
-const MAX_WIDTH = 336;
-const SIDE_ROOM = 56;
-const SLOT_GAP = 5;
-const SLOT_HEIGHT = 74;
-const CARD_GAP = 8;
-const COLUMNS = 3;
-/** Height of the name under a card's model, pixels. */
-const CARD_LABEL = 30;
+/** The widest the slots and the faces get, pixels, and the room the screen and the card's padding take. */
+const MAX_WIDTH = 360;
+const SIDE_ROOM = 44;
+const SLOT_GAP = 4;
+const SLOT_HEIGHT = 66;
+/** Height of everything on the screen but the faces (margins, title, slots, ratings, buttons, gaps), measured on web. */
+const CHROME_HEIGHT = 480;
 /** How far a slot moves before it is being dragged rather than tapped, pixels. */
 const TAP_SLOP = 6;
-/** Height of a thrower model with its headwear, metres: it fills most of its card. */
-const MODEL_HEIGHT = 1.75;
+/** The head fills this share of its icon's width; tall or wide headwear shrinks to fit inside FACE_FIT of it. */
+const FACE_SHARE = 0.55;
+const FACE_FIT = 0.92;
+/** Turned a little aside, a face shows its features and its headwear's shape. */
+const FACE_TURN = Math.PI + 0.35;
 
-/** Where the slots and the cards go on a screen `screenWidth` wide. */
-function layoutFor(screenWidth: number) {
-  const width = Math.min(MAX_WIDTH, screenWidth - SIDE_ROOM);
+/** Where the slots and the faces go on a screen `screen` in size. */
+function layoutFor(screen: { width: number; height: number }) {
+  const width = Math.min(MAX_WIDTH, screen.width - SIDE_ROOM);
   const slot = (width - SLOT_GAP * (SQUAD_SIZE - 1)) / SQUAD_SIZE;
-  const card = (width - CARD_GAP * (COLUMNS - 1)) / COLUMNS;
-  const model = card * 0.95;
-  const rows = Math.ceil(CHARACTER_LIST.length / COLUMNS);
-  const cardHeight = model + CARD_LABEL;
+  const grid = faceGrid(CHARACTER_LIST.length, width, screen.height - CHROME_HEIGHT);
   return {
     width,
     slot,
     slotPitch: slot + SLOT_GAP,
-    card,
-    model,
-    /** Pixels per metre in the cards' canvas. */
-    zoom: (model * 0.92) / MODEL_HEIGHT,
-    cardHeight,
-    gridHeight: rows * cardHeight + (rows - 1) * CARD_GAP,
+    grid,
+    /** Pixels per metre in the faces' canvas. */
+    zoom: (grid.icon * FACE_SHARE) / (HEAD.radius * 2),
   };
 }
 type Layout = ReturnType<typeof layoutFor>;
@@ -68,16 +62,16 @@ interface Props {
 
 /**
  * Each person in turn picks SQUAD_SIZE characters for their team (issue #159). The throwing order is the row of
- * slots at the top: a tapped card takes the first empty slot, a tapped slot or a picked card tapped again drops its
+ * slots at the top: a tapped face takes the first empty slot, a tapped slot or a picked face tapped again drops its
  * member, and a slot dragged sideways changes the order. The ratings of the character last tapped show at the bottom.
  */
 export function CharacterSelect({ pickers, teamName, teamColor, initial, onDone, onBack }: Props) {
   /** Squads of the teams that have finished picking, in `pickers` order. */
   const [done, setDone] = useState<Squad[]>(() => (initial ? pickers.slice(0, -1).map((t) => initial[t]) : []));
   const [squad, setSquad] = useState<CharacterId[]>(() => (initial ? [...initial[pickers[pickers.length - 1]]] : []));
-  /** Shown in the ratings panel and throwing on its card: the character last tapped. */
+  /** Shown in the ratings panel and turning its head in its icon: the character last tapped. */
   const [shown, setShown] = useState<CharacterId>(() => squad[0] ?? CHARACTER_LIST[0].id);
-  const layout = layoutFor(useWindowDimensions().width);
+  const layout = layoutFor(useWindowDimensions());
   const team = pickers[done.length];
   const color = teamColor[team];
   const full = squad.length === SQUAD_SIZE;
@@ -119,7 +113,7 @@ export function CharacterSelect({ pickers, teamName, teamColor, initial, onDone,
         onMove={(from, to) => setSquad(moveMember(squad, from, to))}
         onRemove={(i) => setSquad(toggleMember(squad, squad[i]))}
       />
-      <Cards squad={squad} focus={shown} color={color} layout={layout} onTap={toggle} onFocus={setShown} />
+      <Faces squad={squad} focus={shown} color={color} layout={layout} onTap={toggle} onFocus={setShown} />
       <StatsPanel character={CHARACTERS[shown]} picked={squad.includes(shown)} color={color} />
       <View style={styles.row}>
         <Pressable style={styles.button} onPress={back}>
@@ -220,7 +214,7 @@ function Slots({ squad, focus, color, layout, onFocus, onMove, onRemove }: Slots
             ]}
             accessibilityRole={c ? 'button' : undefined}
             accessibilityLabel={
-              c ? `${i + 1}番目 ${c.name}${member.inkaster ? ' インカスト担当' : ''}` : `${i + 1}番目 あき`
+              c ? `${i + 1}番目 ${c.name}${member.inkaster ? ' インカスト担当' : ''}` : `${i + 1}番目 空き`
             }
             accessibilityHint={c ? 'タップで外す・横ドラッグで投げる順番を入れ替え' : undefined}
             testID={`slot-${i}`}
@@ -233,8 +227,10 @@ function Slots({ squad, focus, color, layout, onFocus, onMove, onRemove }: Slots
             {c ? (
               <>
                 <View style={[styles.swatch, { backgroundColor: c.colors.body, borderColor: c.colors.headwear }]} />
-                {/* The longest name, やきゅうせんしゅ, takes a second line rather than being cut. */}
-                <Text style={styles.slotName} numberOfLines={2}>
+                <Text
+                  style={[styles.slotName, { fontSize: oneLineFontSize(c.name, layout.slot - 6, 10) }]}
+                  numberOfLines={1}
+                >
                   {c.name}
                 </Text>
                 {member.inkaster && (
@@ -244,7 +240,7 @@ function Slots({ squad, focus, color, layout, onFocus, onMove, onRemove }: Slots
                 )}
               </>
             ) : (
-              <Text style={styles.empty}>あき</Text>
+              <Text style={styles.empty}>空き</Text>
             )}
           </View>
         );
@@ -253,7 +249,7 @@ function Slots({ squad, focus, color, layout, onFocus, onMove, onRemove }: Slots
   );
 }
 
-interface CardsProps {
+interface FacesProps {
   squad: Squad;
   focus: CharacterId;
   color: string;
@@ -263,36 +259,38 @@ interface CardsProps {
 }
 
 /**
- * Every character as a large card with their 3D model, COLUMNS to a row. Tapping one picks it into the first empty
- * slot, or drops it if it is picked; holding one shows its ratings only. The models are all drawn in one canvas
- * under the cards, each where its card is, so that the screen holds a single 3D view.
+ * Every character as a face icon with their name, in a grid that takes more, smaller columns as the roster grows
+ * (see faceGrid). Tapping one picks it into the first empty slot, or drops it if it is picked; holding one shows its
+ * ratings only. The faces are the models' own heads, all drawn in one canvas under the icons, each where its icon is,
+ * so that the screen holds a single 3D view.
  */
-function Cards({ squad, focus, color, layout, onTap, onFocus }: CardsProps) {
+function Faces({ squad, focus, color, layout, onTap, onFocus }: FacesProps) {
   const full = squad.length === SQUAD_SIZE;
+  const { grid } = layout;
   return (
-    <View style={{ width: layout.width, height: layout.gridHeight }}>
+    <View style={{ width: layout.width, height: grid.height }}>
       <View style={styles.models}>
         <Canvas orthographic camera={{ position: [0, 0, 10], zoom: layout.zoom }}>
-          <ambientLight intensity={0.8} />
-          <directionalLight position={[-2, 4, 4]} intensity={1.4} />
+          <ambientLight intensity={0.9} />
+          <directionalLight position={[-2, 3, 4]} intensity={1.4} />
           {CHARACTER_LIST.map((c, i) => (
-            <CardModel key={c.id} character={c} at={modelSpot(i, layout)} active={c.id === focus} />
+            <FaceIcon
+              key={c.id}
+              character={c}
+              at={faceSpot(i, layout)}
+              fit={(grid.icon * FACE_FIT) / layout.zoom}
+              active={c.id === focus}
+            />
           ))}
         </Canvas>
       </View>
-      <View style={styles.cards}>
+      <View style={styles.faces}>
         {CHARACTER_LIST.map((c) => {
           const at = squad.indexOf(c.id);
           return (
             <Pressable
               key={c.id}
-              style={[
-                styles.choice,
-                { width: layout.card, height: layout.cardHeight },
-                c.id === focus && styles.focusedChoice,
-                at >= 0 && { borderColor: color },
-                at < 0 && full && styles.unavailable,
-              ]}
+              style={{ width: grid.icon }}
               onPress={() => onTap(c.id)}
               onLongPress={() => onFocus(c.id)}
               delayLongPress={LONG_PRESS_MS}
@@ -300,10 +298,27 @@ function Cards({ squad, focus, color, layout, onTap, onFocus }: CardsProps) {
               accessibilityHint={at >= 0 ? 'タップで外す' : '長押しで能力値だけ表示'}
               testID={`card-${c.id}`}
             >
-              <Text style={[styles.choiceText, at < 0 && full && styles.unavailableText]} numberOfLines={2}>
+              <View
+                style={[
+                  styles.icon,
+                  { height: grid.icon },
+                  c.id === focus && styles.focusedIcon,
+                  at >= 0 && { borderColor: color },
+                  at < 0 && full && styles.unavailable,
+                ]}
+              >
+                {at >= 0 && <Text style={[styles.badge, { backgroundColor: color }]}>{at + 1}</Text>}
+              </View>
+              <Text
+                style={[
+                  styles.faceName,
+                  { fontSize: oneLineFontSize(c.name, grid.icon, 11) },
+                  at < 0 && full && styles.unavailableText,
+                ]}
+                numberOfLines={1}
+              >
                 {c.name}
               </Text>
-              {at >= 0 && <Text style={[styles.badge, { backgroundColor: color }]}>{at + 1}</Text>}
             </Pressable>
           );
         })}
@@ -312,45 +327,55 @@ function Cards({ squad, focus, color, layout, onTap, onFocus }: CardsProps) {
   );
 }
 
-/** Where the feet of the model on card `i` go in the canvas, in the units its camera draws, origin at the centre. */
-function modelSpot(i: number, layout: Layout): [number, number] {
-  const { zoom } = layout;
-  const col = i % COLUMNS;
-  const row = Math.floor(i / COLUMNS);
-  const x = col * (layout.card + CARD_GAP) + layout.card / 2;
-  const feet = row * (layout.cardHeight + CARD_GAP) + layout.model * 0.97;
-  return [(x - layout.width / 2) / zoom, (layout.gridHeight / 2 - feet) / zoom];
+/** Where the middle of icon `i` is in the canvas, in the units its camera draws, origin at the centre. */
+function faceSpot(i: number, layout: Layout): [number, number] {
+  const { zoom, grid } = layout;
+  const col = i % grid.columns;
+  const row = Math.floor(i / grid.columns);
+  const x = col * (grid.icon + CELL.gap) + grid.icon / 2;
+  const y = row * (grid.icon + CELL.label + CELL.gap) + grid.icon / 2;
+  return [(x - layout.width / 2) / zoom, (grid.height / 2 - y) / zoom];
 }
 
-/** A character turned three quarters towards the camera; the focused one sways and throws now and then. */
-function CardModel({ character, at, active }: { character: Character; at: [number, number]; active: boolean }) {
+/**
+ * A character's head at `at`, centred on its headwear and all, shrunk only if wider or taller than `fit` metres
+ * (a chef's hat, a farmer's brim). The focused one turns its head from side to side.
+ */
+function FaceIcon({ character, at, fit, active }: { character: Character; at: [number, number]; fit: number; active: boolean }) {
+  const frame = useRef<Group>(null);
   const spin = useRef<Group>(null);
-  const rig = useRef<ThrowerRig>(null);
+  useLayoutEffect(() => {
+    const g = frame.current!;
+    g.scale.setScalar(1);
+    g.position.set(0, 0, 0);
+    g.parent!.updateWorldMatrix(true, true);
+    const box = new Box3().setFromObject(g);
+    const size = box.getSize(new Vector3());
+    const centre = box.getCenter(new Vector3()).sub(g.parent!.getWorldPosition(new Vector3()));
+    const scale = Math.min(1, fit / size.x, fit / size.y);
+    g.scale.setScalar(scale);
+    g.position.set(-centre.x * scale, -centre.y * scale, 0);
+  }, [character, fit]);
   const was = useRef(active);
   useFrame(({ clock }) => {
-    const t = clock.elapsedTime;
-    if (active) {
-      if (spin.current) spin.current.rotation.y = Math.PI + 0.5 + Math.sin(t * 0.6) * 0.5;
-      const phase = t % DEMO_PERIOD_S;
-      rig.current?.pose(0, phase < DEMO_HOLD_S ? null : phase - DEMO_HOLD_S);
-    } else if (was.current) {
-      // Back to standing still, holding the baton, once no longer focused.
-      if (spin.current) spin.current.rotation.y = Math.PI + 0.5;
-      rig.current?.pose(0, null);
-    }
+    if (!spin.current) return;
+    if (active) spin.current.rotation.y = FACE_TURN + Math.sin(clock.elapsedTime * 1.2) * 0.35;
+    else if (was.current) spin.current.rotation.y = FACE_TURN;
     was.current = active;
   });
   return (
     <group position={[at[0], at[1], 0]}>
-      {/* Models face -Z; turned about, and a little aside, they face the camera three quarters on. */}
-      <group ref={spin} rotation-y={Math.PI + 0.5}>
-        <ThrowerModel character={character} rig={rig} />
+      <group ref={frame}>
+        {/* Models face -Z; turned about, the face looks at the camera. */}
+        <group ref={spin} rotation-y={FACE_TURN}>
+          <ThrowerHead character={character} />
+        </group>
       </group>
     </group>
   );
 }
 
-/** The ratings of the character last tapped, large, under the cards. */
+/** The ratings of the character last tapped, large, under the faces. */
 function StatsPanel({ character, picked, color }: { character: Character; picked: boolean; color: string }) {
   return (
     <View style={styles.panel}>
@@ -398,14 +423,14 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: 'rgba(20,20,20,0.85)',
     borderRadius: 16,
-    paddingHorizontal: 16,
-    paddingVertical: 18,
+    paddingHorizontal: 10,
+    paddingVertical: 12,
     alignItems: 'center',
-    gap: 10,
-    maxWidth: MAX_WIDTH + 32,
+    gap: 8,
+    maxWidth: MAX_WIDTH + 20,
   },
-  title: { color: '#fff', fontSize: 22 },
-  sub: { color: '#fff', fontSize: 12, textAlign: 'center' },
+  title: { color: '#fff', fontSize: 20 },
+  sub: { color: '#fff', fontSize: 11, textAlign: 'center' },
   slots: { flexDirection: 'row', gap: SLOT_GAP },
   slot: {
     alignItems: 'center',
@@ -435,11 +460,11 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     textAlign: 'center',
   },
-  slotName: { color: '#fff', fontSize: 9, textAlign: 'center', alignSelf: 'stretch', userSelect: 'none' },
-  empty: { color: 'rgba(255,255,255,0.5)', fontSize: 12, marginTop: 8, userSelect: 'none' },
+  slotName: { color: '#fff', textAlign: 'center', alignSelf: 'stretch', userSelect: 'none' },
+  empty: { color: 'rgba(255,255,255,0.5)', fontSize: 12, marginTop: 6, userSelect: 'none' },
   inkastTag: {
     position: 'absolute',
-    bottom: -7,
+    bottom: -10,
     color: '#fff',
     fontSize: 8,
     lineHeight: 12,
@@ -451,29 +476,27 @@ const styles = StyleSheet.create({
   },
   swatch: { width: 18, height: 18, borderRadius: 9, borderWidth: 3 },
   models: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, pointerEvents: 'none' },
-  cards: { flexDirection: 'row', flexWrap: 'wrap', gap: CARD_GAP },
-  choice: {
-    justifyContent: 'flex-end',
-    paddingBottom: 4,
+  faces: { flexDirection: 'row', flexWrap: 'wrap', gap: CELL.gap },
+  icon: {
     borderRadius: 12,
     borderWidth: 2,
     borderColor: 'rgba(255,255,255,0.1)',
   },
-  focusedChoice: { backgroundColor: 'rgba(255,255,255,0.07)' },
-  choiceText: { color: '#fff', fontSize: 11, textAlign: 'center', lineHeight: 13 },
-  // The model shows through the card from the canvas under it, so a shade over it dims both.
+  focusedIcon: { backgroundColor: 'rgba(255,255,255,0.07)' },
+  faceName: { color: '#fff', height: CELL.label, lineHeight: CELL.label, textAlign: 'center', userSelect: 'none' },
+  // The face shows through the icon from the canvas under it, so a shade over it dims both.
   unavailable: { backgroundColor: 'rgba(20,20,20,0.6)' },
   unavailableText: { opacity: 0.5 },
   badge: {
     position: 'absolute',
-    top: 4,
-    left: 4,
+    top: 2,
+    left: 2,
     color: '#fff',
-    fontSize: 12,
-    width: 20,
-    height: 20,
-    lineHeight: 20,
-    borderRadius: 10,
+    fontSize: 11,
+    width: 18,
+    height: 18,
+    lineHeight: 18,
+    borderRadius: 9,
     overflow: 'hidden',
     textAlign: 'center',
   },

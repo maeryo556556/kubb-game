@@ -204,7 +204,7 @@ export function ThrowerModel({ character, rig }: Props) {
             <Arm character={character} side={1} />
           </group>
           <group position-y={HEAD.y}>
-            <Head character={character} />
+            <ThrowerHead character={character} />
           </group>
         </group>
       </group>
@@ -270,7 +270,8 @@ function Arm({ character, side }: { character: Character; side: -1 | 1 }) {
   );
 }
 
-function Head({ character }: { character: Character }) {
+/** A thrower's head with its face, hair and headwear, centred on the head: the model's own, also drawn alone as an icon. */
+export function ThrowerHead({ character }: { character: Character }) {
   const { skin } = character.colors;
   const r = HEAD.radius;
   return (
