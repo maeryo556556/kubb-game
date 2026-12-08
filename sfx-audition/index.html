@@ -24,21 +24,22 @@
   .label { font-weight: 600; font-size: 0.95rem; }
   .meta { color: var(--muted); word-break: break-all; }
   .badge { display: inline-block; font-size: 0.75rem; border-radius: 4px; padding: 0 6px; margin-left: 4px; }
-  .badge.ng { background: var(--warn-bg); color: var(--warn); border: 1px solid #e6c48a; }
   .badge.ok { background: #e7f3ec; color: var(--accent); border: 1px solid #b6d8c4; }
+  .badge.ng { background: var(--warn-bg); color: var(--warn); border: 1px solid #e6c48a; }
   .empty { color: var(--muted); font-size: 0.85rem; padding: 8px 0; }
+  a.listen { flex: none; width: 56px; height: 56px; border-radius: 50%; background: var(--accent); color: #fff; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 0.65rem; line-height: 1.2; text-decoration: none; }
   a { color: var(--accent); }
 </style>
 </head>
 <body>
 <header>
   <h1>効果音 試聴ページ</h1>
-  <p class="lead">Issue #211 フェーズ1：ゲームの効果音を実録のフリー音源に差し替えるための聴き比べ用ページです。灰色のボタンが現行の合成音、緑のボタンが候補です。各音の採用候補を Issue #211 にコメントしてください。</p>
+  <p class="lead">Issue #211 フェーズ1：ゲームの効果音を実録のフリー音源に差し替えるための聴き比べ用ページです。灰色のボタンをタップすると現行の合成音が鳴ります。候補は「配布元で試聴」から配布元のページで聴けます。各音の採用候補を Issue #211 にコメントしてください。</p>
   <div class="notice">
     <strong>OtoLogic の候補について：</strong>OtoLogic（otologic.jp）は作業環境からの自動ダウンロードができなかったため（Cloudflare のボット確認で拒否）、このページにはまだ OtoLogic の候補がありません。詳しくは <a href="LEDGER.md">LEDGER.md</a> を参照してください。
   </div>
   <div class="notice">
-    <strong>再配布禁止の素材について：</strong>「再配布禁止」の印がある候補は、配布元の規約で音素材そのものの二次配布が禁止されています。このページのファイルは試聴のためだけに置いており、ダウンロード・転用はできません。素材を使う場合は配布元のページから規約に従って入手してください。
+    <strong>候補は配布元ページへのリンクのみです：</strong>候補のポケットサウンドは規約で音素材そのものの二次配布と音素材への直リンクが禁止されているため、このリポジトリには音声ファイルを置いていません。「配布元で試聴」から配布元のページを開き、そのページのプレイヤーで聴いてください。効果音ラボは robots.txt で AI エージェントによる音声ファイルの取得を拒否しているため、候補を集めていません。
   </div>
 </header>
 <main id="list"></main>
@@ -68,29 +69,42 @@
     return node;
   }
 
-  function row(src, isCurrent, label, lines, badge) {
-    const button = el('button', { className: 'play' + (isCurrent ? ' current' : ''), textContent: '▶', ariaLabel: label + 'を再生' });
-    button.addEventListener('click', () => play(button, src));
+  function row(control, label, lines, badge) {
     const title = el('div', { className: 'label', textContent: label });
     if (badge) title.append(badge);
-    return el('div', { className: 'row' }, [button, el('div', { className: 'info' }, [title, ...lines])]);
+    return el('div', { className: 'row' }, [control, el('div', { className: 'info' }, [title, ...lines])]);
+  }
+
+  function playButton(src, label) {
+    const button = el('button', { className: 'play' + (src.startsWith('audio/current/') ? ' current' : ''), textContent: '▶', ariaLabel: label + 'を再生' });
+    button.addEventListener('click', () => play(button, src));
+    return button;
   }
 
   const list = document.getElementById('list');
   for (const group of SFX) {
     const section = el('section', {}, [el('h2', { textContent: group.title }), el('p', { className: 'scene', textContent: group.scene })]);
     if (group.current) {
-      section.append(row('audio/current/' + group.current + '.mp3', true, '現行（合成音）',
+      section.append(row(playButton('audio/current/' + group.current + '.mp3', '現行の合成音'), '現行（合成音）',
         [el('div', { className: 'meta', textContent: 'assets/sounds/' + group.current + '.wav（src/audio/synth.ts の ' + group.current + '()）' })]));
+    } else {
+      section.append(el('div', { className: 'empty', textContent: '現行：音なし' }));
     }
-    if (group.candidates.length === 0) section.append(el('div', { className: 'empty', textContent: '候補なし（LEDGER.md 参照）' }));
+    if (group.candidates.length < 2) {
+      section.append(el('div', { className: 'empty', textContent: (group.candidates.length === 0 ? '候補なし' : '候補不足') + '／要手動取得（OtoLogic 等。LEDGER.md 参照）' }));
+    }
     group.candidates.forEach((c, i) => {
-      const badge = el('span', { className: 'badge ' + (c.redistribution ? 'ok' : 'ng'), textContent: c.redistribution ? '再配布可' : '再配布禁止' });
-      const page = el('a', { href: c.url, target: '_blank', rel: 'noopener', textContent: c.url });
-      section.append(row(c.file, false, '候補' + (i + 1) + '：' + c.title, [
+      // 再配布可の音源（OtoLogic など）だけがファイルを同梱し、ここで鳴る。それ以外は配布元のページで聴く。
+      const listen = c.file
+        ? playButton(c.file, c.title)
+        : el('a', { className: 'listen', href: c.url, target: '_blank', rel: 'noopener', textContent: '配布元で試聴' });
+      const badge = c.file
+        ? el('span', { className: 'badge ok', textContent: '再配布可' })
+        : el('span', { className: 'badge ng', textContent: '再配布禁止・リンクのみ' });
+      section.append(row(listen, '候補' + (i + 1) + '：' + c.title, [
         el('div', { className: 'meta', textContent: '配布元：' + c.source + ' ／ ライセンス：' + c.license }),
-        el('div', { className: 'meta', textContent: '元のファイル名：' + c.original + ' ／ 切り出し：' + c.trim }),
-        el('div', { className: 'meta' }, ['出典：', page]),
+        el('div', { className: 'meta', textContent: '元のファイル名：' + c.original + (c.file ? '' : '（ファイルは同梱していません）') }),
+        el('div', { className: 'meta' }, ['出典：', el('a', { href: c.url, target: '_blank', rel: 'noopener', textContent: c.url })]),
       ], badge));
     });
     list.append(section);

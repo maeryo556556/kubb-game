@@ -26,6 +26,8 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npx expo export --platform web
+      # Issue #211: the sound-effect audition page, served at /kubb-game/sfx-audition/.
+      - run: cp -r sfx-audition dist/sfx-audition
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
