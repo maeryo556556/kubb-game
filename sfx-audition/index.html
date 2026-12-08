@@ -34,12 +34,12 @@
 <body>
 <header>
   <h1>効果音 試聴ページ</h1>
-  <p class="lead">Issue #211 フェーズ1：ゲームの効果音を実録のフリー音源に差し替えるための聴き比べ用ページです。灰色のボタンをタップすると現行の合成音が鳴ります。候補は「配布元で試聴」から配布元のページで聴けます。各音の採用候補を Issue #211 にコメントしてください。</p>
+  <p class="lead">Issue #211 フェーズ1：ゲームの効果音を実録のフリー音源に差し替えるための聴き比べ用ページです。灰色のボタンをタップすると現行の合成音が鳴ります。OtoLogic の候補は緑のボタンでその場で鳴り、ポケットサウンドの候補は「配布元で試聴」から配布元のページで聴けます。各音の採用候補を Issue #211 にコメントしてください。</p>
   <div class="notice">
-    <strong>OtoLogic の候補について：</strong>OtoLogic（otologic.jp）は作業環境からの自動ダウンロードができなかったため（Cloudflare のボット確認で拒否）、このページにはまだ OtoLogic の候補がありません。詳しくは <a href="LEDGER.md">LEDGER.md</a> を参照してください。
+    <strong>OtoLogic の候補について：</strong>OtoLogic（otologic.jp、CC BY 4.0）の候補は音声ファイルを同梱しているので、緑のボタンでこのページで直接再生できます。クレジット表記：OtoLogic（CC BY 4.0）。転がる音は OtoLogic に適した素材がなかったため、候補はありません。
   </div>
   <div class="notice">
-    <strong>候補は配布元ページへのリンクのみです：</strong>候補のポケットサウンドは規約で音素材そのものの二次配布と音素材への直リンクが禁止されているため、このリポジトリには音声ファイルを置いていません。「配布元で試聴」から配布元のページを開き、そのページのプレイヤーで聴いてください。効果音ラボは robots.txt で AI エージェントによる音声ファイルの取得を拒否しているため、候補を集めていません。
+    <strong>ポケットサウンドの候補は配布元ページへのリンクのみです：</strong>ポケットサウンドは規約で音素材そのものの二次配布と音素材への直リンクが禁止されているため、このリポジトリには音声ファイルを置いていません。「配布元で試聴」から配布元のページを開き、そのページのプレイヤーで聴いてください。効果音ラボは robots.txt で AI エージェントによる音声ファイルの取得を拒否しているため、候補を集めていません。
   </div>
 </header>
 <main id="list"></main>
@@ -91,7 +91,7 @@
       section.append(el('div', { className: 'empty', textContent: '現行：音なし' }));
     }
     if (group.candidates.length < 2) {
-      section.append(el('div', { className: 'empty', textContent: (group.candidates.length === 0 ? '候補なし' : '候補不足') + '／要手動取得（OtoLogic 等。LEDGER.md 参照）' }));
+      section.append(el('div', { className: 'empty', textContent: group.note || (group.candidates.length === 0 ? '候補なし' : '候補不足') + '／要手動取得（LEDGER.md 参照）' }));
     }
     group.candidates.forEach((c, i) => {
       // 再配布可の音源（OtoLogic など）だけがファイルを同梱し、ここで鳴る。それ以外は配布元のページで聴く。
