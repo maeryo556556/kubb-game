@@ -57,12 +57,45 @@ def aim(at, direction, roll=0.0, scale=(1, 1, 1)):
 # ---- Shapes, in the game's frame: (vertices, faces) ------------------------------------------------------------------
 
 
-def lathe(profile, sides, sx=1.0, sz=1.0, warp=None, phase=0.0):
+def rounded(profile, steps):
+    """
+    `profile`, a list of (y, radius), with `steps` points to each span in place of one: a smooth (centripetal
+    Catmull-Rom) curve through its points, so a lathe through it has no rings of steps and its corners come out
+    softly rounded, like a bevel. Its ends stay where they are, so a pole stays a pole.
+    """
+    if steps <= 1:
+        return profile
+    pts = [v((y, r, 0)) for y, r in profile]
+    pts = [p for i, p in enumerate(pts) if i == 0 or (p - pts[i - 1]).length > 1e-9]
+    if len(pts) < 3:
+        return [(p.x, p.y) for p in pts]
+    ext = [2 * pts[0] - pts[1]] + pts + [2 * pts[-1] - pts[-2]]
+    out = [(pts[0].x, pts[0].y)]
+    for i in range(1, len(ext) - 2):
+        p0, p1, p2, p3 = ext[i - 1], ext[i], ext[i + 1], ext[i + 2]
+        t1 = (p1 - p0).length ** 0.5
+        t2 = t1 + (p2 - p1).length ** 0.5
+        t3 = t2 + (p3 - p2).length ** 0.5
+        for k in range(1, steps + 1):
+            t = t1 + (t2 - t1) * k / steps
+            a1 = (t1 - t) / t1 * p0 + t / t1 * p1
+            a2 = (t2 - t) / (t2 - t1) * p1 + (t - t1) / (t2 - t1) * p2
+            a3 = (t3 - t) / (t3 - t2) * p2 + (t - t2) / (t3 - t2) * p3
+            b1 = (t2 - t) / t2 * a1 + t / t2 * a2
+            b2 = (t3 - t) / (t3 - t1) * a2 + (t - t1) / (t3 - t1) * a3
+            c = (t2 - t) / (t2 - t1) * b1 + (t - t1) / (t2 - t1) * b2
+            # Only the ends may close to a pole: a radius the curve dips to zero between them stays just open.
+            out.append((p2.x, p2.y) if k == steps else (c.x, max(c.y, 1e-3)))
+    return out
+
+
+def lathe(profile, sides, sx=1.0, sz=1.0, warp=None, phase=0.0, steps=1):
     """
     A surface of revolution about Y through `profile`, a list of (y, radius) from bottom to top. A radius of 0 at
     either end closes it at a single pole. The section is stretched by `sx` across and `sz` front to back; `warp`
-    moves each vertex after.
+    moves each vertex after. With `steps` above 1 the profile is a smooth curve through its points (see `rounded`).
     """
+    profile = rounded(profile, steps)
     verts, faces, rings = [], [], []
     for y, r in profile:
         if r <= 0:
@@ -246,20 +279,27 @@ def material(color, metal=False):
 
 
 class Part:
-    """One joint's mesh, in the joint's frame: shapes are placed in the model's frame and moved to the joint's."""
+    """
+    One joint's mesh, in the joint's frame: shapes are placed in the model's frame and moved to the joint's. Edges
+    sharper than `sharp` are shaded as hard edges unless a shape says otherwise.
+    """
 
-    def __init__(self, name, joint):
+    def __init__(self, name, joint, sharp=math.radians(50)):
         self.name = name
+        self.sharp = sharp
         self.joint = v(joint)
         self.bm = bmesh.new()
         self.materials = []
 
-    def add(self, shape, color, at=Matrix(), smooth=True, metal=False, sharp=math.radians(50), paint=None):
+    def add(self, shape, color, at=Matrix(), smooth=True, metal=False, sharp=None, paint=None, bevel=0.0):
         """
-        Adds `shape` placed by `at`: smooth-shaded but for edges sharper than `sharp`, or faceted if not `smooth`.
-        `paint`, if given, colors each face by where its middle is (in the model's frame): it returns a color, or None
-        for `color`.
+        Adds `shape` placed by `at`: smooth-shaded but for edges sharper than `sharp` (by default the part's own), or
+        faceted if not `smooth`.
+        `bevel`, if given, rounds those sharp edges off that wide (in the shape's own size) before shading, so that
+        they catch the light softly instead of as a hard line. `paint`, if given, colors each face by where its middle
+        is (in the model's frame): it returns a color, or None for `color`.
         """
+        sharp = self.sharp if sharp is None else sharp
         verts, faces = shape
         tmp = bmesh.new()
         bv = [tmp.verts.new(p) for p in verts]
@@ -274,6 +314,13 @@ class Part:
         bmesh.ops.delete(tmp, geom=[e for e in tmp.edges if not e.link_faces], context='EDGES')
         bmesh.ops.delete(tmp, geom=[p for p in tmp.verts if not p.link_faces], context='VERTS')
         bmesh.ops.recalc_face_normals(tmp, faces=tmp.faces)
+        if bevel > 0:
+            tmp.normal_update()
+            edges = [e for e in tmp.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) > sharp]
+            if edges:
+                bmesh.ops.bevel(tmp, geom=edges, offset=bevel, offset_type='OFFSET', segments=2, profile=0.5,
+                                affect='EDGES', clamp_overlap=True)
+                bmesh.ops.recalc_face_normals(tmp, faces=tmp.faces)
         painted = [paint(at @ f.calc_center_median()) if paint else None for f in tmp.faces]
         bmesh.ops.transform(tmp, matrix=Matrix.Translation(-self.joint) @ at, verts=tmp.verts)
         if at.determinant() < 0:

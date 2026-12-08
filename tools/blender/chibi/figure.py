@@ -21,6 +21,7 @@ REPO = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 EYE = '#1e1712'
 WHITE = '#ffffff'
 MOUTH = '#8a3a30'
+SOFT = math.radians(80)
 
 
 @dataclass(frozen=True)
@@ -74,7 +75,11 @@ class Figure:
         return {'grip_l': (-sx, self.grip_y, sz), 'grip_r': (sx, self.grip_y, sz)}
 
     def part(self, name):
-        return Part(name, self.joints()[name])
+        """
+        The part on joint `name`. Its shapes are smooth by angle up to 80 degrees: round body parts, even squashed or
+        few-sided ones, shade smoothly all over, and only true corners (a box's, a disc's rim) stay hard.
+        """
+        return Part(name, self.joints()[name], sharp=SOFT)
 
     # ---- The face's surface ----
 
@@ -116,14 +121,14 @@ def skull(f, p, skin):
         t = q.y / f.hy
         return v((q.x * f.cheek(t), q.y, q.z * (1 + 0.03 * math.exp(-((t + 0.2) / 0.5) ** 2)))) + v(f.head)
 
-    verts, faces = ellipsoid(f.hx, f.hy, f.hz, 32, 20)
+    verts, faces = ellipsoid(f.hx, f.hy, f.hz, 40, 26)
     p.add(([warp(q) for q in verts], faces), skin)
 
 
 def ears(f, p, skin, y=-0.03, size=1.0):
     for s in (-1, 1):
         at = v((s * f.hx * 0.98, f.head[1] + y, f.head[2] + 0.01))
-        p.add(ellipsoid(0.03 * size, 0.045 * size, 0.034 * size, 10, 6), skin, place(at, rot=(0, -0.3 * s, 0.15 * s)))
+        p.add(ellipsoid(0.03 * size, 0.045 * size, 0.034 * size, 14, 10), skin, place(at, rot=(0, -0.3 * s, 0.15 * s)))
 
 
 def eyes(f, p, x=0.085, y=-0.012, size=1.0):
@@ -243,15 +248,20 @@ def panel(surface, us, vs, thick, color, p, smooth=True, paint=None):
 # ---- Limbs ---------------------------------------------------------------------------------------------------------
 
 
-def turned(profile, joint, sides, color, p, sx=1.0, sz=1.0, warp=None, phase=0.0, smooth=True, paint=None):
-    """A lathe through `profile` (heights relative to `joint`, radii) round the vertical through `joint`."""
+def turned(profile, joint, sides, color, p, sx=1.0, sz=1.0, warp=None, phase=0.0, smooth=True, paint=None, steps=2):
+    """
+    A lathe through `profile` (heights relative to `joint`, radii) round the vertical through `joint`. Limbs are
+    rounded: the profile is a smooth curve with `steps` rows to each of its spans (see kit.rounded), so muscles and
+    joints swell without rings of steps and the ends are softly rounded off.
+    """
     jx, jy, jz = joint
 
     def move(q):
         q = q + v((jx, 0, jz))
         return warp(q) if warp else q
 
-    p.add(lathe([(jy + y, r) for y, r in profile], sides, sx=sx, sz=sz, warp=move, phase=phase), color, smooth=smooth, paint=paint)
+    p.add(lathe([(jy + y, r) for y, r in profile], sides, sx=sx, sz=sz, warp=move, phase=phase, steps=steps), color,
+          smooth=smooth, paint=paint)
 
 
 def fist(p, grip, s, skin, size=1.0):
@@ -267,24 +277,24 @@ def fist(p, grip, s, skin, size=1.0):
     def at(x, y, z):
         return grip + v((x * s * k, y * k, z * k))
 
-    p.add(ellipsoid(0.05 * k, 0.056 * k, 0.05 * k, 14, 10, squash=2.4), skin, place(at(0.006, 0.006, 0.002)))
+    p.add(ellipsoid(0.05 * k, 0.056 * k, 0.05 * k, 18, 12, squash=2.4), skin, place(at(0.006, 0.006, 0.002)))
     # The fingers, front to back, each tilted so its tip end (the inside) rises into the palm.
     for x, y, z, rx, ry in ((-0.002, -0.036, -0.032, 0.037, 0.02), (0.0, -0.042, -0.01, 0.037, 0.019),
                             (0.0, -0.041, 0.012, 0.035, 0.018), (0.002, -0.036, 0.032, 0.03, 0.016)):
-        p.add(ellipsoid(rx * k, ry * k, 0.0145 * k, 10, 6), skin, place(at(x, y, z), rot=(0, 0, -0.3 * s)))
+        p.add(ellipsoid(rx * k, ry * k, 0.0145 * k, 12, 8), skin, place(at(x, y, z), rot=(0, 0, -0.3 * s)))
     # The thumb's mound on the inside, and the thumb across the front.
-    p.add(ellipsoid(0.022 * k, 0.03 * k, 0.026 * k, 8, 6), skin, place(at(-0.036, 0.01, -0.018), rot=(0.3, 0, 0)))
-    thumb = curve([at(-0.042, 0.018, -0.004), at(-0.038, 0.004, -0.04), at(-0.008, -0.008, -0.056), at(0.018, -0.015, -0.05)], 6)
-    p.add(tube(thumb, [r * k for r in (0.02, 0.021, 0.02, 0.018, 0.015, 0.012)], 8), skin)
+    p.add(ellipsoid(0.022 * k, 0.03 * k, 0.026 * k, 14, 10), skin, place(at(-0.036, 0.01, -0.018), rot=(0.3, 0, 0)))
+    thumb = curve([at(-0.042, 0.018, -0.004), at(-0.038, 0.004, -0.04), at(-0.008, -0.008, -0.056), at(0.018, -0.015, -0.05)], 9)
+    p.add(tube(thumb, [r * k for r in (0.02, 0.0205, 0.021, 0.0205, 0.02, 0.019, 0.017, 0.0145, 0.012)], 10), skin)
 
 
 def shoe(p, x, color, sole, size=1.0, toe=0.115, height=0.06, cuff=None):
     """A chunky round-toed shoe under the ankle at `x`, its sole darker; `cuff` the color of a top round the ankle."""
     k = size
-    p.add(ellipsoid(0.068 * k, height * k, toe * k, 12, 8, squash=2.4), color, place((x, height * 0.9 * k, -0.035 * k)))
-    p.add(ellipsoid(0.07 * k, 0.018 * k, (toe + 0.003) * k, 12, 4, squash=3.0), sole, place((x, 0.014 * k, -0.035 * k)), smooth=False)
+    p.add(ellipsoid(0.068 * k, height * k, toe * k, 18, 12, squash=2.4), color, place((x, height * 0.9 * k, -0.035 * k)))
+    p.add(ellipsoid(0.07 * k, 0.018 * k, (toe + 0.003) * k, 18, 6, squash=3.0), sole, place((x, 0.014 * k, -0.035 * k)))
     if cuff:
-        p.add(ring(0.058 * k, 0.014 * k, 5, 10), cuff, place((x, height * 1.6 * k, 0.0)))
+        p.add(ring(0.058 * k, 0.014 * k, 8, 18), cuff, place((x, height * 1.6 * k, 0.0)))
 
 
 # ---- The whole model -----------------------------------------------------------------------------------------------

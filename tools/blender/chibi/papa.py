@@ -81,7 +81,7 @@ def hair(p):
     cap(F, p, HAIR, hairline, tilt=0.3, grow=thickness, thick=0.04, sides=48, rows=14)
     # Short sideburns in front of the ears.
     for s in (-1, 1):
-        p.add(ellipsoid(0.02, 0.04, 0.03, 8, 6), HAIR, place(HEAD + v((s * 0.235, -0.0, -0.05)), rot=(0, 0, 0.1 * s)))
+        p.add(ellipsoid(0.02, 0.04, 0.03, 12, 8), HAIR, place(HEAD + v((s * 0.235, -0.0, -0.05)), rot=(0, 0, 0.1 * s)))
 
 
 def glasses(p):
@@ -141,22 +141,22 @@ def front(x, y, lift=0.0):
 
 def torso():
     p = F.part('torso')
-    p.add(lathe([(0.44, 0.0)] + profile(), 20, sz=DEPTH, warp=belly), SHIRT)
+    p.add(lathe([(0.44, 0.0)] + profile(), 32, sz=DEPTH, warp=belly, steps=2), SHIRT)
     # The chinos up to the waist, and the belt with its buckle.
     hips = [(0.30, 0.0), (0.30, 0.17), (0.34, 0.2), (0.42, 0.214), (0.47, 0.216), (0.47, 0.0)]
-    p.add(lathe(hips, 20, sz=DEPTH * 1.02, warp=belly), CHINOS)
-    p.add(lathe([(0.445, 0.219), (0.48, 0.219)], 20, sz=DEPTH * 1.05, warp=belly), BELT, smooth=False)
-    p.add(box(0.06, 0.04, 0.014), BUCKLE, place(front(0, 0.462, 0.012)), metal=True, smooth=False)
+    p.add(lathe(hips, 32, sz=DEPTH * 1.02, warp=belly, steps=2), CHINOS)
+    p.add(lathe([(0.445, 0.219), (0.48, 0.219)], 32, sz=DEPTH * 1.05, warp=belly), BELT)
+    p.add(box(0.06, 0.04, 0.014), BUCKLE, place(front(0, 0.462, 0.012)), metal=True, bevel=0.002)
     # The neck, inside the collar.
-    p.add(lathe([(0.8, 0.0), (0.8, 0.066), (0.95, 0.066), (0.95, 0.0)], 12), SKIN)
+    p.add(lathe([(0.8, 0.0), (0.8, 0.066), (0.95, 0.066), (0.95, 0.0)], 20), SKIN)
     # The collar: a band round the neck, and its two points either side of the knot.
-    p.add(ring(0.085, 0.022, 6, 16, flat=1.3), COLLAR, place((0, 0.85, 0.0), scale=(1, 1, 0.9)))
+    p.add(ring(0.085, 0.022, 8, 24, flat=1.3), COLLAR, place((0, 0.85, 0.0), scale=(1, 1, 0.9)))
     for s in (-1, 1):
         tip = front(0.055 * s, 0.79, 0.006)
         flap = [front(0.012 * s, 0.845, 0.012), front(0.075 * s, 0.84, 0.01), tip]
-        p.add((flap + [x + v((0, 0, 0.012)) for x in flap], [(0, 1, 2), (5, 4, 3), (0, 3, 4, 1), (1, 4, 5, 2), (2, 5, 3, 0)]), COLLAR, smooth=False)
+        p.add((flap + [x + v((0, 0, 0.012)) for x in flap], [(0, 1, 2), (5, 4, 3), (0, 3, 4, 1), (1, 4, 5, 2), (2, 5, 3, 0)]), COLLAR, bevel=0.003)
     # The tie: a knot under the collar, a blade widening down to a point, two stripes across it.
-    p.add(ellipsoid(0.026, 0.022, 0.014, 10, 6), TIE, place(front(0, 0.818, 0.012)))
+    p.add(ellipsoid(0.026, 0.022, 0.014, 14, 8), TIE, place(front(0, 0.818, 0.012)))
     outline = [(0.80, 0.016), (0.72, 0.028), (0.6, 0.036), (0.53, 0.036), (0.5, 0.0)]
     rows = []
     for (y0, w0), (y1, w1) in zip(outline, outline[1:]):
@@ -177,11 +177,11 @@ def torso():
         """Two red stripes across the tie's blade."""
         return STRIPE if any(abs(c.y - y) < 0.013 for y in (0.715, 0.635)) else None
 
-    p.add((verts, faces), TIE, smooth=False, paint=stripes)
+    p.add((verts, faces), TIE, paint=stripes, bevel=0.003)
     # A pocket on the left of the chest, a pen clipped in it.
     pocket = front(-0.105, 0.66, 0.004)
-    p.add(box(0.075, 0.08, 0.01), SHIRT_DARK, place(pocket, rot=(0, -0.35, 0)), smooth=False)
-    p.add(lathe([(0.0, 0.0), (0.0, 0.008), (0.06, 0.008), (0.065, 0.0)], 6), PEN, place(pocket + v((0.018, 0.02, -0.008))))
+    p.add(box(0.075, 0.08, 0.01), SHIRT_DARK, place(pocket, rot=(0, -0.35, 0)), bevel=0.003)
+    p.add(lathe([(0.0, 0.0), (0.0, 0.008), (0.06, 0.008), (0.065, 0.0)], 10), PEN, place(pocket + v((0.018, 0.02, -0.008))))
     return p
 
 
@@ -192,19 +192,19 @@ def upper_arm(name):
     p = F.part(name)
     j = F.joints()[name]
     # The sleeve: a round shoulder, rolled up into a thick cuff above the elbow; the bare arm below.
-    turned([(0.05, 0.0), (0.035, 0.05), (0.0, 0.066), (-0.06, 0.064), (-0.1, 0.06), (-0.1, 0.0)], j, 14, SHIRT, p)
-    p.add(ring(0.06, 0.018, 6, 14, flat=1.3), SHIRT, place(v(j) + v((0, -0.1, 0))))
-    turned([(-0.08, 0.0), (-0.08, 0.052), (-0.15, 0.05), (-0.19, 0.054), (-0.215, 0.05), (-0.24, 0.0)], j, 12, SKIN, p)
+    turned([(0.05, 0.0), (0.035, 0.05), (0.0, 0.066), (-0.06, 0.064), (-0.1, 0.06), (-0.1, 0.0)], j, 20, SHIRT, p)
+    p.add(ring(0.06, 0.018, 8, 20, flat=1.3), SHIRT, place(v(j) + v((0, -0.1, 0))))
+    turned([(-0.08, 0.0), (-0.08, 0.052), (-0.15, 0.05), (-0.19, 0.054), (-0.215, 0.05), (-0.24, 0.0)], j, 18, SKIN, p)
     return p
 
 
 def forearm(name, s):
     p = F.part(name)
     j = F.joints()[name]
-    turned([(0.045, 0.0), (0.03, 0.045), (0.0, 0.054), (-0.05, 0.058), (-0.12, 0.048), (-0.17, 0.04), (-0.18, 0.0)], j, 12, SKIN, p)
+    turned([(0.045, 0.0), (0.03, 0.045), (0.0, 0.054), (-0.05, 0.058), (-0.12, 0.048), (-0.17, 0.04), (-0.18, 0.0)], j, 18, SKIN, p)
     if s < 0:
         # The watch on the left wrist: a strap and a round gold face on the back of the wrist.
-        p.add(ring(0.043, 0.01, 4, 12, flat=1.3), FRAME, place(v(j) + v((0, -0.155, 0))))
+        p.add(ring(0.043, 0.01, 6, 20, flat=1.3), FRAME, place(v(j) + v((0, -0.155, 0))))
         p.add(lathe([(0.0, 0.0), (0.0, 0.018), (0.008, 0.018), (0.01, 0.0)], 10), WATCH,
               aim(v(j) + v((0.0, -0.155, -0.046)), (0, 0, -1)))
     fist(p, v(j) + v((0, -F.forearm, 0)), s, SKIN)
@@ -217,16 +217,16 @@ def forearm(name, s):
 def thigh(name):
     p = F.part(name)
     j = F.joints()[name]
-    turned([(-0.04, 0.0), (-0.03, 0.055), (0.0, 0.07), (0.08, 0.076), (0.17, 0.084), (0.24, 0.0)], j, 10, CHINOS, p)
+    turned([(-0.04, 0.0), (-0.03, 0.055), (0.0, 0.07), (0.08, 0.076), (0.17, 0.084), (0.24, 0.0)], j, 18, CHINOS, p)
     return p
 
 
 def shin(name):
     p = F.part(name)
     j = F.joints()[name]
-    turned([(0.05, 0.0), (0.05, 0.064), (0.12, 0.068), (0.19, 0.07), (0.22, 0.064), (0.245, 0.0)], j, 10, CHINOS, p)
+    turned([(0.05, 0.0), (0.05, 0.064), (0.12, 0.068), (0.19, 0.07), (0.22, 0.064), (0.245, 0.0)], j, 18, CHINOS, p)
     # The chinos' turn-ups over the shoes.
-    turned([(0.055, 0.0), (0.055, 0.072), (0.09, 0.072), (0.09, 0.0)], j, 10, TURN_UP, p)
+    turned([(0.055, 0.0), (0.055, 0.072), (0.09, 0.072), (0.09, 0.0)], j, 18, TURN_UP, p)
     return p
 
 

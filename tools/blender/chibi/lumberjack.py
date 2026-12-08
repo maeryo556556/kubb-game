@@ -21,7 +21,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from kit import TAU, box, curve, ellipsoid, lathe, place, ring, tube, v, aim  # noqa: E402
+from kit import TAU, box, curve, ellipsoid, lathe, place, ring, rounded, tube, v, aim  # noqa: E402
 from figure import (  # noqa: E402
     Figure, brows, cap, cheeks, ears, eyes, fist, nose, run, shoe, skull, smile, turned,
 )
@@ -95,7 +95,7 @@ def beanie(p):
         return v((q.x * k, q.y, q.z * k)) + base
 
     cuff = [(0.0, 0.0), (-0.004, 0.99), (0.0, 1.03), (0.075, 1.03), (0.085, 0.99), (0.085, 0.0)]
-    p.add(lathe(cuff, 40, sx=rx, sz=rz, warp=ribs), RIB, smooth=False)
+    p.add(lathe(cuff, 40, sx=rx, sz=rz, warp=ribs), RIB)
     crown = [(0.07, 0.98), (0.1, 1.02), (0.14, 1.0), (0.18, 0.9), (0.21, 0.74), (0.235, 0.52), (0.25, 0.26), (0.255, 0.0)]
 
     def sag(q):
@@ -127,7 +127,7 @@ def beard(p):
         drop = 0.035 * math.exp(-(x / 0.1) ** 2) if y < 0 else 0
         return v((x * (1 + 0.1 * max(0, -y / 0.14)), y - drop, z - 0.02 * (1 - (x / 0.2) ** 2))) + v((0, F.head[1] - 0.16, F.head[2] - 0.075))
 
-    verts, faces = ellipsoid(0.21, 0.13, 0.14, 24, 14, squash=2.2)
+    verts, faces = ellipsoid(0.21, 0.13, 0.14, 32, 18, squash=2.2)
     p.add(([warp(q) for q in verts], faces), HAIR)
     for s in (-1, 1):
         path = curve([(0.232 * s, F.head[1] + 0.06, -0.02), (0.245 * s, F.head[1] - 0.03, -0.05), (0.21 * s, F.head[1] - 0.12, -0.09)], 6)
@@ -193,16 +193,16 @@ def boxy(q):
 
 def torso():
     p = F.part('torso')
-    shirt = rows([(0.44, 0.0)] + profile(), 0.025)
+    shirt = rows(rounded([(0.44, 0.0)] + profile(), 2), 0.025)
     p.add(lathe(shirt, 24, sz=DEPTH, warp=boxy, phase=math.pi / 24), SHIRT, paint=check(pitch=0.1, stripe=0.05))
     # The jeans up to the waist.
     hips = [(0.3, 0.0), (0.3, 0.19), (0.35, 0.22), (0.44, 0.23), (0.49, 0.232), (0.49, 0.0)]
-    p.add(lathe(hips, 24, sz=DEPTH * 1.02, warp=boxy, phase=math.pi / 24), JEANS)
-    p.add(lathe([(0.82, 0.0), (0.82, 0.075), (0.97, 0.075), (0.97, 0.0)], 12), SKIN)
+    p.add(lathe(hips, 40, sz=DEPTH * 1.02, warp=boxy, phase=math.pi / 40, steps=2), JEANS)
+    p.add(lathe([(0.82, 0.0), (0.82, 0.075), (0.97, 0.075), (0.97, 0.0)], 20), SKIN)
     # The collar, open at the throat, and buttons down the placket.
-    p.add(ring(0.09, 0.024, 6, 16, flat=1.3), SHIRT, place((0, 0.865, 0.0), scale=(1, 1, 0.9)))
+    p.add(ring(0.09, 0.024, 8, 24, flat=1.3), SHIRT, place((0, 0.865, 0.0), scale=(1, 1, 0.9)))
     for y in (0.78, 0.7, 0.62, 0.54):
-        p.add(ellipsoid(0.012, 0.012, 0.006, 8, 4), BUTTON, place(front(0, y, 0.004)))
+        p.add(ellipsoid(0.012, 0.012, 0.006, 10, 6), BUTTON, place(front(0, y, 0.004)))
     braces(p)
     axe(p)
     return p
@@ -215,7 +215,7 @@ def braces(p):
         over = [(0.14 * s, 0.86, 0.0)]
         back = [front(0.1 * s, 0.76, 0.01, sign=1), front(0.0, 0.62, 0.008, sign=1), front(-0.11 * s, 0.49, 0.008, sign=1)]
         path = curve(down + over + back, 18)
-        p.add(tube(path, [0.02] * 18, 4, flat=0.3, up=v((0, 0, -1))), BRACES, smooth=False)
+        p.add(tube(path, [0.02] * 18, 6, flat=0.3, up=v((0, 0, -1))), BRACES)
         p.add(box(0.032, 0.03, 0.012), CLIP, place(front(0.1 * s, 0.495, 0.014)), metal=True, smooth=False)
 
 
@@ -224,8 +224,8 @@ def axe(p):
     low, high = front(-0.2, 0.42, 0.06, sign=1), front(0.2, 0.86, 0.06, sign=1) + v((0.05, 0.08, -0.02))
     along = (high - low).normalized()
     handle = curve([low, (low + high) / 2 + v((0, 0, 0.01)), high], 8)
-    p.add(tube(handle, [0.021, 0.02, 0.019, 0.018, 0.018, 0.019, 0.02, 0.021], 8), WOOD)
-    p.add(tube([low - along * 0.02, low + along * 0.12], [0.026, 0.026], 8), GRIP)
+    p.add(tube(handle, [0.021, 0.02, 0.019, 0.018, 0.018, 0.019, 0.02, 0.021], 10), WOOD)
+    p.add(tube([low - along * 0.02, low + along * 0.12], [0.026, 0.026], 10), GRIP)
     # The head: a steel wedge facing up and out, its bright edge.
     at = aim(high - along * 0.03, along)
     p.add(box(0.05, 0.075, 0.055), STEEL, at @ place((0.0, 0, 0)), metal=True, smooth=False)
@@ -245,18 +245,18 @@ def upper_arm(name):
     p = F.part(name)
     j = F.joints()[name]
     # The checked sleeve, big at the shoulder, rolled up into a thick cuff above the elbow; the bare arm below.
-    sleeve = rows([(0.05, 0.0), (0.035, 0.062), (0.0, 0.08), (-0.06, 0.076), (-0.11, 0.07), (-0.11, 0.0)], 0.025)
+    sleeve = rows(rounded([(0.05, 0.0), (0.035, 0.062), (0.0, 0.08), (-0.06, 0.076), (-0.11, 0.07), (-0.11, 0.0)], 2), 0.025)
     paint = check(pitch=0.1, stripe=0.05, bands=6, axis=(j[0], j[2]))
-    turned(sleeve, j, 12, SHIRT, p, phase=math.pi / 12, paint=paint)
-    p.add(ring(0.068, 0.022, 6, 14, flat=1.3), SHIRT, place(v(j) + v((0, -0.112, 0))), paint=paint)
-    turned([(-0.09, 0.0), (-0.09, 0.062), (-0.16, 0.06), (-0.2, 0.064), (-0.225, 0.058), (-0.25, 0.0)], j, 12, SKIN, p)
+    turned(sleeve, j, 24, SHIRT, p, phase=math.pi / 24, paint=paint, steps=1)
+    p.add(ring(0.068, 0.022, 8, 24, flat=1.3), SHIRT, place(v(j) + v((0, -0.112, 0))), paint=paint)
+    turned([(-0.09, 0.0), (-0.09, 0.062), (-0.16, 0.06), (-0.2, 0.064), (-0.225, 0.058), (-0.25, 0.0)], j, 18, SKIN, p)
     return p
 
 
 def forearm(name, s):
     p = F.part(name)
     j = F.joints()[name]
-    turned([(0.045, 0.0), (0.03, 0.05), (0.0, 0.062), (-0.05, 0.068), (-0.12, 0.056), (-0.17, 0.046), (-0.18, 0.0)], j, 12, SKIN, p)
+    turned([(0.045, 0.0), (0.03, 0.05), (0.0, 0.062), (-0.05, 0.068), (-0.12, 0.056), (-0.17, 0.046), (-0.18, 0.0)], j, 18, SKIN, p)
     fist(p, v(j) + v((0, -F.forearm, 0)), s, SKIN, size=1.1)
     return p
 
@@ -267,18 +267,18 @@ def forearm(name, s):
 def thigh(name):
     p = F.part(name)
     j = F.joints()[name]
-    turned([(-0.04, 0.0), (-0.03, 0.06), (0.0, 0.078), (0.08, 0.084), (0.17, 0.094), (0.24, 0.0)], j, 10, JEANS, p)
+    turned([(-0.04, 0.0), (-0.03, 0.06), (0.0, 0.078), (0.08, 0.084), (0.17, 0.094), (0.24, 0.0)], j, 18, JEANS, p)
     return p
 
 
 def shin(name):
     p = F.part(name)
     j = F.joints()[name]
-    turned([(0.1, 0.0), (0.1, 0.072), (0.16, 0.074), (0.2, 0.076), (0.225, 0.068), (0.25, 0.0)], j, 10, JEANS, p)
+    turned([(0.1, 0.0), (0.1, 0.072), (0.16, 0.074), (0.2, 0.076), (0.225, 0.068), (0.25, 0.0)], j, 18, JEANS, p)
     # The jeans turned up over the boots' padded tops.
-    turned([(0.1, 0.0), (0.1, 0.08), (0.135, 0.08), (0.135, 0.0)], j, 10, TURN_UP, p)
-    turned([(0.03, 0.0), (0.03, 0.07), (0.1, 0.072), (0.1, 0.0)], j, 10, BOOTS, p)
-    p.add(ring(0.07, 0.016, 5, 10), BOOT_TOP, place(v(j) + v((0, 0.098, 0))))
+    turned([(0.1, 0.0), (0.1, 0.08), (0.135, 0.08), (0.135, 0.0)], j, 18, TURN_UP, p)
+    turned([(0.03, 0.0), (0.03, 0.07), (0.1, 0.072), (0.1, 0.0)], j, 18, BOOTS, p)
+    p.add(ring(0.07, 0.016, 8, 18), BOOT_TOP, place(v(j) + v((0, 0.098, 0))))
     return p
 
 
