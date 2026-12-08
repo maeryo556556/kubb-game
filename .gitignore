@@ -42,3 +42,6 @@ yarn-error.*
 
 # scripts/fit-roll.ts build output
 scripts/out/
+
+# Python bytecode (tools/blender)
+__pycache__/
