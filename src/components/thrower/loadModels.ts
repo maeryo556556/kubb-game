@@ -1,12 +1,15 @@
 // Loads the Blender-made models (issue #197) once, before the first screen is drawn, so that every model is drawn
 // from it from the start and nothing baked needs remaking when it arrives.
 
-import { CharacterId } from '../../game/characters';
-import { parseModel, setModel } from './model';
+import { ModelledId, parseModel, setModel } from './model';
 import { readAsset } from './readAsset';
 
-const FILES: Partial<Record<CharacterId, number>> = {
+const FILES: Record<ModelledId, number> = {
+  papa: require('../../../assets/models/papa.glb'),
+  mama: require('../../../assets/models/mama.glb'),
+  kid: require('../../../assets/models/kid.glb'),
   viking: require('../../../assets/models/viking.glb'),
+  lumberjack: require('../../../assets/models/lumberjack.glb'),
 };
 
 let loading: Promise<void> | null = null;
@@ -19,7 +22,7 @@ export function loadModels(): Promise<void> {
   loading ??= Promise.all(
     Object.entries(FILES).map(async ([id, source]) => {
       try {
-        setModel(id as CharacterId, await parseModel(await readAsset(source!)));
+        setModel(id as ModelledId, await parseModel(await readAsset(source)));
       } catch (error) {
         console.warn(`The ${id} model did not load; it is drawn as built in code.`, error);
       }

@@ -134,6 +134,10 @@ export async function parseModel(buffer: ArrayBuffer): Promise<ModelParts> {
   return partsOf(gltf.scene);
 }
 
+/** The characters modelled in Blender, each loaded from assets/models/<id>.glb (issues #201, #206). */
+export const MODELLED = ['papa', 'mama', 'kid', 'viking', 'lumberjack'] as const satisfies readonly CharacterId[];
+export type ModelledId = (typeof MODELLED)[number];
+
 const loaded = new Map<CharacterId, ModelParts>();
 
 /** The model loaded for `id`, or null if it has none or it has not loaded: the code-built parts are drawn then. */

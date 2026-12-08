@@ -25,6 +25,11 @@ const SWING = { reach: 0.97 } as const;
 /** At rest the arms hang `reach` of their length, `out` m outside the shoulders, `REST_ANGLE` forward. */
 const REST = { reach: 0.93, out: 0.07 } as const;
 /**
+ * The arm length (shoulder to grip, m) the folded and clapping poses below are measured for: the viking's, on whom
+ * they were set (issue #206). A model with longer or shorter arms has them scaled to its own.
+ */
+const POSED_ARM = 0.405;
+/**
  * Folded arms (issue #113): each hand `drop` m below its shoulder and `ahead` m in front of it, `x` m from the
  * middle on its own side, so the forearms lie across the belly, the right one over the left.
  */
@@ -156,11 +161,12 @@ export function restingArm(skeleton: Skeleton, out: ArmPose): ArmPose {
  */
 export function watchingArm(skeleton: Skeleton, side: 'right' | 'left', applause: ApplausePose | null, out: ArmPose) {
   const [shoulderX] = skeleton.shoulder;
+  const k = lengthOf(skeleton) / POSED_ARM;
   const lift = applause?.lift ?? 0;
   const fold = FOLD[side];
-  folded.set(fold.x - shoulderX, -fold.drop, -fold.ahead);
-  const apart = CLAP.hand + (CLAP.open / 2) * (1 - (applause?.closed ?? 0));
-  clapping.set(apart - shoulderX, -CLAP.drop, -CLAP.ahead);
+  folded.set(k * fold.x - shoulderX, -k * fold.drop, -k * fold.ahead);
+  const apart = k * (CLAP.hand + (CLAP.open / 2) * (1 - (applause?.closed ?? 0)));
+  clapping.set(apart - shoulderX, -k * CLAP.drop, -k * CLAP.ahead);
   spot.lerpVectors(folded, clapping, lift);
   pole.lerpVectors(POLE.fold, POLE.clap, lift);
   return reach(skeleton, spot, pole, out);

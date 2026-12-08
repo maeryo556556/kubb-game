@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { CHARACTERS, CHARACTER_LIST } from '../../game/characters';
 import { bake } from '../bake';
 import { LOW_POLY } from '../thrower/lowPoly';
-import { clearModel, parseModel, setModel } from '../thrower/model';
+import { MODELLED, clearModel, parseModel, setModel } from '../thrower/model';
 import { ThrowerHead, ThrowerModel } from '../ThrowerModel';
 
 /**
@@ -115,14 +115,14 @@ describe.each(LOW_POLY)('%s keeps to what a phone can draw (issues #173, #179)',
   });
 });
 
-describe('the viking made in Blender keeps to the same budget (issue #197)', () => {
-  const character = CHARACTERS.viking;
+describe.each(MODELLED)('the %s made in Blender keeps to the same budget (issues #197, #201)', (id) => {
+  const character = CHARACTERS[id];
   beforeAll(async () => {
-    const bytes = readFileSync(join(__dirname, '../../../assets/models/viking.glb'));
+    const bytes = readFileSync(join(__dirname, `../../../assets/models/${id}.glb`));
     const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
-    setModel('viking', await parseModel(buffer));
+    setModel(id, await parseModel(buffer));
   });
-  afterAll(() => clearModel('viking'));
+  afterAll(() => clearModel(id));
 
   it('leaves room for a dozen bodies in a match', async () => {
     const body = await cost(<ThrowerModel character={character} />);
