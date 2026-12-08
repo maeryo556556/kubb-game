@@ -135,7 +135,19 @@ export async function parseModel(buffer: ArrayBuffer): Promise<ModelParts> {
 }
 
 /** The characters modelled in Blender, each loaded from assets/models/<id>.glb (issues #201, #206). */
-export const MODELLED = ['papa', 'mama', 'kid', 'viking', 'lumberjack'] as const satisfies readonly CharacterId[];
+export const MODELLED = [
+  'papa',
+  'mama',
+  'kid',
+  'viking',
+  'lumberjack',
+  'robot',
+  'witch',
+  'chef',
+  'rabbit',
+  'slugger',
+  'ninja',
+] as const satisfies readonly CharacterId[];
 export type ModelledId = (typeof MODELLED)[number];
 
 const loaded = new Map<CharacterId, ModelParts>();

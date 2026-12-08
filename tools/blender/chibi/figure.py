@@ -100,6 +100,47 @@ class Figure:
         return v((d.x / self.hx ** 2, d.y / self.hy ** 2, d.z / self.hz ** 2)).normalized()
 
 
+class Trunk:
+    """
+    A torso's shape (issue #201, batch 2): `profile` is its outline, (height, half width) from the bottom up to the
+    neck; its section is `depth` as deep as it is wide, an ellipse, or squarer with `squash` above 2.
+    """
+
+    def __init__(self, profile, depth, squash=2.0):
+        self.profile = profile
+        self.depth = depth
+        self.squash = squash
+
+    def half_width(self, y):
+        prof = self.profile
+        for (y0, r0), (y1, r1) in zip(prof, prof[1:]):
+            if y0 <= y <= y1:
+                return r0 + (r1 - r0) * (y - y0) / (y1 - y0)
+        return prof[0][1] if y < prof[0][0] else 0.0
+
+    def front(self, x, y, lift=0.0, sign=-1, scale=1.0):
+        """The point on the torso's front (or with `sign` 1 its back) at `x`, `y`, `lift` out from it."""
+        w = self.half_width(y) * scale
+        t = min(1.0, abs(x) / w) if w > 0 else 1.0
+        z = (1 - t ** self.squash) ** (1 / self.squash) * w * self.depth
+        return v((x, y, sign * (z + lift)))
+
+    def warp(self, q):
+        """Squares off a lathe's round section to the torso's."""
+        if self.squash == 2.0:
+            return q
+        r = math.hypot(q.x, q.z / self.depth)
+        if r < 1e-9:
+            return q
+        a = math.atan2(q.x, q.z / self.depth)
+        k = (abs(math.sin(a)) ** self.squash + abs(math.cos(a)) ** self.squash) ** (-1 / self.squash)
+        return v((q.x * k, q.y, q.z * k))
+
+    def shell(self, outline, sides, grow=1.0, phase=0.0):
+        """A lathe through `outline` (height, half width) in the torso's section, `grow` times as big across."""
+        return lathe(outline, sides, sx=grow, sz=self.depth * grow, warp=self.warp, phase=phase)
+
+
 def flat_on(f, p, shape, color, at, scale=(1, 1, 1), roll=0.0):
     """Lays `shape` (made facing +Z, as for a disc) flat on the head's surface at `at`, facing out."""
     n = f.normal(at)

@@ -10,6 +10,12 @@ const FILES: Record<ModelledId, number> = {
   kid: require('../../../assets/models/kid.glb'),
   viking: require('../../../assets/models/viking.glb'),
   lumberjack: require('../../../assets/models/lumberjack.glb'),
+  robot: require('../../../assets/models/robot.glb'),
+  witch: require('../../../assets/models/witch.glb'),
+  chef: require('../../../assets/models/chef.glb'),
+  rabbit: require('../../../assets/models/rabbit.glb'),
+  slugger: require('../../../assets/models/slugger.glb'),
+  ninja: require('../../../assets/models/ninja.glb'),
 };
 
 let loading: Promise<void> | null = null;
