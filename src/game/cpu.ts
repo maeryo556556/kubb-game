@@ -3,7 +3,7 @@
 
 import { Aim, COURT, Preview, Projectile, THROW, ThrowSpread, handSpot, previewTrajectory, scatter } from './court';
 import type { Match } from './Match';
-import { PENALTY_CLEARANCE, Spot, other, standingIn } from './rules';
+import { PENALTY_CLEARANCE, Spot, nextTargets } from './rules';
 import type { RollModel } from './stages';
 
 const DEG = Math.PI / 180;
@@ -66,12 +66,11 @@ interface Stand {
 function planBaton(match: Match, lineZ: number): Aim {
   const { rules, world } = match;
   const king = world.positionOf('king');
-  const ids = standingIn(rules, other(rules.turn));
-  const field = ids.filter((id) => rules.kubbs[id].role === 'field');
-  const pick = field.length > 0 ? field : ids;
-  const choices = (pick.length > 0 ? pick.map((id) => world.positionOf(id)) : [king]).map((spot) => ({
+  const pick = nextTargets(rules);
+  const kingTargeted = pick[0] === 'king';
+  const choices = pick.map((id) => world.positionOf(id)).map((spot) => ({
     spot,
-    stand: standFor(spot, lineZ, pick.length > 0 ? king : null),
+    stand: standFor(spot, lineZ, kingTargeted ? null : king),
   }));
   const safe = choices.filter((c) => c.stand.clearance >= KING_CLEARANCE);
   const { spot, stand } =

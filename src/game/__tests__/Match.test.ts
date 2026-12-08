@@ -517,3 +517,37 @@ describe('handing the turn over', () => {
     });
   });
 });
+
+describe('the targets that glow (issue #199)', () => {
+  test('while batons are thrown: the base kubbs, then the king once they are down; none once the match is over', () => {
+    const m = new Match();
+    expect([...m.targets].sort()).toEqual(['b0', 'b1', 'b2', 'b3', 'b4']);
+    m.throw(INITIAL_AIM);
+    expect(m.phase).toBe('flying');
+    expect(m.targets).toHaveLength(5);
+    tip(m, 'b1');
+    m.settle();
+    expect([...m.targets].sort()).toEqual(['b0', 'b2', 'b3', 'b4']);
+    m.nextThrow();
+    throwWith(m, () => ['b0', 'b2', 'b3', 'b4'].forEach((id) => tip(m, id)));
+    expect(m.phase).toBe('turnOver');
+    expect(m.targets).toEqual([]);
+  });
+
+  test('none while kubbs are thrown in; the field kubbs once they stand; then the base kubbs behind them', () => {
+    const m = new Match();
+    throwWith(m, () => tip(m, 'b1'));
+    m.nextThrow();
+    throwWith(m);
+    m.nextTurn();
+    // Team 1 throws b1 in: nothing glows.
+    expect(m.throwing).toBe('inkast');
+    expect(m.targets).toEqual([]);
+    throwWith(m, () => moveTo(m, 'b1', 0, -2));
+    // b1 now stands in team 0's half as a field kubb: team 1 must fell it before team 0's base kubbs.
+    expect(m.throwing).toBe('baton');
+    expect(m.targets).toEqual(['b1']);
+    throwWith(m, () => tip(m, 'b1'));
+    expect([...m.targets].sort()).toEqual(['a0', 'a1', 'a2', 'a3', 'a4']);
+  });
+});

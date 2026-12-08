@@ -182,9 +182,11 @@ function Game() {
 
   // The 3D scene reads the view every frame; this ref hands it the latest state without re-rendering it.
   const placing = phase === 'placing' ? { at: placement?.at ?? null } : null;
-  const live = useRef({ match, setup, canThrow, cpuPreview, standing, inkast, paused, placing });
+  // What the side to throw must fell next glows red (issue #199); worked out once per change, not every frame.
+  const targets = match.targets;
+  const live = useRef({ match, setup, canThrow, cpuPreview, standing, inkast, paused, placing, targets });
   useLayoutEffect(() => {
-    live.current = { match, setup, canThrow, cpuPreview, standing, inkast, paused, placing };
+    live.current = { match, setup, canThrow, cpuPreview, standing, inkast, paused, placing, targets };
   });
   // Nothing is previewed until a pull starts; the arc appears once a pull chooses a power and
   // direction, and the camera narrows onto it. The arc is what the player aims for: batons stray
@@ -193,14 +195,14 @@ function Game() {
   // shown the same way: a baton's meant arc with its band and area, an inkast kubb's exact arc. Whether a
   // baton slips from the hand (issue #195) is only decided as it is let go, so no preview shows it.
   const view = useCallback((): SceneView => {
-    const { match, setup, canThrow, cpuPreview, standing, inkast, paused, placing } = live.current;
+    const { match, setup, canThrow, cpuPreview, standing, inkast, paused, placing, targets } = live.current;
     const { slipped } = match;
-    if (cpuPreview) return { preview: cpuPreview, zoom: false, dragging: false, paused, placing, slipped };
-    if (!canThrow) return { preview: null, zoom: false, dragging: false, paused, placing, slipped };
-    if (pull.current === null) return { preview: null, zoom: false, dragging: standing, paused, placing, slipped };
+    if (cpuPreview) return { preview: cpuPreview, zoom: false, dragging: false, paused, placing, slipped, targets };
+    if (!canThrow) return { preview: null, zoom: false, dragging: false, paused, placing, slipped, targets };
+    if (pull.current === null) return { preview: null, zoom: false, dragging: standing, paused, placing, slipped, targets };
     const aim = { ...setup, ...pull.current };
     const spread = inkast ? null : match.throwSpread(aim, PLAYER_SPREAD);
-    return { preview: { aim, spread }, zoom: true, dragging: false, paused, placing, slipped };
+    return { preview: { aim, spread }, zoom: true, dragging: false, paused, placing, slipped, targets };
   }, []);
 
   // The scene writes where the thrower is on screen every frame; a press inside that box drags them.
