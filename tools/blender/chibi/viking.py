@@ -332,17 +332,25 @@ def forearm(name, s):
 
 def fist(p, grip, s):
     """
-    A closed fist round `grip`, made to hold the baton: the hole it would hold a stick through runs front to back when
-    the arm hangs, so up and down when the arm is held out. The knuckles face out, the thumb wraps the front.
+    A closed fist round `grip`, made to hold the baton: the hole a stick would go through runs front to back when the
+    arm hangs (up and down when the arm is held out). The back of the hand, on the outside, is smooth. The curled
+    fingers wrap under the stick: a row of four from the index at the front to the little finger at the back, along
+    the bottom, their tips tucked up on the inside. The thumb rises from a mound on the inside and lies across the
+    front over the index finger. `s` is the side (+1 right, -1 left): the inside is toward -`s`, so the two mirror.
     """
-    p.add(ellipsoid(0.05, 0.058, 0.048, 14, 10, squash=2.6), SKIN, place(grip + v((0.008 * s, 0, 0))))
-    # Knuckles in a row down the outer side.
-    for i in range(4):
-        y = 0.032 - 0.021 * i
-        p.add(ellipsoid(0.017, 0.013, 0.02, 8, 5), SKIN, place(grip + v((0.052 * s, y, -0.004))))
-    # The thumb over the front.
-    thumb = curve([grip + v((-0.035 * s, 0.03, -0.02)), grip + v((-0.02 * s, 0.02, -0.05)), grip + v((0.02 * s, 0.012, -0.052))], 5)
-    p.add(tube(thumb, [0.019, 0.02, 0.019, 0.017, 0.012], 8), SKIN)
+
+    def at(x, y, z):
+        return grip + v((x * s, y, z))
+
+    p.add(ellipsoid(0.05, 0.056, 0.05, 14, 10, squash=2.4), SKIN, place(at(0.006, 0.006, 0.002)))
+    # The fingers, front to back, each tilted so its tip end (the inside) rises into the palm.
+    for x, y, z, rx, ry in ((-0.002, -0.036, -0.032, 0.037, 0.02), (0.0, -0.042, -0.01, 0.037, 0.019),
+                            (0.0, -0.041, 0.012, 0.035, 0.018), (0.002, -0.036, 0.032, 0.03, 0.016)):
+        p.add(ellipsoid(rx, ry, 0.0145, 10, 6), SKIN, place(at(x, y, z), rot=(0, 0, -0.3 * s)))
+    # The thumb's mound on the inside, and the thumb across the front.
+    p.add(ellipsoid(0.022, 0.03, 0.026, 8, 6), SKIN, place(at(-0.036, 0.01, -0.018), rot=(0.3, 0, 0)))
+    thumb = curve([at(-0.042, 0.018, -0.004), at(-0.038, 0.004, -0.04), at(-0.008, -0.008, -0.056), at(0.018, -0.015, -0.05)], 6)
+    p.add(tube(thumb, [0.02, 0.021, 0.02, 0.018, 0.015, 0.012], 8), SKIN)
 
 
 # ---- Legs ------------------------------------------------------------------------------------------------------------
