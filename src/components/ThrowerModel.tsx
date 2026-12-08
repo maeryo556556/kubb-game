@@ -10,7 +10,7 @@ import { Surface, isLowPoly, segments } from './thrower/lowPoly';
 import { Headwear } from './thrower/Headwear';
 import { ModelParts, modelOf } from './thrower/model';
 import { ArmGear, LegGear, Outfit } from './thrower/Outfit';
-import { ARM, HALF_WIDTH, HEAD, LEG, SHOULDER_Y, TORSO } from './thrower/rig';
+import { ARM, HALF_WIDTH, HEAD, LEG, SHIN, SHOULDER_Y, TORSO } from './thrower/rig';
 import { AlienShoe } from './thrower/Alien';
 import { AngelShoe } from './thrower/Angel';
 import { ChefShoe } from './thrower/Chef';
@@ -42,8 +42,7 @@ const FOLD = { drop: 0.16, across: 0.07, ahead: { right: 0.3, left: 0.25 } } as 
 
 /** Fully crouched, the hips drop `sink` m and the upper body leans `lean` rad forward from them. */
 const CROUCH_POSE = { sink: 0.2, lean: 0.4 } as const;
-/** The leg bends at the knee: the shin from the ankle, the thigh from the knee up to the hip. */
-const SHIN = 0.3;
+/** The thigh, from the knee up to the hip. */
 const THIGH = LEG.length - SHIN;
 /** Shoulder height above the hips. */
 const SHOULDER_ABOVE_HIPS = SHOULDER_Y - TORSO.bottom;

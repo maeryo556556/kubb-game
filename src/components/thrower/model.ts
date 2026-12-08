@@ -1,4 +1,4 @@
-// Characters modelled in Blender and loaded from a GLB file (issue #197), in place of the parts built in code.
+// Characters modelled in Blender and loaded from a GLB file (issues #197, #201), in place of the parts built in code.
 //
 // The file keeps apart, as one node each, the parts that `ThrowerModel` moves, named as in `PART_NAMES`. Each node's
 // origin is the joint it turns about and its mesh hangs from it at rest, so a node goes where the code-built parts
@@ -7,8 +7,9 @@
 import { Group, Material, Mesh, MeshStandardMaterial, Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
-import { CharacterId } from '../../game/characters';
+import { BodyShape, CharacterId } from '../../game/characters';
 import { PAINTED } from '../bake';
+import { ARM, HALF_WIDTH, HEAD, LEG, SHIN, SHOULDER_Y, TORSO } from './rig';
 
 /**
  * The parts a model is made of, each hung from its joint in `ThrowerModel`: the head (also drawn alone as an icon),
@@ -81,6 +82,42 @@ export async function parseModel(buffer: ArrayBuffer): Promise<ModelParts> {
   const gltf = await new GLTFLoader().parseAsync(buffer, '');
   return partsOf(gltf.scene);
 }
+
+/**
+ * Where `ThrowerModel` puts each joint at rest for a torso of shape `body`, feet at the origin, facing -Z: the pivots
+ * the throwing animation turns. The shoulders are as wide apart as the torso.
+ */
+export function restJoints(body: BodyShape): Record<PartName, readonly [number, number, number]> {
+  const shoulder = HALF_WIDTH[body] + ARM.radius;
+  return {
+    head: [0, HEAD.y, 0],
+    torso: [0, TORSO.bottom, 0],
+    arm_l: [-shoulder, SHOULDER_Y, 0],
+    arm_r: [shoulder, SHOULDER_Y, 0],
+    thigh_l: [-LEG.spread, SHIN, 0],
+    thigh_r: [LEG.spread, SHIN, 0],
+    shin_l: [-LEG.spread, 0, 0],
+    shin_r: [LEG.spread, 0, 0],
+    foot_l: [-LEG.spread, 0, 0],
+    foot_r: [LEG.spread, 0, 0],
+  };
+}
+
+/**
+ * Throws unless every part of `model` was modelled about the joint `ThrowerModel` hangs it from for a torso of shape
+ * `body`: a part modelled about another point would be drawn out of place.
+ */
+export function checkJoints(model: ModelParts, body: BodyShape): void {
+  const rest = restJoints(body);
+  for (const name of PART_NAMES) {
+    const off = Math.hypot(...model.joints[name].map((at, i) => at - rest[name][i]));
+    if (off > 1e-3) throw new Error(`The model's part "${name}" is ${off.toFixed(3)} m off its joint for a ${body} body.`);
+  }
+}
+
+/** The characters modelled in Blender so far, each with its file in assets/models (loadModels.ts lists them). */
+export const MADE_IN_BLENDER = ['papa', 'mama', 'kid', 'viking', 'lumberjack'] as const satisfies readonly CharacterId[];
+export type MadeInBlender = (typeof MADE_IN_BLENDER)[number];
 
 const loaded = new Map<CharacterId, ModelParts>();
 

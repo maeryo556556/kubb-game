@@ -3,6 +3,8 @@
 import { BodyShape } from '../../game/characters';
 
 export const LEG = { radius: 0.065, length: 0.55, spread: 0.09 } as const;
+/** The leg bends at the knee: the shin from the ankle up to it, this long. */
+export const SHIN = 0.3;
 export const TORSO = { bottom: LEG.length, height: 0.55 } as const;
 export const SHOULDER_Y = TORSO.bottom + TORSO.height - 0.06;
 export const ARM = { radius: 0.045, length: 0.4, hand: 0.06 } as const;

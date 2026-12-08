@@ -43,6 +43,9 @@
   "private": true,
   "jest": {
     "preset": "jest-expo/node",
+    "transform": {
+      "\\.glb$": "<rootDir>/node_modules/@react-native/jest-preset/jest/assetFileTransformer.js"
+    },
     "roots": [
       "<rootDir>/src"
     ],
