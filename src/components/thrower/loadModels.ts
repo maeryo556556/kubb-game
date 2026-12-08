@@ -16,6 +16,10 @@ const FILES: Record<ModelledId, number> = {
   rabbit: require('../../../assets/models/rabbit.glb'),
   slugger: require('../../../assets/models/slugger.glb'),
   ninja: require('../../../assets/models/ninja.glb'),
+  angel: require('../../../assets/models/angel.glb'),
+  macho: require('../../../assets/models/macho.glb'),
+  doctor: require('../../../assets/models/doctor.glb'),
+  alien: require('../../../assets/models/alien.glb'),
 };
 
 let loading: Promise<void> | null = null;

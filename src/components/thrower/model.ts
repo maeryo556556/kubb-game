@@ -147,6 +147,10 @@ export const MODELLED = [
   'rabbit',
   'slugger',
   'ninja',
+  'angel',
+  'macho',
+  'doctor',
+  'alien',
 ] as const satisfies readonly CharacterId[];
 export type ModelledId = (typeof MODELLED)[number];
 
