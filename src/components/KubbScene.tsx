@@ -44,6 +44,7 @@ import { bake } from './bake';
 import { makeGroundTexture, TILE_METRES } from './groundTexture';
 import { KingModel } from './KingModel';
 import { Pebbles } from './Pebbles';
+import { capPixelRatio } from './pixelRatio';
 import { Scenery } from './Scenery';
 import { HEAD } from './thrower/rig';
 import { ThrowerModel, ThrowerRig, handOffset, shownCrouch } from './ThrowerModel';
@@ -167,7 +168,10 @@ export function KubbScene(props: Props) {
       camera={{ position: START_CAMERA.toArray(), fov: FOV, near: 0.05, far: 100 }}
       // The scene itself never moves: left to work out its transform each frame, it would have the world transform
       // of everything in it worked out again too, baked parts included (issue #142).
-      onCreated={({ scene }) => void (scene.matrixAutoUpdate = false)}
+      onCreated={({ gl, scene }) => {
+        scene.matrixAutoUpdate = false;
+        capPixelRatio(gl);
+      }}
     >
       <color attach="background" args={[STAGES[props.stage].sky]} />
       <ambientLight intensity={0.6} />

@@ -14,6 +14,7 @@ import { THROW_KIND } from './ThrowKindBanner';
 import { NO_BROWSER_PAN } from './PullToThrow';
 import { ThrowerHead, ThrowerModel, ThrowerRig } from './ThrowerModel';
 import { bake } from './bake';
+import { capPixelRatio } from './pixelRatio';
 import { HEAD } from './thrower/rig';
 import { Pressable } from './TapPressable';
 
@@ -286,7 +287,7 @@ function Models({ focus, layout }: { focus: CharacterId | null; layout: Layout }
   const face = (grid.icon * FACE_FIT) / zoom;
   return (
     <View style={styles.models}>
-      <Canvas orthographic camera={{ position: [0, 0, 10], zoom }}>
+      <Canvas orthographic camera={{ position: [0, 0, 10], zoom }} onCreated={({ gl }) => capPixelRatio(gl)}>
         <ambientLight intensity={0.9} />
         <directionalLight position={[-2, 3, 4]} intensity={1.4} />
         {CHARACTER_LIST.map((c, i) => (
