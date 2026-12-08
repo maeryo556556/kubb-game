@@ -27,7 +27,7 @@ BGM（`bgm-menu.mp3`・`bgm-match.mp3`）は OpenTracks の楽曲で、合成音
 
 | 配布元 | ライセンス | 結果 |
 |---|---|---|
-| OtoLogic（https://otologic.jp） | CC BY 4.0（クレジット表記で商用・改変・再配布可） | **取得できなかった。**作業環境からのアクセスが Cloudflare のボット確認（`cf-mitigated: challenge`、HTTP 403）で拒否された。回避はしていない。**ブラウザで手動取得が必要** |
+| OtoLogic（https://otologic.jp） | CC BY 4.0（クレジット表記で商用・改変・再配布可） | 作業環境から otologic.jp へのアクセスは Cloudflare のボット確認（`cf-mitigated: challenge`、HTTP 403）で拒否された。回避はしていない。**その後、手動で取得した候補 20 個を ZIP で受け取り、`audio/otologic/` に同梱した**（2026-12-08）。各ファイルの ID3 タグ（artist=OtoLogic、title=元のファイル名）が下の表の元のファイル名と一致することを確認した |
 | 効果音ラボ（https://soundeffect-lab.info） | クレジット不要・商用可。ファイルそのものの再配布は禁止 | **候補を集めていない。**robots.txt で ClaudeBot・ChatGPT-User などの AI エージェントによる `*.mp3` の取得を拒否しているため、それに従った |
 | ポケットサウンド（https://pocket-se.info） | 無料・商用可・クレジット表記必須（[ご利用規約](https://pocket-se.info/rules/) 2023/05/31 版）。**禁止事項：音素材への直リンク、音素材そのものの二次配布・転売** | 候補を選定した。ただし、規約により**ファイルは同梱せず、出典ページへのリンクのみ**とした |
 
@@ -39,39 +39,54 @@ Issue #211 の補足：Issue では「ポケットサウンド（クレジット
 
 ライセンスの「PS」は次の意味です。ポケットサウンド：無料・商用可・クレジット表記必須。二次配布・直リンクは禁止。
 
+OtoLogic の候補の「候補」列は、`sfx-audition/` 以下に同梱したファイルのパスです。ファイルは配布元のまま（切り出し・再エンコードなし、44.1 kHz・ステレオ・128 kbps）。ターン合図の 2 件は、自ターン（turn）と相手ターン（cpuTurn）の両方の候補として試聴ページに並べています。
+
 | 音の種類 | 候補 | 元のファイル名 | 出典 URL | 配布元 / ライセンス | 同梱 |
 |---|---|---|---|---|---|
 | 1. 投擲の振り音 | 剣で一閃 | sword3.mp3 | https://pocket-se.info/archives/1739/ | ポケットサウンド / PS | リンクのみ |
-| 1. 投擲の振り音 | **候補不足／要手動取得**（OtoLogic） | — | — | — | — |
+| 1. 投擲の振り音 | `audio/otologic/swish-swish01.mp3` | Motion-Swish01-01.mp3 | https://otologic.jp/free/se/motion-swish01.html | OtoLogic / CC BY 4.0 | 同梱 |
+| 1. 投擲の振り音 | `audio/otologic/swish-swish03.mp3` | Motion-Swish03-1.mp3 | https://otologic.jp/free/se/motion-swish01.html | OtoLogic / CC BY 4.0 | 同梱 |
 | 2. 木の打撃音 | 打撃音「バシッ」（木の音ではない可能性あり） | dageki.mp3 | https://pocket-se.info/archives/2377/ | ポケットサウンド / PS | リンクのみ |
-| 2. 木の打撃音 | **候補不足／要手動取得**（OtoLogic） | — | — | — | — |
-| 3. クッブが倒れる音 | **候補なし／要手動取得**（OtoLogic） | — | — | — | — |
+| 2. 木の打撃音 | `audio/otologic/knock-punch08-high.mp3` | Hit-Punch08-1(High).mp3 | https://otologic.jp/free/se/hit01.html | OtoLogic / CC BY 4.0 | 同梱 |
+| 2. 木の打撃音 | `audio/otologic/knock-punch08-low.mp3` | Hit-Punch08-2(Low).mp3 | https://otologic.jp/free/se/hit01.html | OtoLogic / CC BY 4.0 | 同梱 |
+| 2. 木の打撃音 | `audio/otologic/knock-punch03-dry.mp3` | Hit-Punch03-1(Dry).mp3 | https://otologic.jp/free/se/hit01.html | OtoLogic / CC BY 4.0 | 同梱 |
+| 3. クッブが倒れる音 | `audio/otologic/fall-fall06-short.mp3` | Motion-Fall06-4(Short).mp3 | https://otologic.jp/free/se/motion-fall01.html | OtoLogic / CC BY 4.0 | 同梱 |
+| 3. クッブが倒れる音 | `audio/otologic/fall-fall04-short.mp3` | Motion-Fall04-4(Short).mp3 | https://otologic.jp/free/se/motion-fall01.html | OtoLogic / CC BY 4.0 | 同梱 |
 | 4. すっぽ抜けの音 | 目を回す（スタン） | mewomawasu.mp3 | https://pocket-se.info/archives/2170/ | ポケットサウンド / PS | リンクのみ |
-| 4. すっぽ抜けの音 | **候補不足／要手動取得**（OtoLogic） | — | — | — | — |
+| 4. すっぽ抜けの音 | `audio/otologic/slip-negative15.mp3` | Onoma-Negative15-1(Timbre1).mp3 | https://otologic.jp/free/se/negative01.html | OtoLogic / CC BY 4.0 | 同梱 |
+| 4. すっぽ抜けの音 | `audio/otologic/slip-negative03-short.mp3` | Onoma-Negative03-3(Short).mp3 | https://otologic.jp/free/se/negative01.html | OtoLogic / CC BY 4.0 | 同梱 |
 | 5a. 自ターン合図 | 日常アニメ的な場面転換＃２（軽め） | animetenkan2.mp3 | https://pocket-se.info/archives/1857/ | ポケットサウンド / PS | リンクのみ |
 | 5a. 自ターン合図 | 日常アニメ的な場面転換 | animetenkan.mp3 | https://pocket-se.info/archives/1826/ | ポケットサウンド / PS | リンクのみ |
+| 5a・5b. ターン合図（共通候補） | `audio/otologic/turn-chime02-dry.mp3` | Electronic_Chime02-7(Preset1-Dry).mp3 | https://otologic.jp/free/se/electronic-chime01.html | OtoLogic / CC BY 4.0 | 同梱 |
+| 5a・5b. ターン合図（共通候補） | `audio/otologic/turn-chime03-dry.mp3` | Electronic_Chime03-13(Preset1-Dry).mp3 | https://otologic.jp/free/se/electronic-chime01.html | OtoLogic / CC BY 4.0 | 同梱 |
 | 5b. 相手ターン合図 | 海外ドラマ風場面転換 | dramatenkan.mp3 | https://pocket-se.info/archives/1963/ | ポケットサウンド / PS | リンクのみ |
 | 5b. 相手ターン合図 | 海外ドラマ風場面転換＃２ | dramatenkan2.mp3 | https://pocket-se.info/archives/1964/ | ポケットサウンド / PS | リンクのみ |
 | 6a. 勝利ジングル | きらびやかなベルジングル | kirabiyaka.mp3 | https://pocket-se.info/archives/1885/ | ポケットサウンド / PS | リンクのみ |
 | 6a. 勝利ジングル | 軽やかなフルートジングル | karojin.mp3 | https://pocket-se.info/archives/1831/ | ポケットサウンド / PS | リンクのみ |
 | 6a. 勝利ジングル | オルゴールのタイトルコール | titlecallorgl.mp3 | https://pocket-se.info/archives/1926/ | ポケットサウンド / PS | リンクのみ |
+| 6a. 勝利ジングル | `audio/otologic/win-gb-fighting.mp3` | GB-Fighting-A06-3(Win).mp3 | https://otologic.jp/free/bgm/game-fighting-gb01.html | OtoLogic / CC BY 4.0 | 同梱 |
+| 6a. 勝利ジングル | `audio/otologic/win-yattaze.mp3` | yattaze!1.mp3 | https://otologic.jp/free/jing/short1.html | OtoLogic / CC BY 4.0 | 同梱 |
 | 6b. 敗北ジングル | 不安な気持ち | fuanna.mp3 | https://pocket-se.info/archives/1892/ | ポケットサウンド / PS | リンクのみ |
-| 6b. 敗北ジングル | **候補不足／要手動取得**（OtoLogic） | — | — | — | — |
-| 7a. 着地音 | **候補なし／要手動取得** | — | — | — | — |
-| 7b. 転がる音 | **候補なし／要手動取得** | — | — | — | — |
-| 7c. 拍手 | **候補なし／要手動取得** | — | — | — | — |
-| 7d. ボタンのタップ音 | **候補なし／要手動取得** | — | — | — | — |
+| 6b. 敗北ジングル | `audio/otologic/lose-gb-fighting.mp3` | GB-Fighting-A06-4(Lose).mp3 | https://otologic.jp/free/bgm/game-fighting-gb01.html | OtoLogic / CC BY 4.0 | 同梱 |
+| 7a. 着地音 | `audio/otologic/land-slam05-strong.mp3` | Motion-Slam05-1(Strong).mp3 | https://otologic.jp/free/se/motion-slam01.html | OtoLogic / CC BY 4.0 | 同梱 |
+| 7a. 着地音 | `audio/otologic/land-slam03-dry.mp3` | Motion-Slam03-1(Dry).mp3 | https://otologic.jp/free/se/motion-slam01.html | OtoLogic / CC BY 4.0 | 同梱 |
+| 7b. 転がる音 | **候補なし**（OtoLogic に転がる音として使える素材がなかった） | — | — | — | — |
+| 7c. 拍手 | `audio/otologic/applause-crowd02-short.mp3` | Applause-Crowd02-3(Short).mp3 | https://otologic.jp/free/se/applause-cheer01.html | OtoLogic / CC BY 4.0 | 同梱 |
+| 7c. 拍手 | `audio/otologic/applause-crowd01-short.mp3` | Applause-Crowd01-3(Short).mp3 | https://otologic.jp/free/se/applause-cheer01.html | OtoLogic / CC BY 4.0 | 同梱 |
+| 7d. ボタンのタップ音 | `audio/otologic/tap-mouse01.mp3` | PC-Mouse01-1.mp3 | https://otologic.jp/free/se/pc-mouse01.html | OtoLogic / CC BY 4.0 | 同梱 |
+| 7d. ボタンのタップ音 | `audio/otologic/tap-mouse04.mp3` | PC-Mouse04-01(L).mp3 | https://otologic.jp/free/se/pc-mouse01.html | OtoLogic / CC BY 4.0 | 同梱 |
 
 ## 4. 試聴ページに置いたファイル
 
 | パス | 内容 | 権利 |
 |---|---|---|
 | `audio/current/*.mp3`（11 ファイル） | 現行の合成音（`assets/sounds/*.wav`）を mp3（44.1 kHz・モノラル・96 kbps）に変換したもの。切り出しはしていない | このリポジトリで合成した音。第三者の音源ではない |
+| `audio/otologic/*.mp3`（20 ファイル） | OtoLogic の候補（3 章の表を参照）。ファイル名だけ変え、中身は配布元のまま | OtoLogic / CC BY 4.0。クレジット表記「OtoLogic」が必要 |
 
-外部の配布元の音声ファイルは置いていません。
+ポケットサウンドなど、再配布が禁止されている配布元の音声ファイルは置いていません。
 
-## 5. 次の手順（OtoLogic の候補を加える）
+## 5. 次の手順
 
-1. ブラウザで OtoLogic から候補をダウンロードし、出典 URL・元のファイル名を記録する。
-2. 必要な長さに切り出して mp3 にする。例：`ffmpeg -i 元.mp3 -ss 0.00 -t 0.50 -af afade=t=out:st=0.45:d=0.05 -ac 1 -b:a 96k audio/<音>/<名前>.mp3`
-3. `audio/<音>/` に置き、`candidates.js` に候補を追加して、この台帳に1行加える。OtoLogic（CC BY 4.0）の音はファイルを同梱して試聴ページで再生してよい。
+1. 試聴ページで聴き比べ、各音の採用候補を Issue #211 にコメントする。
+2. 転がる音（roll）は候補がない。別の配布元を探すか、現行の合成音を残すかを決める。
+3. 採用した音を必要な長さに切り出す場合の例：`ffmpeg -i 元.mp3 -ss 0.00 -t 0.50 -af afade=t=out:st=0.45:d=0.05 -ac 1 -b:a 96k 出力.mp3`
