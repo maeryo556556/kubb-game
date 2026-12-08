@@ -64,12 +64,13 @@ const OVER_SHOULDER = 0.3;
 const START_CAMERA = HOME_CAMERA.clone().setZ(PLAYER_BASELINE_Z + HOLD.behind + HOME_CAMERA.z);
 const ADVANTAGE_COLOR = '#ffd23f';
 /**
- * What the side to throw must fell next glows this red (issue #199): the wood's own colour is kept and the red is
- * added on top as emissive light, breathing gently between the two intensities once every TARGET_PULSE_S.
+ * What the side to throw must fell next blinks this yellow (issues #199, #202): the wood's own colour is kept and
+ * the yellow is added on top as emissive light, switched fully on for the first half of every TARGET_BLINK_S and
+ * fully off for the second half.
  */
-const TARGET_GLOW = '#ff1408';
-const TARGET_INTENSITY = { min: 0.3, max: 0.9 } as const;
-const TARGET_PULSE_S = 1.6;
+const TARGET_GLOW = '#ffd000';
+const TARGET_INTENSITY = 0.9;
+const TARGET_BLINK_S = 1;
 const FLIGHT_POINTS = 24;
 const ROLL_POINTS = 8;
 const FOLLOW_OFFSET = new Vector3(0, 1.6, 3.2);
@@ -286,8 +287,7 @@ const Simulation = memo(function Simulation({
     world.pieces.forEach((piece, i) => copyTransform(piece.body, objects.current[i]));
     copyTransform(world.baton, batonObject.current);
     // Only the emissive light changes: no mesh is added, so the draw calls stay as they were (issue #173).
-    const pulse = 0.5 - 0.5 * Math.cos((2 * Math.PI * clock.elapsedTime) / TARGET_PULSE_S);
-    const glow = TARGET_INTENSITY.min + (TARGET_INTENSITY.max - TARGET_INTENSITY.min) * pulse;
+    const glow = clock.elapsedTime % TARGET_BLINK_S < TARGET_BLINK_S / 2 ? TARGET_INTENSITY : 0;
     world.pieces.forEach((piece, i) => {
       const intensity = targets.includes(piece.spec.id) ? glow : 0;
       for (const m of pieceMaterials.current[i] ?? []) m.emissiveIntensity = intensity;
