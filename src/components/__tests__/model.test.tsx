@@ -6,33 +6,18 @@ import { createRef } from 'react';
 import * as THREE from 'three';
 
 import { CHARACTERS } from '../../game/characters';
-import { ModelParts, PART_NAMES, PartName, clearModel, parseModel, partsOf, setModel } from '../thrower/model';
-import { ARM, HALF_WIDTH, HEAD, LEG, SHOULDER_Y, TORSO } from '../thrower/rig';
-import { ThrowerModel, ThrowerRig } from '../ThrowerModel';
+import { releaseHeight } from '../../game/court';
+import { MARKER_NAMES, ModelParts, PART_NAMES, PartName, clearModel, parseModel, partsOf, setModel } from '../thrower/model';
+import { ThrowerModel, ThrowerRig, handOffset } from '../ThrowerModel';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 extend(THREE as unknown as Parameters<typeof extend>[0]);
 
+/** The viking's model, as tools/blender/chibi/viking.py writes it. */
 const VIKING_GLB = join(__dirname, '../../../assets/models/viking.glb');
 const readGlb = () => {
   const bytes = readFileSync(VIKING_GLB);
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
-};
-
-const SHIN = 0.3;
-const SHOULDER_X = HALF_WIDTH.barrel + ARM.radius;
-/** Where `ThrowerModel` puts each joint at rest: the pivots the throwing animation turns. */
-const JOINTS: Record<PartName, [number, number, number]> = {
-  head: [0, HEAD.y, 0],
-  torso: [0, TORSO.bottom, 0],
-  arm_l: [-SHOULDER_X, SHOULDER_Y, 0],
-  arm_r: [SHOULDER_X, SHOULDER_Y, 0],
-  thigh_l: [-LEG.spread, SHIN, 0],
-  thigh_r: [LEG.spread, SHIN, 0],
-  shin_l: [-LEG.spread, 0, 0],
-  shin_r: [LEG.spread, 0, 0],
-  foot_l: [-LEG.spread, 0, 0],
-  foot_r: [LEG.spread, 0, 0],
 };
 
 const noRenderer = () => ({
@@ -66,7 +51,7 @@ async function withViking(look: (scene: THREE.Scene, rig: ThrowerRig) => void) {
   await act(async () => root.unmount());
 }
 
-describe('the viking made in Blender (issue #197)', () => {
+describe('the viking designed afresh in Blender (issue #206)', () => {
   let model: ModelParts;
   beforeAll(async () => {
     model = await parseModel(readGlb());
@@ -74,28 +59,40 @@ describe('the viking made in Blender (issue #197)', () => {
   });
   afterAll(() => clearModel('viking'));
 
-  it('has every part the throwing animation moves, each with its joint where the code-built one is', () => {
-    for (const name of PART_NAMES) {
-      expect(model.parts[name].children.length).toBeGreaterThan(0);
-      model.joints[name].forEach((at, i) => expect(at).toBeCloseTo(JOINTS[name][i], 4));
+  const box = (name: PartName) => new THREE.Box3().setFromObject(model.parts[name]);
+
+  it('has every part that moves, an elbow in each arm and a knee in each leg', () => {
+    for (const name of PART_NAMES) expect(model.parts[name].children.length).toBeGreaterThan(0);
+    const { skeleton } = model;
+    expect(skeleton.upperArm).toBeGreaterThan(0.1);
+    expect(skeleton.forearm).toBeGreaterThan(0.1);
+    expect(skeleton.knee).toBeGreaterThan(0.1);
+    expect(skeleton.hips - skeleton.knee).toBeGreaterThan(0.1);
+    // Left and right mirror each other.
+    for (const [l, r] of [
+      ['upperarm_l', 'upperarm_r'],
+      ['forearm_l', 'forearm_r'],
+      ['grip_l', 'grip_r'],
+      ['thigh_l', 'thigh_r'],
+      ['shin_l', 'shin_r'],
+    ] as const) {
+      expect(model.joints[l][0]).toBeCloseTo(-model.joints[r][0], 4);
+      expect(model.joints[l][1]).toBeCloseTo(model.joints[r][1], 4);
     }
   });
 
-  it('models each part hanging from its joint', () => {
-    const box = (name: PartName) => new THREE.Box3().setFromObject(model.parts[name]);
-    // The arms hang straight down from the shoulder to the hand.
-    for (const arm of ['arm_l', 'arm_r'] as const) {
-      expect(box(arm).min.y).toBeCloseTo(-(ARM.length + ARM.hand), 1);
-      expect(box(arm).max.y).toBeLessThan(0.1);
+  it('models each limb at rest from its joint: arms hanging down, legs standing up', () => {
+    for (const side of ['l', 'r'] as const) {
+      expect(box(`upperarm_${side}`).max.y).toBeLessThan(0.1);
+      // Down to the elbow, which swells a little past its joint.
+      expect(box(`upperarm_${side}`).min.y).toBeLessThan(-model.skeleton.upperArm);
+      expect(box(`upperarm_${side}`).min.y).toBeGreaterThan(-model.skeleton.upperArm - 0.08);
+      // The fist hangs at the forearm's end, round the grip.
+      expect(box(`forearm_${side}`).min.y).toBeLessThan(-model.skeleton.forearm);
+      expect(box(`shin_${side}`).min.y).toBeGreaterThan(-0.01);
+      expect(box(`shin_${side}`).max.y).toBeCloseTo(model.skeleton.knee, 1);
+      expect(box(`thigh_${side}`).max.y).toBeCloseTo(model.skeleton.hips - model.skeleton.knee, 1);
     }
-    // The head is centred on its middle, the helmet's horns above it and the beard below.
-    expect(box('head').getCenter(new THREE.Vector3()).x).toBeCloseTo(0, 2);
-    expect(box('head').min.y).toBeLessThan(-HEAD.radius);
-    expect(box('head').max.y).toBeGreaterThan(HEAD.radius);
-    // The shin stands up from the ankle to the knee, and the thigh from the knee.
-    expect(box('shin_l').min.y).toBeGreaterThan(-0.01);
-    expect(box('shin_l').max.y).toBeCloseTo(SHIN + 0.06, 1);
-    expect(box('thigh_l').max.y).toBeCloseTo(LEG.length - SHIN, 2);
   });
 
   it('is drawn in plain colors, with no textures', () => {
@@ -109,21 +106,76 @@ describe('the viking made in Blender (issue #197)', () => {
     }
   });
 
-  it('hangs each part from the joint that moves it, and moves it with the throw', async () => {
+  /** Where each fist grips, in the world. */
+  const grip = (scene: THREE.Scene, side: 'l' | 'r') =>
+    scene.getObjectByName(`forearm_${side}`)!.localToWorld(new THREE.Vector3(0, -model.skeleton.forearm, 0));
+  /** How far the elbow bends: the angle between upper arm and forearm. */
+  const bend = (scene: THREE.Scene, side: 'l' | 'r') => {
+    const shoulder = scene.getObjectByName(`upperarm_${side}`)!.getWorldPosition(new THREE.Vector3());
+    const elbow = scene.getObjectByName(`forearm_${side}`)!.getWorldPosition(new THREE.Vector3());
+    const hand = grip(scene, side);
+    return elbow.clone().sub(shoulder).angleTo(hand.clone().sub(elbow));
+  };
+
+  it('holds the baton in its fist, wherever the crouch puts the hand, with the elbow bent', async () => {
     await withViking((scene, rig) => {
-      const at = (name: PartName) => scene.getObjectByName(name)!.getWorldPosition(new THREE.Vector3());
-      for (const name of PART_NAMES) {
-        expect(at(name).toArray().map((x) => Number(x.toFixed(4)))).toEqual(JOINTS[name].map((x) => Number(x.toFixed(4))));
+      for (const crouch of [0, 0.5, 1]) {
+        rig.pose(crouch, null);
+        scene.updateMatrixWorld(true);
+        // The model stands `handOffset` from the hand position; the hand must be there, at the release height.
+        const offset = handOffset(CHARACTERS.viking, crouch);
+        const hand = grip(scene, 'r');
+        expect(hand.x).toBeCloseTo(-offset.x, 2);
+        expect(hand.y).toBeCloseTo(releaseHeight(crouch), 2);
+        expect(hand.z).toBeCloseTo(-offset.z, 2);
+        expect(bend(scene, 'r')).toBeGreaterThan(0.2);
+        expect(bend(scene, 'r')).toBeLessThan(1.2);
       }
-      // Crouched and swinging through: the throwing arm swings the hand up past where it held the baton, though the
-      // shoulder drops with the upper body, and so does the head.
-      const hand = () => scene.getObjectByName('arm_r')!.localToWorld(new THREE.Vector3(0, -ARM.length, 0));
-      const before = hand();
-      const headBefore = at('head');
+    });
+  });
+
+  it('swings the throwing arm up through and relaxes it back down, crouched and then standing', async () => {
+    await withViking((scene, rig) => {
+      const head = () => scene.getObjectByName('head')!.getWorldPosition(new THREE.Vector3());
+      rig.pose(1, null);
+      scene.updateMatrixWorld(true);
+      const held = grip(scene, 'r');
+      const headHeld = head();
       rig.pose(1, 0.17);
       scene.updateMatrixWorld(true);
-      expect(hand().y).toBeGreaterThan(before.y + 0.1);
-      expect(at('head').y).toBeLessThan(headBefore.y - 0.1);
+      // Swinging through, the hand goes up past where it held the baton and the arm all but straightens.
+      expect(grip(scene, 'r').y).toBeGreaterThan(held.y + 0.3);
+      expect(bend(scene, 'r')).toBeLessThan(0.6);
+      expect(head().y).toBeCloseTo(headHeld.y, 2);
+      rig.pose(1, 5);
+      scene.updateMatrixWorld(true);
+      // Relaxed, he stands up straight, the hand hanging by his side.
+      expect(head().y).toBeGreaterThan(headHeld.y + 0.1);
+      expect(grip(scene, 'r').y).toBeLessThan(model.skeleton.hips + 0.05);
+    });
+  });
+
+  it('folds its arms across its belly to watch, and claps with its hands together in front', async () => {
+    await withViking((scene, rig) => {
+      rig.watch(null);
+      scene.updateMatrixWorld(true);
+      for (const side of ['l', 'r'] as const) {
+        const hand = grip(scene, side);
+        const shoulder = scene.getObjectByName(`upperarm_${side}`)!.getWorldPosition(new THREE.Vector3());
+        // Near the middle, well in front of the shoulders, below them, the elbow bent.
+        expect(Math.abs(hand.x)).toBeLessThan(0.08);
+        expect(hand.z).toBeLessThan(shoulder.z - 0.18);
+        expect(hand.y).toBeLessThan(shoulder.y - 0.1);
+        expect(bend(scene, side)).toBeGreaterThan(1);
+      }
+      // The right forearm lies over the left.
+      expect(grip(scene, 'r').z).toBeLessThan(grip(scene, 'l').z);
+      rig.watch({ lift: 1, closed: 1 });
+      scene.updateMatrixWorld(true);
+      expect(grip(scene, 'r').distanceTo(grip(scene, 'l'))).toBeLessThan(0.1);
+      rig.watch({ lift: 1, closed: 0 });
+      scene.updateMatrixWorld(true);
+      expect(grip(scene, 'r').distanceTo(grip(scene, 'l'))).toBeGreaterThan(0.25);
     });
   });
 
@@ -146,12 +198,35 @@ describe('the viking made in Blender (issue #197)', () => {
   });
 });
 
-it('refuses a model missing a part', () => {
+it('draws the code-built viking while no model has loaded', async () => {
+  await withViking((scene) => {
+    const types = new Set<string>();
+    scene.traverse((o) => {
+      if (o instanceof THREE.Mesh) types.add(o.geometry.type);
+    });
+    expect(types.has('CylinderGeometry')).toBe(true);
+  });
+});
+
+/** A model's scene with every part and marker at `at`'s position for it (else the origin), but those `without`. */
+function sceneOf(without: string[], at: Record<string, [number, number, number]> = {}) {
   const scene = new THREE.Group();
-  for (const name of PART_NAMES.filter((n) => n !== 'arm_r')) {
-    const node = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial());
+  for (const name of [...PART_NAMES, ...MARKER_NAMES].filter((n) => !without.includes(n))) {
+    const node = MARKER_NAMES.includes(name as never)
+      ? new THREE.Object3D()
+      : new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial());
     node.name = name;
+    node.position.set(...(at[name] ?? [0, 0, 0]));
     scene.add(node);
   }
-  expect(() => partsOf(scene)).toThrow('arm_r');
+  return scene;
+}
+
+it('refuses a model missing a part or a grip', () => {
+  expect(() => partsOf(sceneOf(['forearm_r']))).toThrow('forearm_r');
+  expect(() => partsOf(sceneOf(['grip_l']))).toThrow('grip_l');
+});
+
+it('refuses a model whose arms do not hang straight down at rest', () => {
+  expect(() => partsOf(sceneOf([], { forearm_r: [0.1, -0.2, 0] }))).toThrow('r arm');
 });

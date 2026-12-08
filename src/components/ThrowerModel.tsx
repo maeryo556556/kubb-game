@@ -1,5 +1,5 @@
 import { Ref, useImperativeHandle, useLayoutEffect, useMemo, useRef } from 'react';
-import { Group, Object3D } from 'three';
+import { Group } from 'three';
 
 import { ApplausePose } from '../game/applause';
 import { Character } from '../game/characters';
@@ -8,7 +8,10 @@ import { MOVES, bake } from './bake';
 import { Face, Hair } from './thrower/Face';
 import { Surface, isLowPoly, segments } from './thrower/lowPoly';
 import { Headwear } from './thrower/Headwear';
-import { ModelParts, modelOf } from './thrower/model';
+import { Part, JointedThrower } from './thrower/JointedThrower';
+import { jointedHandOffset } from './thrower/jointed';
+import { modelOf } from './thrower/model';
+import { CROUCH_POSE, REST_ANGLE, shownCrouch, swingAngle } from './thrower/motion';
 import { ArmGear, LegGear, Outfit } from './thrower/Outfit';
 import { ARM, HALF_WIDTH, HEAD, LEG, SHOULDER_Y, TORSO } from './thrower/rig';
 import { AlienShoe } from './thrower/Alien';
@@ -27,11 +30,9 @@ import { SluggerShoe } from './thrower/Slugger';
 import { VikingBoot } from './thrower/Viking';
 import { WitchShoe } from './thrower/Witch';
 
+export { shownCrouch };
+
 const REACH = ARM.length + ARM.hand / 2;
-const REST_ANGLE = 0.15;
-const FOLLOW_THROUGH = 2.6;
-const SWING_S = 0.18;
-const RELAX_S = 0.9;
 /** Applauding: the arms reach `forward` rad up in front, and swing in from `open` rad apart to clap. */
 const CLAP = { forward: 1.2, open: 0.2 } as const;
 /**
@@ -40,8 +41,6 @@ const CLAP = { forward: 1.2, open: 0.2 } as const;
  */
 const FOLD = { drop: 0.16, across: 0.07, ahead: { right: 0.3, left: 0.25 } } as const;
 
-/** Fully crouched, the hips drop `sink` m and the upper body leans `lean` rad forward from them. */
-const CROUCH_POSE = { sink: 0.2, lean: 0.4 } as const;
 /** The leg bends at the knee: the shin from the ankle, the thigh from the knee up to the hip. */
 const SHIN = 0.3;
 const THIGH = LEG.length - SHIN;
@@ -67,20 +66,12 @@ function hold(crouch: number): { local: number; world: number; forward: number }
 }
 
 /**
- * How far the thrower is crouched, `sinceThrow` seconds after letting go of a throw made crouched by `crouch`
- * (null while still holding it): they stay down through the swing, then straighten up as the arm relaxes.
- */
-export function shownCrouch(crouch: number, sinceThrow: number | null): number {
-  if (sinceThrow === null || sinceThrow < SWING_S) return crouch;
-  const t = Math.min((sinceThrow - SWING_S) / RELAX_S, 1);
-  return crouch * (1 - t * t * (3 - 2 * t));
-}
-
-/**
  * Where to stand a character, crouched by `crouch`, so its right hand holds whatever is at the hand position:
  * offsets from that position, in the thrower's frame (facing -Z).
  */
 export function handOffset(character: Character, crouch: number): { x: number; z: number } {
+  const model = modelOf(character.id);
+  if (model) return jointedHandOffset(model.skeleton, crouch);
   return { x: -(HALF_WIDTH[character.body] + ARM.radius), z: hold(crouch).forward };
 }
 
@@ -90,14 +81,7 @@ export function handOffset(character: Character, crouch: number): { x: number; z
  * go of a throw made crouched by `crouch`.
  */
 function armAngle(crouch: number, sinceThrow: number | null): number {
-  const held = hold(crouch).local;
-  if (sinceThrow === null) return held;
-  if (sinceThrow < SWING_S) {
-    const t = sinceThrow / SWING_S;
-    return held + (FOLLOW_THROUGH - held) * (1 - (1 - t) ** 2);
-  }
-  const t = Math.min((sinceThrow - SWING_S) / RELAX_S, 1);
-  return FOLLOW_THROUGH + (REST_ANGLE - FOLLOW_THROUGH) * t * t * (3 - 2 * t);
+  return swingAngle(hold(crouch).local, sinceThrow);
 }
 
 /**
@@ -131,10 +115,17 @@ interface Props {
 }
 
 /**
- * A thrower built from primitives, feet at the origin, facing -Z. Stands holding a throw until posed. Only the joints
- * move, so the rest is baked (issue #142).
+ * A thrower, feet at the origin, facing -Z: the character's model made in Blender if it has one (issue #206), else
+ * built in code. Stands holding a throw until posed.
  */
 export function ThrowerModel({ character, rig }: Props) {
+  const model = modelOf(character.id);
+  if (model) return <JointedThrower character={character} model={model} rig={rig} />;
+  return <CodeThrower character={character} rig={rig} />;
+}
+
+/** A thrower built from primitives. Only the joints move, so the rest is baked (issue #142). */
+function CodeThrower({ character, rig }: Props) {
   const { colors } = character;
   const shoulderX = HALF_WIDTH[character.body] + ARM.radius;
   const folded = useMemo(() => ({ right: foldedArm(shoulderX, 'right'), left: foldedArm(shoulderX, 'left') }), [shoulderX]);
@@ -179,52 +170,34 @@ export function ThrowerModel({ character, rig }: Props) {
   const root = useRef<Group>(null);
   useLayoutEffect(() => bake(root.current!), [character]);
   const kneeRadius = LEG.radius * (0.85 + (0.15 * SHIN) / LEG.length);
-  // A model made in Blender (issue #197), if the character has one: its parts hang from the same joints.
-  const model = modelOf(character.id);
   return (
     <group ref={root}>
       {[-1, 1].map((side, i) => (
         <group key={side} position-x={side * LEG.spread}>
           <group ref={(g) => void (shins.current[i] = g)} userData={MOVES}>
-            {model ? (
-              <Part model={model} name={side < 0 ? 'shin_l' : 'shin_r'} />
-            ) : (
-              <CodeShin character={character} kneeRadius={kneeRadius} />
-            )}
+            <CodeShin character={character} kneeRadius={kneeRadius} />
           </group>
           <group ref={(g) => void (thighs.current[i] = g)} position-y={SHIN} userData={MOVES}>
-            {model ? (
-              <Part model={model} name={side < 0 ? 'thigh_l' : 'thigh_r'} />
-            ) : (
-              <mesh position-y={THIGH / 2}>
-                <cylinderGeometry args={[LEG.radius, kneeRadius, THIGH, segments(character, 12, 7)]} />
-                <Surface character={character} color={colors.legs} />
-              </mesh>
-            )}
+            <mesh position-y={THIGH / 2}>
+              <cylinderGeometry args={[LEG.radius, kneeRadius, THIGH, segments(character, 12, 7)]} />
+              <Surface character={character} color={colors.legs} />
+            </mesh>
           </group>
-          {model ? <Part model={model} name={side < 0 ? 'foot_l' : 'foot_r'} /> : <Shoe character={character} />}
+          <Shoe character={character} />
         </group>
       ))}
       {/* Everything above the hips, which drop and lean forward from them as the thrower crouches. */}
       <group ref={upper} position-y={TORSO.bottom} userData={MOVES}>
         <group position-y={-TORSO.bottom}>
-          {model ? (
-            <group position-y={TORSO.bottom}>
-              <Part model={model} name="torso" />
-            </group>
-          ) : (
-            <>
-              <group position-y={TORSO.bottom + TORSO.height / 2}>
-                <Torso character={character} />
-              </group>
-              <Outfit character={character} />
-            </>
-          )}
+          <group position-y={TORSO.bottom + TORSO.height / 2}>
+            <Torso character={character} />
+          </group>
+          <Outfit character={character} />
           <group ref={otherArm} position={[-shoulderX, SHOULDER_Y, 0]} rotation-x={REST_ANGLE} userData={MOVES}>
-            {model ? <Part model={model} name="arm_l" /> : <Arm character={character} side={-1} />}
+            <Arm character={character} side={-1} />
           </group>
           <group ref={arm} position={[shoulderX, SHOULDER_Y, 0]} rotation-x={hold(0).local} userData={MOVES}>
-            {model ? <Part model={model} name="arm_r" /> : <Arm character={character} side={1} />}
+            <Arm character={character} side={1} />
           </group>
           <group position-y={HEAD.y}>
             <ThrowerHead character={character} />
@@ -233,12 +206,6 @@ export function ThrowerModel({ character, rig }: Props) {
       </group>
     </group>
   );
-}
-
-/** One part of a Blender-made model, drawn where its joint is. Each model drawn has its own copy; meshes are shared. */
-function Part({ model, name }: { model: ModelParts; name: keyof ModelParts['parts'] }) {
-  const object = useMemo<Object3D>(() => model.parts[name].clone(), [model, name]);
-  return <primitive object={object} />;
 }
 
 /** A code-built shin from the ankle up to the knee, with what the character wears on it. */

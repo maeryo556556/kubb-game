@@ -1,8 +1,9 @@
 // Characters modelled in Blender and loaded from a GLB file (issue #197), in place of the parts built in code.
 //
-// The file keeps apart, as one node each, the parts that `ThrowerModel` moves, named as in `PART_NAMES`. Each node's
-// origin is the joint it turns about and its mesh hangs from it at rest, so a node goes where the code-built parts
-// for that joint went. tools/blender/<character>.py makes the file.
+// The file keeps apart, as one node each, the parts that `JointedThrower` moves, named as in `PART_NAMES`. Each node's
+// origin is the joint it turns about and its mesh is modelled at rest (legs straight, arms hanging straight down), so
+// the joints' positions give the model's own proportions. tools/blender/chibi/<character>.py makes the file
+// (issue #206).
 
 import { Group, Material, Mesh, MeshStandardMaterial, Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -11,15 +12,18 @@ import { CharacterId } from '../../game/characters';
 import { PAINTED } from '../bake';
 
 /**
- * The parts a model is made of, each hung from its joint in `ThrowerModel`: the head (also drawn alone as an icon),
- * everything above the hips but the arms and head, each arm from its shoulder, each thigh from its knee, each shin
- * from its ankle, and each foot, which holds still. `_l` is the character's left (-X), `_r` its right, throwing arm.
+ * The parts a model is made of, each hung from its joint: the head (also drawn alone as an icon), everything above the
+ * hips but the arms and head, each upper arm from its shoulder, each forearm with its fist from its elbow, each thigh
+ * from its knee, each shin from its ankle, and each foot, which holds still. `_l` is the character's left (-X), `_r`
+ * its right, throwing arm.
  */
 export const PART_NAMES = [
   'head',
   'torso',
-  'arm_l',
-  'arm_r',
+  'upperarm_l',
+  'upperarm_r',
+  'forearm_l',
+  'forearm_r',
   'thigh_l',
   'thigh_r',
   'shin_l',
@@ -29,10 +33,32 @@ export const PART_NAMES = [
 ] as const;
 export type PartName = (typeof PART_NAMES)[number];
 
-/** A model's parts, each in its joint's frame, and where each joint is at rest in the model's frame. */
+/** Empty nodes the model marks a place with: where each fist grips the baton. */
+export const MARKER_NAMES = ['grip_l', 'grip_r'] as const;
+export type MarkerName = (typeof MARKER_NAMES)[number];
+
+type Point = readonly [number, number, number];
+
+/**
+ * A model's proportions, read off its joints at rest (metres, feet at the origin): the hips, which the upper body
+ * drops and leans from; the knee's height; each leg's distance from the middle; the right shoulder (the left mirrors
+ * it); the head's middle; and the lengths of the upper arm (shoulder to elbow) and forearm (elbow to grip).
+ */
+export interface Skeleton {
+  hips: number;
+  knee: number;
+  spread: number;
+  shoulder: Point;
+  head: number;
+  upperArm: number;
+  forearm: number;
+}
+
+/** A model's parts, each in its joint's frame, where each joint and marker is at rest, and its proportions. */
 export interface ModelParts {
   parts: Record<PartName, Object3D>;
-  joints: Record<PartName, readonly [number, number, number]>;
+  joints: Record<PartName | MarkerName, Point>;
+  skeleton: Skeleton;
 }
 
 /**
@@ -55,13 +81,16 @@ export function partsOf(scene: Object3D): ModelParts {
     return made;
   };
   const parts = {} as Record<PartName, Object3D>;
-  const joints = {} as Record<PartName, readonly [number, number, number]>;
+  const joints = {} as Record<PartName | MarkerName, Point>;
   scene.updateMatrixWorld(true);
-  for (const name of PART_NAMES) {
+  for (const name of [...PART_NAMES, ...MARKER_NAMES]) {
     const node = scene.getObjectByName(name);
     if (!node) throw new Error(`The model has no part "${name}".`);
     const { x, y, z } = node.getWorldPosition(node.position.clone());
     joints[name] = [x, y, z];
+  }
+  for (const name of PART_NAMES) {
+    const node = scene.getObjectByName(name)!;
     const part = new Group();
     part.name = name;
     for (const child of [node, ...node.children]) {
@@ -73,7 +102,30 @@ export function partsOf(scene: Object3D): ModelParts {
     }
     parts[name] = part;
   }
-  return { parts, joints };
+  return { parts, joints, skeleton: skeletonOf(joints) };
+}
+
+/**
+ * The proportions the joints give. Throws unless each arm hangs straight down from its shoulder through its elbow to
+ * its grip, as the rig takes it to at rest.
+ */
+function skeletonOf(joints: Record<PartName | MarkerName, Point>): Skeleton {
+  for (const side of ['l', 'r'] as const) {
+    const [sx, , sz] = joints[`upperarm_${side}`];
+    for (const [x, , z] of [joints[`forearm_${side}`], joints[`grip_${side}`]]) {
+      if (Math.hypot(x - sx, z - sz) > 1e-3) throw new Error(`The model's ${side} arm does not hang straight down.`);
+    }
+  }
+  const shoulder = joints.upperarm_r;
+  return {
+    hips: joints.torso[1],
+    knee: joints.thigh_r[1],
+    spread: joints.thigh_r[0],
+    shoulder,
+    head: joints.head[1],
+    upperArm: shoulder[1] - joints.forearm_r[1],
+    forearm: joints.forearm_r[1] - joints.grip_r[1],
+  };
 }
 
 /** The parts of the GLB file in `buffer`. */
