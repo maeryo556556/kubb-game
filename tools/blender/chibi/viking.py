@@ -7,7 +7,7 @@ Run it with the `bpy` 4.2 module from PyPI (Python 3.11), or with Blender 4.2:
 
 Design: a stocky chibi about 2.8 heads tall, the head a third of the height. What says "viking" from the match camera,
 which sees him from behind and small: the horned steel helmet and the round red-and-cream shield on his back; from the
-front, the big ginger beard with its two plaits over a blue tunic, and the fur mantle and boot cuffs. The colors are the
+front, the big ginger beard over a blue tunic, and the fur mantle and boot cuffs. The colors are the
 viking's own (src/game/characters.ts).
 
 The arms bend at the elbow (upper arm, forearm and fist) and the legs at the knee, each limb thicker at the muscle
@@ -23,7 +23,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from kit import (  # noqa: E402
-    TAU, Part, aim, box, curve, disc, ellipsoid, export, fringe, jitter, lathe, marker, place, render_previews, report,
+    TAU, Part, aim, box, curve, disc, ellipsoid, export, fringe, lathe, marker, place, render_previews, report,
     reset, ring, tube, turn, v,
 )
 
@@ -159,21 +159,9 @@ def moustache(p):
         p.add(tube(path, radii, 10, flat=0.75), HAIR)
 
 
-def plait(p, top, bottom, lobes, width):
-    """A braid: lobes leaning left and right in turn down a line, tied off with a bronze bead."""
-    axis = bottom - top
-    step = axis / lobes
-    for i in range(lobes):
-        c = top + step * (i + 0.5)
-        lean = 0.35 if i % 2 == 0 else -0.35
-        w = width * (1 - 0.25 * i / lobes)
-        p.add(ellipsoid(w, step.length * 0.62, w * 0.8, 10, 6), HAIR if i % 2 == 0 else HAIR_DARK, aim(c, axis, roll=0) @ place(rot=(0, 0, lean)))
-    p.add(ring(width * 0.75, width * 0.35, 6, 12), BRONZE, aim(bottom, axis), metal=True)
-    p.add(ellipsoid(width * 0.55, width * 0.9, width * 0.55, 8, 6), HAIR, aim(bottom + axis.normalized() * width * 1.1, axis))
-
-
 def beard(p):
-    # One big mass from ear to ear round the jaw, full and rounded, hanging onto the chest.
+    # One plain, full mass from ear to ear round the jaw, hanging onto the chest: no plaits or tufts, so it reads as a
+    # single simple shape.
     def warp(q):
         x, y, z = q
         # Push the middle forward and let it hang lower in the middle than at the sides.
@@ -186,17 +174,6 @@ def beard(p):
     for s in (-1, 1):
         path = curve([(0.225 * s, HEAD[1] + 0.07, -0.03), (0.245 * s, HEAD[1] - 0.03, -0.06), (0.21 * s, HEAD[1] - 0.13, -0.1)], 6)
         p.add(tube(path, [0.035, 0.045, 0.05, 0.05, 0.05, 0.045], 10, flat=0.7), HAIR)
-    # Shaggy tufts along the beard's lower edge at the front, so its outline is ragged rather than a smooth egg.
-    for i in range(7):
-        a = -0.75 + 1.5 * i / 6
-        x = 0.19 * math.sin(a)
-        y = HEAD[1] - 0.3 - 0.03 * math.cos(a) * (1 + 0.4 * jitter(i))
-        z = HEAD[2] - 0.085 - 0.13 * math.cos(a)
-        p.add(ellipsoid(0.034, 0.06, 0.03, 8, 6), HAIR if i % 2 else HAIR_DARK, place((x, y, z), rot=(-0.25, 0, -a * 0.5)))
-    # Two plaits hanging from the chin.
-    for s in (-1, 1):
-        top = v((0.065 * s, HEAD[1] - 0.3, HEAD[2] - 0.23))
-        plait(p, top, top + v((0.015 * s, -0.15, -0.02)), 4, 0.034)
 
 
 def hair(p):
