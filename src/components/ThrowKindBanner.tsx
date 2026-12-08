@@ -13,6 +13,9 @@ export const THROW_KIND: Record<ThrowKind, { title: string; color: string }> = {
   inkast: { title: 'インカスト', color: '#8e44c9' },
 };
 
+/** The banner's fixed height, so what is stacked above it can clear it without measuring (issue #208). */
+export const THROW_KIND_BANNER_HEIGHT = 56;
+
 interface Props {
   kind: ThrowKind;
   /** Baton: which of the turn's batons this is (1-based). Inkast: how many kubbs are still to throw in. */
@@ -46,8 +49,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     borderRadius: 14,
+    height: THROW_KIND_BANNER_HEIGHT,
     paddingHorizontal: 14,
-    paddingVertical: 8,
     borderWidth: 2,
     borderColor: 'rgba(255,255,255,0.85)',
   },
