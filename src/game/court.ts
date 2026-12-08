@@ -177,24 +177,52 @@ export function scatter(aim: Aim, spread: ThrowSpread, random: () => number = Ma
 }
 
 /**
- * A baton that slips from the hand (issue #195): it leaves weakly, at a launch angle and to a side of its own,
- * whatever was aimed, and comes down a short way in front of the thrower, about 0.5 to 3 m off.
+ * A baton that slips from the hand (issues #195, #209): it leaves at a launch angle of its own, whatever was
+ * aimed, but always forward: toward the king give or take `spread`, and never further than `maxYaw` from
+ * straight ahead. It comes down short of or past the king's line by `reach`, a share of the way there, so whether
+ * it strikes the king is down to luck.
  */
 export const SLIP = {
-  maxYaw: (60 * Math.PI) / 180,
-  pitch: { min: (5 * Math.PI) / 180, max: (40 * Math.PI) / 180 },
-  power: { min: 0.05, max: 0.4 },
+  /** Furthest left or right of the line to the king, radians; most slips go much closer to it. */
+  spread: (10 * Math.PI) / 180,
+  /** Furthest left or right of straight ahead, radians, wherever the king is: never sideways. */
+  maxYaw: (30 * Math.PI) / 180,
+  pitch: { min: (8 * Math.PI) / 180, max: (35 * Math.PI) / 180 },
+  /** Where it first touches the grass, as a share of the way from the hand to the king's line. */
+  reach: { min: 0.7, max: 1.15 },
 } as const;
 
-/** `aim` as it goes once the baton slips: from where the thrower stands, but in a direction `random` picks. */
-export function slipAim(aim: Aim, random: () => number = Math.random): Aim {
+/**
+ * `aim` as it goes once the baton slips, thrown from the line at `lineZ` with the king at `king`: from where the
+ * thrower stands, toward the king off by an angle `random` picks, with the power that brings it down `random`'s
+ * share of `SLIP.reach` of the way to the king's line.
+ */
+export function slipAim(
+  aim: Aim,
+  lineZ: number,
+  king: { x: number; z: number },
+  random: () => number = Math.random,
+): Aim {
   const between = (range: { min: number; max: number }) => range.min + random() * (range.max - range.min);
-  return {
-    x: aim.x,
-    yaw: (random() * 2 - 1) * SLIP.maxYaw,
-    pitch: between(SLIP.pitch),
-    power: between(SLIP.power),
-  };
+  const hand = handSpot(aim.x, lineZ);
+  const toKing = Math.atan2(king.x - hand.x, hand.z - king.z);
+  const off = (random() + random() - 1) * SLIP.spread;
+  const yaw = Math.min(SLIP.maxYaw, Math.max(-SLIP.maxYaw, toKing + off));
+  const pitch = between(SLIP.pitch);
+  const distance = ((hand.z - king.z) / Math.cos(yaw)) * between(SLIP.reach);
+  return { x: aim.x, yaw, pitch, power: powerFor(distance, { x: aim.x, yaw, pitch, power: 0 }, lineZ) };
+}
+
+/** The power, in [0, 1], at which a baton thrown otherwise as `aim` first comes down `distance` from the hand. */
+function powerFor(distance: number, aim: Aim, lineZ: number): number {
+  let low = 0;
+  let high = 1;
+  for (let i = 0; i < 30; i++) {
+    const power = (low + high) / 2;
+    if (throwDistance({ ...aim, power }, lineZ, 'baton') < distance) low = power;
+    else high = power;
+  }
+  return (low + high) / 2;
 }
 
 /** Horizontal distance from the hand to where `aim` thrown with `projectile` first comes down, m. */

@@ -154,15 +154,15 @@ export class Match {
 
   /**
    * Lets go of what is in hand with `aim`, as it is actually thrown. A baton may slip from the hand on the way,
-   * by the thrower's stability (issue #195), and then goes as `slipAim` says instead; the practice, whose
-   * match has no teams, never slips.
+   * by the thrower's stability (issue #195), and then goes toward the king as `slipAim` says instead (issue
+   * #209); the practice, whose match has no teams, never slips.
    */
   throw(aim: Aim): void {
     if (this.phase !== 'aiming') return;
     this.hit = null;
     this.notice = null;
     this.slipped = this.throwing === 'baton' && this.teams !== null && this.slipRandom() < slipChance(this.throwerStats);
-    if (this.slipped) aim = slipAim(aim, this.slipRandom);
+    if (this.slipped) aim = slipAim(aim, this.world.throwLine, this.king, this.slipRandom);
     if (this.throwing === 'inkast') {
       this.world.throwKubb(aim);
     } else {
