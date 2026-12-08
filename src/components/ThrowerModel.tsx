@@ -1,5 +1,5 @@
 import { Ref, useImperativeHandle, useLayoutEffect, useMemo, useRef } from 'react';
-import { Group } from 'three';
+import { Group, Object3D } from 'three';
 
 import { ApplausePose } from '../game/applause';
 import { Character } from '../game/characters';
@@ -8,6 +8,7 @@ import { MOVES, bake } from './bake';
 import { Face, Hair } from './thrower/Face';
 import { Surface, isLowPoly, segments } from './thrower/lowPoly';
 import { Headwear } from './thrower/Headwear';
+import { ModelParts, modelOf } from './thrower/model';
 import { ArmGear, LegGear, Outfit } from './thrower/Outfit';
 import { ARM, HALF_WIDTH, HEAD, LEG, SHOULDER_Y, TORSO } from './thrower/rig';
 import { AlienShoe } from './thrower/Alien';
@@ -178,42 +179,52 @@ export function ThrowerModel({ character, rig }: Props) {
   const root = useRef<Group>(null);
   useLayoutEffect(() => bake(root.current!), [character]);
   const kneeRadius = LEG.radius * (0.85 + (0.15 * SHIN) / LEG.length);
+  // A model made in Blender (issue #197), if the character has one: its parts hang from the same joints.
+  const model = modelOf(character.id);
   return (
     <group ref={root}>
       {[-1, 1].map((side, i) => (
         <group key={side} position-x={side * LEG.spread}>
           <group ref={(g) => void (shins.current[i] = g)} userData={MOVES}>
-            <mesh position-y={SHIN / 2}>
-              <cylinderGeometry args={[kneeRadius, LEG.radius * 0.85, SHIN, segments(character, 12, 7)]} />
-              <Surface character={character} color={colors.legs} />
-            </mesh>
-            <mesh position-y={SHIN}>
-              <sphereGeometry args={[kneeRadius, segments(character, 12, 7), segments(character, 8, 4)]} />
-              <Surface character={character} color={colors.legs} />
-            </mesh>
-            <LegGear character={character} />
+            {model ? (
+              <Part model={model} name={side < 0 ? 'shin_l' : 'shin_r'} />
+            ) : (
+              <CodeShin character={character} kneeRadius={kneeRadius} />
+            )}
           </group>
           <group ref={(g) => void (thighs.current[i] = g)} position-y={SHIN} userData={MOVES}>
-            <mesh position-y={THIGH / 2}>
-              <cylinderGeometry args={[LEG.radius, kneeRadius, THIGH, segments(character, 12, 7)]} />
-              <Surface character={character} color={colors.legs} />
-            </mesh>
+            {model ? (
+              <Part model={model} name={side < 0 ? 'thigh_l' : 'thigh_r'} />
+            ) : (
+              <mesh position-y={THIGH / 2}>
+                <cylinderGeometry args={[LEG.radius, kneeRadius, THIGH, segments(character, 12, 7)]} />
+                <Surface character={character} color={colors.legs} />
+              </mesh>
+            )}
           </group>
-          <Shoe character={character} />
+          {model ? <Part model={model} name={side < 0 ? 'foot_l' : 'foot_r'} /> : <Shoe character={character} />}
         </group>
       ))}
       {/* Everything above the hips, which drop and lean forward from them as the thrower crouches. */}
       <group ref={upper} position-y={TORSO.bottom} userData={MOVES}>
         <group position-y={-TORSO.bottom}>
-          <group position-y={TORSO.bottom + TORSO.height / 2}>
-            <Torso character={character} />
-          </group>
-          <Outfit character={character} />
+          {model ? (
+            <group position-y={TORSO.bottom}>
+              <Part model={model} name="torso" />
+            </group>
+          ) : (
+            <>
+              <group position-y={TORSO.bottom + TORSO.height / 2}>
+                <Torso character={character} />
+              </group>
+              <Outfit character={character} />
+            </>
+          )}
           <group ref={otherArm} position={[-shoulderX, SHOULDER_Y, 0]} rotation-x={REST_ANGLE} userData={MOVES}>
-            <Arm character={character} side={-1} />
+            {model ? <Part model={model} name="arm_l" /> : <Arm character={character} side={-1} />}
           </group>
           <group ref={arm} position={[shoulderX, SHOULDER_Y, 0]} rotation-x={hold(0).local} userData={MOVES}>
-            <Arm character={character} side={1} />
+            {model ? <Part model={model} name="arm_r" /> : <Arm character={character} side={1} />}
           </group>
           <group position-y={HEAD.y}>
             <ThrowerHead character={character} />
@@ -221,6 +232,30 @@ export function ThrowerModel({ character, rig }: Props) {
         </group>
       </group>
     </group>
+  );
+}
+
+/** One part of a Blender-made model, drawn where its joint is. Each model drawn has its own copy; meshes are shared. */
+function Part({ model, name }: { model: ModelParts; name: keyof ModelParts['parts'] }) {
+  const object = useMemo<Object3D>(() => model.parts[name].clone(), [model, name]);
+  return <primitive object={object} />;
+}
+
+/** A code-built shin from the ankle up to the knee, with what the character wears on it. */
+function CodeShin({ character, kneeRadius }: { character: Character; kneeRadius: number }) {
+  const { colors } = character;
+  return (
+    <>
+      <mesh position-y={SHIN / 2}>
+        <cylinderGeometry args={[kneeRadius, LEG.radius * 0.85, SHIN, segments(character, 12, 7)]} />
+        <Surface character={character} color={colors.legs} />
+      </mesh>
+      <mesh position-y={SHIN}>
+        <sphereGeometry args={[kneeRadius, segments(character, 12, 7), segments(character, 8, 4)]} />
+        <Surface character={character} color={colors.legs} />
+      </mesh>
+      <LegGear character={character} />
+    </>
   );
 }
 
@@ -330,6 +365,8 @@ function Arm({ character, side }: { character: Character; side: -1 | 1 }) {
 export function ThrowerHead({ character }: { character: Character }) {
   const { skin } = character.colors;
   const r = HEAD.radius;
+  const model = modelOf(character.id);
+  if (model) return <Part model={model} name="head" />;
   return (
     <>
       {character.id === 'robot' ? (

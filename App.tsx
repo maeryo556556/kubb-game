@@ -20,6 +20,7 @@ import { StageSelect } from './src/components/StageSelect';
 import { Pressable } from './src/components/TapPressable';
 import { ThrowKindBanner } from './src/components/ThrowKindBanner';
 import { TurnBanner } from './src/components/TurnBanner';
+import { loadModels } from './src/components/thrower/loadModels';
 import { applauds } from './src/game/applause';
 import { CHARACTERS, CHARACTER_IDS, SQUAD_SIZE, Squad } from './src/game/characters';
 import {
@@ -82,9 +83,11 @@ const LABELS: Record<Mode, Labels> = {
 
 export default function App() {
   const [fontsLoaded, fontError] = useFonts(FONTS);
+  const [modelsLoaded, setModelsLoaded] = useState(false);
+  useEffect(() => void loadModels().then(() => setModelsLoaded(true)), []);
   // Hold the first frame until the typeface is in, so no screen flashes in the system font. If it fails to load, the
-  // game still runs in the system font.
-  if (!fontsLoaded && !fontError) return null;
+  // game still runs in the system font. Likewise the Blender-made models (issue #197): one that fails is built in code.
+  if ((!fontsLoaded && !fontError) || !modelsLoaded) return null;
   return <Game />;
 }
 

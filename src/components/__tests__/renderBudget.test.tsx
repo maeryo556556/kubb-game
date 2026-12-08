@@ -1,11 +1,14 @@
-import { describe, expect, it } from '@jest/globals';
+import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { act, createRoot, extend } from '@react-three/fiber';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { ReactNode, useLayoutEffect, useRef } from 'react';
 import * as THREE from 'three';
 
 import { CHARACTERS, CHARACTER_LIST } from '../../game/characters';
 import { bake } from '../bake';
 import { LOW_POLY } from '../thrower/lowPoly';
+import { clearModel, parseModel, setModel } from '../thrower/model';
 import { ThrowerHead, ThrowerModel } from '../ThrowerModel';
 
 /**
@@ -94,6 +97,32 @@ it('draws every character in the low-poly look (issue #179)', () => {
 
 describe.each(LOW_POLY)('%s keeps to what a phone can draw (issues #173, #179)', (id) => {
   const character = CHARACTERS[id];
+
+  it('leaves room for a dozen bodies in a match', async () => {
+    const body = await cost(<ThrowerModel character={character} />);
+    expect(body.draws).toBeLessThanOrEqual(Math.min(BODY.draws, REMADE_DRAWS));
+    expect(body.triangles).toBeLessThanOrEqual(BODY.triangles);
+  });
+
+  it('leaves room for every head on the team select', async () => {
+    const icon = await cost(
+      <Icon>
+        <ThrowerHead character={character} />
+      </Icon>,
+    );
+    expect(icon.draws).toBeLessThanOrEqual(ICON.draws);
+    expect(icon.triangles).toBeLessThanOrEqual(ICON.triangles);
+  });
+});
+
+describe('the viking made in Blender keeps to the same budget (issue #197)', () => {
+  const character = CHARACTERS.viking;
+  beforeAll(async () => {
+    const bytes = readFileSync(join(__dirname, '../../../assets/models/viking.glb'));
+    const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+    setModel('viking', await parseModel(buffer));
+  });
+  afterAll(() => clearModel('viking'));
 
   it('leaves room for a dozen bodies in a match', async () => {
     const body = await cost(<ThrowerModel character={character} />);

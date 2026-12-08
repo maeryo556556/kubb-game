@@ -14,4 +14,11 @@ module.exports = defineConfig([
       'react/no-unknown-property': 'off',
     },
   },
+  {
+    // Blender-made models (issue #197) are bundled assets too: metro.config.js adds glb to Expo's asset extensions.
+    files: ['src/components/thrower/loadModels.ts'],
+    rules: {
+      '@typescript-eslint/no-require-imports': ['warn', { allow: ['\\.glb$'] }],
+    },
+  },
 ]);
