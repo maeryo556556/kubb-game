@@ -18,7 +18,7 @@ import { RoundButton } from './src/components/RoundButton';
 import { SettingsPanel } from './src/components/SettingsPanel';
 import { StageSelect } from './src/components/StageSelect';
 import { Pressable } from './src/components/TapPressable';
-import { ThrowKindBanner } from './src/components/ThrowKindBanner';
+import { THROW_KIND_BANNER_HEIGHT, ThrowKindBanner } from './src/components/ThrowKindBanner';
 import { TurnBanner } from './src/components/TurnBanner';
 import { loadModels } from './src/components/thrower/loadModels';
 import { applauds } from './src/game/applause';
@@ -340,6 +340,7 @@ function Game() {
   // Baton throws only: a dotted line down each column of the opponent's baseline, where its kubbs started.
   const columns = phase === 'aiming' && !inkast ? TARGET_BASELINE_SPOTS : NO_COLUMNS;
   const settle = useCallback(() => match.settle(), [match]);
+  const kindShown = teams !== null && (phase === 'aiming' || phase === 'flying');
 
   return (
     <View style={styles.root}>
@@ -428,14 +429,18 @@ function Game() {
         </View>
       )}
 
-      <View style={styles.bottom} pointerEvents="box-none">
-        {teams && (phase === 'aiming' || phase === 'flying') && (
+      {/* The throw card has a slot of its own at the foot of the screen, so hints and notices coming and going
+          never move it (issue #208); they stack above it instead. */}
+      {kindShown && (
+        <View style={styles.kindSlot} pointerEvents="none">
           <ThrowKindBanner
             kind={match.throwing}
             count={inkast ? rules.inkast.length : match.batonsThisTurn - rules.batonsLeft + 1}
             total={match.batonsThisTurn}
           />
-        )}
+        </View>
+      )}
+      <View style={[styles.bottom, kindShown && styles.aboveKind]} pointerEvents="box-none">
         {match.notice && <Text style={[styles.hint, styles.notice]}>{match.notice}</Text>}
         {canThrow && (
           <Text style={styles.hint}>
@@ -620,6 +625,8 @@ const HUD_EDGE = 'rgba(255,255,255,0.18)';
 const HUD_MUTED = 'rgba(255,255,255,0.72)';
 const HUD_TOP = 56;
 const HUD_INSET = 16;
+const BOTTOM_INSET = 40;
+const BOTTOM_GAP = 10;
 
 const styles = StyleSheet.create({
   // userSelect: stops a mouse drag on web from selecting the HUD text.
@@ -651,7 +658,9 @@ const styles = StyleSheet.create({
   hudDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: HUD_EDGE, paddingTop: 6 },
   practicePanel: { position: 'absolute', top: HUD_TOP, left: HUD_INSET, right: HUD_INSET, alignItems: 'flex-start' },
   corner: { position: 'absolute', top: HUD_TOP, right: HUD_INSET, flexDirection: 'row', gap: 10 },
-  bottom: { position: 'absolute', bottom: 40, left: 16, right: 16, alignItems: 'center', gap: 10 },
+  kindSlot: { position: 'absolute', bottom: BOTTOM_INSET, left: 16, right: 16, alignItems: 'center' },
+  bottom: { position: 'absolute', bottom: BOTTOM_INSET, left: 16, right: 16, alignItems: 'center', gap: BOTTOM_GAP },
+  aboveKind: { bottom: BOTTOM_INSET + THROW_KIND_BANNER_HEIGHT + BOTTOM_GAP },
   hint: {
     // Hints sit over the pull area; let touches through.
     pointerEvents: 'none',
