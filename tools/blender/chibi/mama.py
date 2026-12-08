@@ -132,15 +132,15 @@ def skirt_width(y):
 
 def torso():
     p = F.part('torso')
-    p.add(lathe([(0.42, 0.0)] + profile(), 32, sz=DEPTH, steps=2), BLOUSE)
+    p.add(lathe([(0.42, 0.0)] + profile(), 18, sz=DEPTH), BLOUSE)
     # The trousers up to the waist.
     hips = [(0.29, 0.0), (0.29, 0.15), (0.33, 0.175), (0.42, 0.176), (0.46, 0.172), (0.46, 0.0)]
-    p.add(lathe(hips, 32, sz=DEPTH, steps=2), TROUSERS)
-    p.add(lathe([(0.78, 0.0), (0.78, 0.058), (0.93, 0.058), (0.93, 0.0)], 20), SKIN)
+    p.add(lathe(hips, 18, sz=DEPTH), TROUSERS)
+    p.add(lathe([(0.78, 0.0), (0.78, 0.058), (0.93, 0.058), (0.93, 0.0)], 12), SKIN)
     # A round white collar: a flap either side of the neck.
     for s in (-1, 1):
         c = front(0.05 * s, 0.825, 0.006)
-        p.add(disc(0.05, 0.012, 20, start=math.pi / 2, arc=math.pi), COLLAR, place(c, rot=(-0.6, 0.35 * s, -0.5 * s)), bevel=0.003)
+        p.add(disc(0.05, 0.012, 14, start=math.pi / 2, arc=math.pi), COLLAR, place(c, rot=(-0.6, 0.35 * s, -0.5 * s)))
     apron(p)
     return p
 
@@ -158,9 +158,9 @@ def apron(p):
     # Its straps, up over the shoulders and round the back of the neck.
     for s in (-1, 1):
         strap = curve([front(0.075 * s, 0.7, 0.012), front(0.09 * s, 0.8, 0.008), (0.11 * s, 0.83, 0.0), (0.1 * s, 0.82, 0.12)], 8)
-        p.add(tube(strap, [0.01] * 8, 6, flat=0.4, up=v((0, 0, -1))), APRON)
+        p.add(tube(strap, [0.01] * 8, 4, flat=0.4, up=v((0, 0, -1))), APRON, smooth=False)
     # The waistband, all the way round.
-    p.add(lathe([(0.455, 0.181), (0.49, 0.176)], 32, sz=DEPTH * 1.04), APRON)
+    p.add(lathe([(0.455, 0.181), (0.49, 0.176)], 18, sz=DEPTH * 1.04), APRON, smooth=False)
 
     # The skirt, round the front of the hips and thighs, open at the back.
     def skirt(u, w):
@@ -175,14 +175,14 @@ def apron(p):
     p.add(tube(hem, [0.014] * len(hem), 6, flat=0.8), FRILL)
     # A pocket on the skirt, at her right.
     pk = v((0.075, 0.36, -skirt_width(0.36) * DEPTH * 1.05 * math.cos(0.45) - 0.008))
-    p.add(disc(0.045, 0.01, 18, start=math.pi / 2, arc=math.pi), FRILL, place(pk + v((0, 0.02, 0)), rot=(0, -0.42, 0), scale=(1, 0.9, 1)), bevel=0.003)
+    p.add(disc(0.045, 0.01, 12, start=math.pi / 2, arc=math.pi), FRILL, place(pk + v((0, 0.02, 0)), rot=(0, -0.42, 0), scale=(1, 0.9, 1)))
     # The bow at the back of the waist: a knot, two loops and two tails.
     back = v((0, 0.47, 0.176 * DEPTH * 1.04 + 0.012))
-    p.add(ellipsoid(0.03, 0.026, 0.02, 14, 8), APRON, place(back + v((0, 0, 0.01))))
+    p.add(ellipsoid(0.03, 0.026, 0.02, 10, 6), APRON, place(back + v((0, 0, 0.01))))
     for s in (-1, 1):
-        p.add(ellipsoid(0.065, 0.04, 0.016, 16, 8), APRON, place(back + v((0.06 * s, 0.018, 0.004)), rot=(0, 0, 0.35 * s)))
+        p.add(ellipsoid(0.065, 0.04, 0.016, 12, 6), APRON, place(back + v((0.06 * s, 0.018, 0.004)), rot=(0, 0, 0.35 * s)))
         tail = curve([back + v((0.01 * s, -0.01, 0.012)), back + v((0.04 * s, -0.07, 0.016)), back + v((0.055 * s, -0.12, 0.012))], 6)
-        p.add(tube(tail, [0.022, 0.022, 0.024, 0.026, 0.028, 0.03], 6, flat=0.25, up=v((0, 0, 1))), APRON)
+        p.add(tube(tail, [0.022, 0.022, 0.024, 0.026, 0.028, 0.03], 4, flat=0.25, up=v((0, 0, 1))), APRON)
 
 
 # ---- Arms ------------------------------------------------------------------------------------------------------------
@@ -192,17 +192,17 @@ def upper_arm(name):
     p = F.part(name)
     j = F.joints()[name]
     # A puffed sleeve at the shoulder, then a long fitted sleeve down to the elbow.
-    turned([(0.05, 0.0), (0.035, 0.058), (0.0, 0.078), (-0.06, 0.072), (-0.09, 0.055), (-0.09, 0.0)], j, 20, BLOUSE, p)
-    turned([(-0.07, 0.0), (-0.07, 0.048), (-0.15, 0.047), (-0.19, 0.05), (-0.215, 0.044), (-0.235, 0.0)], j, 18, BLOUSE, p)
+    turned([(0.05, 0.0), (0.035, 0.058), (0.0, 0.078), (-0.06, 0.072), (-0.09, 0.055), (-0.09, 0.0)], j, 14, BLOUSE, p)
+    turned([(-0.07, 0.0), (-0.07, 0.048), (-0.15, 0.047), (-0.19, 0.05), (-0.215, 0.044), (-0.235, 0.0)], j, 12, BLOUSE, p)
     return p
 
 
 def forearm(name, s):
     p = F.part(name)
     j = F.joints()[name]
-    turned([(0.045, 0.0), (0.03, 0.044), (0.0, 0.05), (-0.06, 0.05), (-0.13, 0.042), (-0.15, 0.0)], j, 18, BLOUSE, p)
-    p.add(ring(0.042, 0.014, 8, 20, flat=1.3), COLLAR, place(v(j) + v((0, -0.14, 0))))
-    turned([(-0.13, 0.0), (-0.13, 0.034), (-0.175, 0.032), (-0.185, 0.0)], j, 18, SKIN, p)
+    turned([(0.045, 0.0), (0.03, 0.044), (0.0, 0.05), (-0.06, 0.05), (-0.13, 0.042), (-0.15, 0.0)], j, 12, BLOUSE, p)
+    p.add(ring(0.042, 0.014, 5, 12, flat=1.3), COLLAR, place(v(j) + v((0, -0.14, 0))))
+    turned([(-0.13, 0.0), (-0.13, 0.034), (-0.175, 0.032), (-0.185, 0.0)], j, 10, SKIN, p)
     fist(p, v(j) + v((0, -F.forearm, 0)), s, SKIN, size=0.9)
     return p
 
@@ -213,16 +213,16 @@ def forearm(name, s):
 def thigh(name):
     p = F.part(name)
     j = F.joints()[name]
-    turned([(-0.04, 0.0), (-0.03, 0.05), (0.0, 0.062), (0.08, 0.066), (0.17, 0.074), (0.235, 0.0)], j, 18, TROUSERS, p)
+    turned([(-0.04, 0.0), (-0.03, 0.05), (0.0, 0.062), (0.08, 0.066), (0.17, 0.074), (0.235, 0.0)], j, 10, TROUSERS, p)
     return p
 
 
 def shin(name):
     p = F.part(name)
     j = F.joints()[name]
-    turned([(0.045, 0.0), (0.045, 0.05), (0.12, 0.058), (0.19, 0.062), (0.22, 0.056), (0.24, 0.0)], j, 18, TROUSERS, p)
+    turned([(0.045, 0.0), (0.045, 0.05), (0.12, 0.058), (0.19, 0.062), (0.22, 0.056), (0.24, 0.0)], j, 10, TROUSERS, p)
     # A little bare ankle above each flat shoe.
-    turned([(0.02, 0.0), (0.02, 0.04), (0.06, 0.04), (0.06, 0.0)], j, 14, SKIN, p)
+    turned([(0.02, 0.0), (0.02, 0.04), (0.06, 0.04), (0.06, 0.0)], j, 8, SKIN, p)
     return p
 
 
@@ -231,7 +231,7 @@ def foot(name):
     x = F.joints()[name][0]
     shoe(p, x, SHOES, SOLE, size=0.9, toe=0.115, height=0.045)
     # A bow on the toe of each flat.
-    p.add(ellipsoid(0.026, 0.012, 0.012, 12, 6), SOLE, place((x, 0.065, -0.115)))
+    p.add(ellipsoid(0.026, 0.012, 0.012, 8, 4), SOLE, place((x, 0.065, -0.115)))
     return p
 
 

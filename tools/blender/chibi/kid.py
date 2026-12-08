@@ -24,7 +24,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from kit import box, curve, ellipsoid, lathe, place, ring, rounded, tube, v  # noqa: E402
+from kit import box, curve, ellipsoid, lathe, place, ring, tube, v  # noqa: E402
 from figure import (  # noqa: E402
     Figure, brows, cap, cheeks, ears, eyes, fist, flat_on, nose, panel, run, shoe, skull, smile, turned,
 )
@@ -71,7 +71,7 @@ def hat(p):
     rx, rz = F.hx + 0.03, F.hz + 0.03
     crown = [(0.0, 1.0), (0.05, 1.0), (0.12, 0.97), (0.17, 0.88), (0.2, 0.72), (0.215, 0.45), (0.22, 0.0)]
     p.add(lathe([(y, r) for y, r in crown], 32, sx=rx, sz=rz), HAT, at)
-    p.add(lathe([(0.0, 1.005), (0.0, 1.02), (0.045, 1.0), (0.045, 0.985)], 32, sx=rx, sz=rz), BAND, at)
+    p.add(lathe([(0.0, 1.005), (0.0, 1.02), (0.045, 1.0), (0.045, 0.985)], 32, sx=rx, sz=rz), BAND, at, smooth=False)
     brim = [(0.0, 0.98), (-0.004, 1.0), (-0.01, 1.32), (-0.018, 1.34), (-0.024, 1.3), (-0.012, 0.98)]
     p.add(lathe(brim, 32, sx=rx, sz=rz), HAT, at)
 
@@ -131,20 +131,20 @@ def torso():
     p = F.part('torso')
     # The T-shirt, in enough rows for its stripes, and the shorts below.
     shirt = [(0.36, 0.0)]
-    prof = rounded(profile(), 2)
+    prof = profile()
     for (y0, r0), (y1, r1) in zip(prof, prof[1:]):
         steps = max(1, round((y1 - y0) / 0.016))
         shirt += [(y0 + (y1 - y0) * i / steps, r0 + (r1 - r0) * i / steps) for i in range(steps)]
     shirt.append(prof[-1])
-    p.add(lathe(shirt, 32, sz=DEPTH), SHIRT, paint=stripes)
+    p.add(lathe(shirt, 20, sz=DEPTH), SHIRT, paint=stripes)
     shorts = [(0.25, 0.0), (0.25, 0.17), (0.3, 0.19), (0.37, 0.198), (0.39, 0.196), (0.39, 0.0)]
-    p.add(lathe(shorts, 32, sz=DEPTH * 1.03, steps=2), SHORTS)
-    p.add(ring(0.075, 0.016, 8, 24, flat=1.2), SHIRT, place((0, 0.71, 0.0), scale=(1, 1, 0.92)))
-    p.add(lathe([(0.66, 0.0), (0.66, 0.06), (0.79, 0.06), (0.79, 0.0)], 20), SKIN)
+    p.add(lathe(shorts, 20, sz=DEPTH * 1.03), SHORTS)
+    p.add(ring(0.075, 0.016, 6, 14, flat=1.2), SHIRT, place((0, 0.71, 0.0), scale=(1, 1, 0.92)))
+    p.add(lathe([(0.66, 0.0), (0.66, 0.06), (0.79, 0.06), (0.79, 0.0)], 12), SKIN)
     # A name tag on his chest, on the left: white, edged in red.
     tag = front(-0.085, 0.615, 0.004)
-    p.add(box(0.075, 0.045, 0.008), BAND, place(tag, rot=(0, -0.38, 0)), bevel=0.002)
-    p.add(box(0.062, 0.033, 0.008), STRIPE, place(tag + v((0, 0, -0.003)), rot=(0, -0.38, 0)), bevel=0.002)
+    p.add(box(0.075, 0.045, 0.008), BAND, place(tag, rot=(0, -0.38, 0)), smooth=False)
+    p.add(box(0.062, 0.033, 0.008), STRIPE, place(tag + v((0, 0, -0.003)), rot=(0, -0.38, 0)), smooth=False)
     satchel(p)
     return p
 
@@ -152,7 +152,7 @@ def torso():
 def satchel(p):
     """The red school satchel on his back: a deep box with a rounded flap and a gold clasp, on straps over the shoulders."""
     c = v((0, 0.53, 0.17 + 0.075))
-    p.add(ellipsoid(0.15, 0.155, 0.08, 20, 14, squash=4.0), SATCHEL, place(c))
+    p.add(ellipsoid(0.15, 0.155, 0.08, 14, 10, squash=4.0), SATCHEL, place(c))
 
     # The flap over its top and down its back.
     def flap(u, w):
@@ -170,7 +170,7 @@ def satchel(p):
     for s in (-1, 1):
         strap = curve([c + v((0.09 * s, 0.13, -0.06)), (0.13 * s, 0.71, 0.05), (0.15 * s, 0.7, -0.08), front(0.12 * s, 0.55, 0.006),
                        front(0.13 * s, 0.44, 0.006)], 12)
-        p.add(tube(strap, [0.016] * 12, 6, flat=0.35, up=v((0, 0, -1))), SATCHEL_DARK)
+        p.add(tube(strap, [0.016] * 12, 4, flat=0.35, up=v((0, 0, -1))), SATCHEL_DARK, smooth=False)
 
 
 # ---- Arms ------------------------------------------------------------------------------------------------------------
@@ -180,16 +180,16 @@ def upper_arm(name):
     p = F.part(name)
     j = F.joints()[name]
     # A short T-shirt sleeve, white-edged, then the bare arm to the elbow.
-    turned([(0.045, 0.0), (0.03, 0.052), (0.0, 0.066), (-0.06, 0.064), (-0.075, 0.062), (-0.075, 0.0)], j, 20, SHIRT, p)
-    p.add(ring(0.062, 0.01, 8, 20), STRIPE, place(v(j) + v((0, -0.07, 0))))
-    turned([(-0.06, 0.0), (-0.06, 0.046), (-0.12, 0.046), (-0.155, 0.05), (-0.18, 0.044), (-0.2, 0.0)], j, 18, SKIN, p)
+    turned([(0.045, 0.0), (0.03, 0.052), (0.0, 0.066), (-0.06, 0.064), (-0.075, 0.062), (-0.075, 0.0)], j, 14, SHIRT, p)
+    p.add(ring(0.062, 0.01, 5, 14), STRIPE, place(v(j) + v((0, -0.07, 0))))
+    turned([(-0.06, 0.0), (-0.06, 0.046), (-0.12, 0.046), (-0.155, 0.05), (-0.18, 0.044), (-0.2, 0.0)], j, 12, SKIN, p)
     return p
 
 
 def forearm(name, s):
     p = F.part(name)
     j = F.joints()[name]
-    turned([(0.04, 0.0), (0.027, 0.04), (0.0, 0.048), (-0.05, 0.05), (-0.11, 0.042), (-0.145, 0.036), (-0.155, 0.0)], j, 18, SKIN, p)
+    turned([(0.04, 0.0), (0.027, 0.04), (0.0, 0.048), (-0.05, 0.05), (-0.11, 0.042), (-0.145, 0.036), (-0.155, 0.0)], j, 12, SKIN, p)
     fist(p, v(j) + v((0, -F.forearm, 0)), s, SKIN, size=0.88)
     return p
 
@@ -201,18 +201,18 @@ def thigh(name):
     p = F.part(name)
     j = F.joints()[name]
     # The shorts' leg, then the bare knee.
-    turned([(0.07, 0.0), (0.07, 0.074), (0.15, 0.08), (0.2, 0.0)], j, 18, SHORTS, p)
-    turned([(-0.035, 0.0), (-0.025, 0.05), (0.0, 0.058), (0.07, 0.06), (0.09, 0.0)], j, 18, SKIN, p)
+    turned([(0.07, 0.0), (0.07, 0.074), (0.15, 0.08), (0.2, 0.0)], j, 10, SHORTS, p)
+    turned([(-0.035, 0.0), (-0.025, 0.05), (0.0, 0.058), (0.07, 0.06), (0.09, 0.0)], j, 10, SKIN, p)
     return p
 
 
 def shin(name):
     p = F.part(name)
     j = F.joints()[name]
-    turned([(0.09, 0.0), (0.09, 0.05), (0.13, 0.054), (0.17, 0.054), (0.2, 0.0)], j, 18, SKIN, p)
+    turned([(0.09, 0.0), (0.09, 0.05), (0.13, 0.054), (0.17, 0.054), (0.2, 0.0)], j, 10, SKIN, p)
     # White socks, a red stripe round the top.
-    turned([(0.03, 0.0), (0.03, 0.052), (0.1, 0.054), (0.1, 0.0)], j, 18, SOCKS, p)
-    p.add(ring(0.054, 0.007, 6, 18), BAND, place(v(j) + v((0, 0.088, 0))))
+    turned([(0.03, 0.0), (0.03, 0.052), (0.1, 0.054), (0.1, 0.0)], j, 10, SOCKS, p)
+    p.add(ring(0.054, 0.007, 4, 10), BAND, place(v(j) + v((0, 0.088, 0))))
     return p
 
 
@@ -221,7 +221,7 @@ def foot(name):
     x = F.joints()[name][0]
     shoe(p, x, SHOES, SOLE, size=0.95, toe=0.12, height=0.055)
     # A white toe cap on each sneaker.
-    p.add(ellipsoid(0.05, 0.03, 0.04, 14, 8), SOLE, place((x, 0.04, -0.14)))
+    p.add(ellipsoid(0.05, 0.03, 0.04, 10, 6), SOLE, place((x, 0.04, -0.14)))
     return p
 
 
