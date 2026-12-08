@@ -6,12 +6,7 @@ Run it with Blender 4.2 (or the `bpy` 4.2 module from PyPI):
     python tools/blender/viking.py [--previews DIR]          # with `pip install bpy==4.2.0` on Python 3.11
 
 The model keeps the parts the game's throwing animation moves (src/components/ThrowerModel.tsx) apart, one node each,
-named as in `PARTS` below. Each node's origin is the joint it turns about, and its mesh is modelled hanging from it
-at rest (arms straight down, legs straight), so the game hangs each node from its own joint in place of the parts it
-builds in code. There is no armature: the parts are rigid, as the code-built ones are.
-
-Everything is modelled in the game's frame (metres, Y up, feet at the origin, facing -Z) and turned to Blender's
-(Z up, facing +Y) only when the mesh is made, so that the exporter's Y-up conversion gives back the game's frame.
+as tools/blender/kit.py describes. There is no armature: the parts are rigid, as the code-built ones are.
 
 Look: issue #184's "refined low-poly" (案2). Round parts are finely divided, bevelled where they have hard edges, and
 smooth-shaded; metal fittings, the shield and the sole stay faceted. The colors are the viking's own, as in
@@ -23,27 +18,15 @@ import math
 import os
 import sys
 
-import bpy  # first: bmesh and mathutils come with it when run as a module
-import bmesh
-from mathutils import Euler, Matrix, Vector
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.normpath(os.path.join(HERE, '..', '..'))
-OUT = os.path.join(REPO, 'assets', 'models', 'viking.glb')
+from kit import (  # noqa: E402
+    ARM_LEN, ARM_R, BLUSH, EYE, HAND, HEAD_Y, HALF_WIDTH, KNEE_R, LEG_R, R, SHIN, TAU, THIGH, TORSO_BOTTOM, TORSO_H, WHITE,
+    Matrix, Part, bend, box, cylinder, fringe, jitter, mix, place, run, sphere, sweep, taper, torus, tube, v,
+)
 
-# ---- Proportions, as src/components/thrower/rig.ts ----------------------------------------------------------------
+HALF = HALF_WIDTH['barrel']
 
-LEG_R, LEG_LEN, LEG_SPREAD = 0.065, 0.55, 0.09
-TORSO_BOTTOM, TORSO_H = LEG_LEN, 0.55
-SHOULDER_Y = TORSO_BOTTOM + TORSO_H - 0.06
-ARM_R, ARM_LEN, HAND = 0.045, 0.4, 0.06
-R = 0.17  # head radius
-HEAD_Y = TORSO_BOTTOM + TORSO_H + R
-HALF = 0.22  # half the barrel torso's width
-SHOULDER_X = HALF + ARM_R
-SHIN = 0.3
-THIGH = LEG_LEN - SHIN
-KNEE_R = LEG_R * (0.85 + 0.15 * SHIN / LEG_LEN)
 
 # ---- Colors, as src/game/characters.ts and Viking.tsx ---------------------------------------------------------------
 
@@ -62,279 +45,6 @@ WOOD = '#a0522d'
 MADDER = '#a8392b'
 SEAM = '#2f5590'
 SOLE = '#2a1c12'
-EYE = '#241a14'
-WHITE = '#ffffff'
-BLUSH = ('#f08c8c', 0.55)
-
-# The joints the game moves, with where each turns about at rest. "_l" is the viking's left (-X), "_r" its right,
-# throwing arm (+X).
-PARTS = {
-    'head': (0.0, HEAD_Y, 0.0),
-    'torso': (0.0, TORSO_BOTTOM, 0.0),
-    'arm_l': (-SHOULDER_X, SHOULDER_Y, 0.0),
-    'arm_r': (SHOULDER_X, SHOULDER_Y, 0.0),
-    'thigh_l': (-LEG_SPREAD, SHIN, 0.0),
-    'thigh_r': (LEG_SPREAD, SHIN, 0.0),
-    'shin_l': (-LEG_SPREAD, 0.0, 0.0),
-    'shin_r': (LEG_SPREAD, 0.0, 0.0),
-    'foot_l': (-LEG_SPREAD, 0.0, 0.0),
-    'foot_r': (LEG_SPREAD, 0.0, 0.0),
-}
-
-TAU = 2 * math.pi
-v = Vector
-
-
-def jitter(i):
-    """A fixed pseudo-random number in [0, 1) for `i`, as lowPoly.tsx's, so jagged shapes match the code-built ones."""
-    x = math.sin(i * 127.1 + 311.7) * 43758.5453
-    return x - math.floor(x)
-
-
-def srgb_to_linear(c):
-    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
-
-
-def linear(hex_color):
-    h = hex_color.lstrip('#')
-    return tuple(srgb_to_linear(int(h[i:i + 2], 16) / 255) for i in (0, 2, 4))
-
-
-def mix(a, b, t):
-    """`a` toward `b` by `t`, mixed in linear light as three's Color.lerp does."""
-    return tuple(x + (y - x) * t for x, y in zip(linear(a), linear(b)))
-
-
-def place(at=(0, 0, 0), rot=(0, 0, 0), scale=(1, 1, 1)):
-    """A transform as three's position / rotation (Euler XYZ) / scale on an object."""
-    s = Matrix.Diagonal((*scale, 1))
-    # three's 'XYZ' order turns about Z first, then Y, then X: mathutils calls that 'ZYX'.
-    return Matrix.Translation(v(at)) @ Euler(rot, 'ZYX').to_matrix().to_4x4() @ s
-
-
-# ---- Shapes, in the game's frame: (vertices, faces) as three's own geometries lay them out ---------------------------
-
-
-def sphere(radius, w, h, phi0=0.0, phi_len=TAU, th0=0.0, th_len=math.pi):
-    verts, faces, grid = [], [], []
-    for iy in range(h + 1):
-        row = []
-        t = iy / h
-        for ix in range(w + 1):
-            u = ix / w
-            ph, th = phi0 + u * phi_len, th0 + t * th_len
-            verts.append(v((-radius * math.cos(ph) * math.sin(th), radius * math.cos(th), radius * math.sin(ph) * math.sin(th))))
-            row.append(len(verts) - 1)
-        grid.append(row)
-    end = th0 + th_len
-    for iy in range(h):
-        for ix in range(w):
-            a, b, c, d = grid[iy][ix + 1], grid[iy][ix], grid[iy + 1][ix], grid[iy + 1][ix + 1]
-            if iy != 0 or th0 > 0:
-                faces.append((a, b, d))
-            if iy != h - 1 or end < math.pi:
-                faces.append((b, c, d))
-    return verts, faces
-
-
-def cylinder(r_top, r_bottom, height, sides, open_ended=False, th0=0.0, th_len=TAU):
-    verts, faces, grid = [], [], []
-    for iy in range(2):
-        row = []
-        radius = r_top if iy == 0 else r_bottom
-        for ix in range(sides + 1):
-            th = th0 + ix / sides * th_len
-            verts.append(v((radius * math.sin(th), height / 2 - iy * height, radius * math.cos(th))))
-            row.append(len(verts) - 1)
-        grid.append(row)
-    for ix in range(sides):
-        a, b, c, d = grid[0][ix], grid[1][ix], grid[1][ix + 1], grid[0][ix + 1]
-        faces.append((a, b, c, d))
-    if not open_ended:
-        faces.append(tuple(reversed(grid[0][:sides] if th_len >= TAU else grid[0])))
-        faces.append(tuple(grid[1][:sides] if th_len >= TAU else grid[1]))
-    if th_len < TAU and not open_ended:
-        # Close the wedge's two flat sides through the axis.
-        top, bottom = v((0, height / 2, 0)), v((0, -height / 2, 0))
-        verts += [top, bottom]
-        t, b_ = len(verts) - 2, len(verts) - 1
-        faces.append((t, b_, grid[1][0], grid[0][0]))
-        faces.append((grid[0][-1], grid[1][-1], b_, t))
-    return verts, faces
-
-
-def torus(radius, tube_r, radial, tubular, arc=TAU):
-    verts, faces = [], []
-    for j in range(radial + 1):
-        for i in range(tubular + 1):
-            u, w = i / tubular * arc, j / radial * TAU
-            verts.append(v(((radius + tube_r * math.cos(w)) * math.cos(u), (radius + tube_r * math.cos(w)) * math.sin(u), tube_r * math.sin(w))))
-    for j in range(1, radial + 1):
-        for i in range(1, tubular + 1):
-            a = (tubular + 1) * j + i - 1
-            b = (tubular + 1) * (j - 1) + i - 1
-            c = (tubular + 1) * (j - 1) + i
-            d = (tubular + 1) * j + i
-            faces.append((a, b, c, d))
-    return verts, faces
-
-
-def box(w, h, d):
-    x, y, z = w / 2, h / 2, d / 2
-    verts = [v((sx * x, sy * y, sz * z)) for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]
-    faces = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
-    return verts, faces
-
-
-def loft(rows, around=False, caps=False):
-    """As lowPoly.tsx's loft: a surface through rows of points, each loop anticlockwise seen from ahead."""
-    n = len(rows[0])
-    verts = [p.copy() for row in rows for p in row]
-    faces = []
-    at = lambda i, j: i * n + (j % n)
-    for i in range(len(rows) if around else len(rows) - 1):
-        nxt = (i + 1) % len(rows)
-        for j in range(n):
-            faces.append((at(i, j), at(i, j + 1), at(nxt, j + 1), at(nxt, j)))
-    if caps:
-        for i, flip in ((0, True), (len(rows) - 1, False)):
-            ring = [at(i, j) for j in range(n)]
-            faces.append(tuple(reversed(ring)) if flip else tuple(ring))
-    return verts, faces
-
-
-def sweep(path, section, up=v((0, 1, 0))):
-    rows = []
-    for i, p in enumerate(path):
-        ahead = (path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)]).normalized()
-        side = up.cross(ahead)
-        if side.length_squared < 1e-12:
-            side = v((1, 0, 0)).cross(ahead)
-        side.normalize()
-        top = ahead.cross(side)
-        rows.append([p + side * s + top * u for s, u in section(i)])
-    return loft(rows, caps=True)
-
-
-def round_section(radius, sides):
-    return [(radius * math.cos(TAU * k / sides), radius * math.sin(TAU * k / sides)) for k in range(sides)]
-
-
-def tube(path, radii, sides, up=v((0, 1, 0))):
-    # A radius of 0 would make a degenerate ring: a hair's breadth keeps the tip a point but the faces valid.
-    return sweep(path, lambda i: round_section(max(radii[i], 1e-4), sides), up)
-
-
-def bend(a, via, b, count, start=0.0, end=1.0):
-    out = []
-    for i in range(count):
-        t = start + (end - start) * i / (count - 1)
-        out.append(a * (1 - t) ** 2 + via * (2 * t * (1 - t)) + b * (t * t))
-    return out
-
-
-def fringe(radius, thickness, teeth, long, short, flare):
-    rows = []
-    for j in range(teeth * 2):
-        ang = TAU * j / (teeth * 2)
-        pt = lambda r_, y: v((r_ * math.sin(ang), y, r_ * math.cos(ang)))
-        tip = j % 2 == 0
-        hang = long * (0.75 + 0.25 * jitter(j)) if tip else short * (0.6 + 0.4 * jitter(j + 100))
-        rows.append([
-            pt(radius - thickness, 0),
-            pt(radius + thickness * (0.4 + 0.3 * jitter(j + 200)), thickness * 0.6),
-            pt(radius + (flare if tip else flare * 0.5), -hang),
-        ])
-    return loft(rows, around=True)
-
-
-def taper(radius, count, fat=0.25):
-    return [radius * (1 + fat * math.sin(math.pi * min(1, i / (count - 1) * 1.6))) * (1 - i / (count - 1)) ** 0.7 for i in range(count)]
-
-
-# ---- Parts ----------------------------------------------------------------------------------------------------------
-
-GAME_TO_BLENDER = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
-MATERIALS = {}
-
-
-def material(color, metal=False):
-    rgb = color if isinstance(color, tuple) else linear(color)
-    key = (tuple(round(c, 5) for c in rgb), metal)
-    if key not in MATERIALS:
-        m = bpy.data.materials.new(f"{'metal' if metal else 'matte'}_{len(MATERIALS)}")
-        m.use_nodes = True
-        bsdf = m.node_tree.nodes['Principled BSDF']
-        bsdf.inputs['Base Color'].default_value = (*rgb, 1)
-        bsdf.inputs['Metallic'].default_value = 0.4 if metal else 0.0
-        bsdf.inputs['Roughness'].default_value = 0.5 if metal else 0.85
-        MATERIALS[key] = m
-    return MATERIALS[key]
-
-
-class Part:
-    """One joint's mesh, in the joint's frame: shapes are placed in the model's frame and moved to the joint's."""
-
-    def __init__(self, name):
-        self.name = name
-        self.to_local = Matrix.Translation(-v(PARTS[name]))
-        self.bm = bmesh.new()
-        self.materials = []
-
-    def add(self, shape, color, at=Matrix(), smooth=True, metal=False, bevel=0.0, sharp=math.radians(55)):
-        """
-        Adds `shape` placed by `at`. A smooth shape is smooth-shaded but for edges sharper than `sharp`, which are
-        first bevelled by `bevel` m if given, so that its hard edges catch the light rounded; a hard shape is faceted.
-        """
-        verts, faces = shape
-        tmp = bmesh.new()
-        bv = [tmp.verts.new(p) for p in verts]
-        for f in faces:
-            idx = list(dict.fromkeys(f))
-            if len(idx) >= 3:
-                try:
-                    tmp.faces.new([bv[i] for i in idx])
-                except ValueError:
-                    pass  # a face already there, where a pole closes
-        bmesh.ops.remove_doubles(tmp, verts=tmp.verts, dist=1e-6)
-        bmesh.ops.delete(tmp, geom=[e for e in tmp.edges if not e.link_faces], context='EDGES')
-        # Faces turned outward, whichever way round each shape was laid out.
-        bmesh.ops.recalc_face_normals(tmp, faces=tmp.faces)
-        tmp.normal_update()
-        if bevel > 0:
-            edges = [e for e in tmp.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) > sharp]
-            if edges:
-                bmesh.ops.bevel(tmp, geom=edges, offset=bevel, segments=2, profile=0.5, affect='EDGES', clamp_overlap=True)
-        bmesh.ops.transform(tmp, matrix=self.to_local @ at, verts=tmp.verts)
-        if at.determinant() < 0:
-            bmesh.ops.reverse_faces(tmp, faces=tmp.faces)
-        tmp.normal_update()
-        mat = material(color, metal)
-        if mat not in self.materials:
-            self.materials.append(mat)
-        index = self.materials.index(mat)
-        for f in tmp.faces:
-            f.material_index = index
-            f.smooth = smooth
-        for e in tmp.edges:
-            e.smooth = smooth and not (len(e.link_faces) == 2 and e.calc_face_angle(0) > sharp)
-        mesh = bpy.data.meshes.new('tmp')
-        tmp.to_mesh(mesh)
-        tmp.free()
-        self.bm.from_mesh(mesh)
-        bpy.data.meshes.remove(mesh)
-
-    def build(self):
-        bmesh.ops.transform(self.bm, matrix=GAME_TO_BLENDER, verts=self.bm.verts)
-        mesh = bpy.data.meshes.new(self.name)
-        self.bm.to_mesh(mesh)
-        self.bm.free()
-        for m in self.materials:
-            mesh.materials.append(m)
-        obj = bpy.data.objects.new(self.name, mesh)
-        obj.location = GAME_TO_BLENDER @ v(PARTS[self.name])
-        bpy.context.scene.collection.objects.link(obj)
-        return obj
 
 
 # ---- Head: face, beard, hair and helmet ----------------------------------------------------------------------------
@@ -578,7 +288,7 @@ LIMB = 16
 def arm(name):
     """An arm hanging from its shoulder: sleeve, hand, a laced leather bracer under a woven cuff, a ring round it."""
     p = Part(name)
-    s = Matrix.Translation(v(PARTS[name]))
+    s = p.at()
     at = lambda *a, **k: s @ place(*a, **k)
     p.add(sphere(ARM_R * 1.15, 16, 10), BODY, at())
     p.add(cylinder(ARM_R, ARM_R * 0.85, ARM_LEN, LIMB, True), BODY, at((0, -ARM_LEN / 2, 0)))
@@ -598,7 +308,7 @@ SHAFT_H, SHAFT_R = 0.2, LEG_R * 1.22
 def shin(name):
     """The shin from the ankle up to the knee, in a boot turned down in fur at the top and wrapped in fur above."""
     p = Part(name)
-    s = Matrix.Translation(v(PARTS[name]))
+    s = p.at()
     at = lambda *a, **k: s @ place(*a, **k)
     p.add(cylinder(KNEE_R, LEG_R * 0.85, SHIN, LIMB, True), LEGS, at((0, SHIN / 2, 0)))
     p.add(sphere(KNEE_R, 16, 10), LEGS, at((0, SHIN, 0)))
@@ -612,7 +322,7 @@ def shin(name):
 
 def thigh(name):
     p = Part(name)
-    p.add(cylinder(LEG_R, KNEE_R, THIGH, LIMB, True), LEGS, Matrix.Translation(v(PARTS[name])) @ place((0, THIGH / 2, 0)))
+    p.add(cylinder(LEG_R, KNEE_R, THIGH, LIMB, True), LEGS, p.at() @ place((0, THIGH / 2, 0)))
     return p
 
 
@@ -629,7 +339,7 @@ FOOT = [
 def foot(name):
     """The boot's foot, toe forward and turned up, on a darker sole, with a strap of fur over the instep."""
     p = Part(name)
-    at = Matrix.Translation(v(PARTS[name]))
+    at = p.at()
     lift = lambda i: FOOT[i][1] - max(0.0, -0.1 - FOOT[i][0]) * 0.5
     path = [v((0, y, z)) for z, y, _, _ in FOOT]
 
@@ -649,93 +359,13 @@ def foot(name):
     return p
 
 
-# ---- Scene, export and previews --------------------------------------------------------------------------------------
 
-
-def model():
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    parts = [head(), torso(), arm('arm_l'), arm('arm_r')]
+def parts():
+    built = [head(), torso(), arm('arm_l'), arm('arm_r')]
     for side in ('l', 'r'):
-        parts += [thigh(f'thigh_{side}'), shin(f'shin_{side}'), foot(f'foot_{side}')]
-    return [p.build() for p in parts]
-
-
-def export(objects):
-    os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    bpy.ops.object.select_all(action='DESELECT')
-    for o in objects:
-        o.select_set(True)
-    bpy.ops.export_scene.gltf(
-        filepath=OUT,
-        export_format='GLB',
-        use_selection=True,
-        export_yup=True,
-        export_apply=True,
-        export_texcoords=False,
-        export_normals=True,
-        export_vertex_color='NONE',
-        export_materials='EXPORT',
-        export_animations=False,
-        export_extras=False,
-    )
-
-
-def report(objects):
-    total = 0
-    for o in objects:
-        o.data.calc_loop_triangles()
-        n = len(o.data.loop_triangles)
-        total += n
-        print(f'{o.name:8s} {n:6d} triangles, {len(o.data.materials)} materials')
-    print(f'total    {total:6d} triangles')
-
-
-def previews(folder):
-    """Renders the model from the front, at three quarters, and the face close up, for review."""
-    os.makedirs(folder, exist_ok=True)
-    scene = bpy.context.scene
-    scene.render.engine = 'CYCLES'
-    scene.cycles.device = 'CPU'
-    scene.cycles.samples = 48
-    scene.render.resolution_x, scene.render.resolution_y = 900, 1200
-    scene.render.film_transparent = False
-    world = bpy.data.worlds.new('world')
-    world.use_nodes = True
-    world.node_tree.nodes['Background'].inputs['Color'].default_value = (0.78, 0.84, 0.9, 1)
-    world.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.9
-    scene.world = world
-    for name, rot, energy in (('key', (math.radians(50), 0, math.radians(200)), 4.0), ('fill', (math.radians(60), 0, math.radians(120)), 1.5)):
-        light = bpy.data.objects.new(name, bpy.data.lights.new(name, 'SUN'))
-        light.data.energy = energy
-        light.rotation_euler = rot
-        scene.collection.objects.link(light)
-    cam = bpy.data.objects.new('camera', bpy.data.cameras.new('camera'))
-    scene.collection.objects.link(cam)
-    scene.camera = cam
-    # Shots in the game's frame: where the camera is, and what it looks at.
-    shots = {
-        'front': ((0, 0.9, -3.4), (0, 0.78, 0), 50),
-        'three-quarter': ((2.1, 1.35, -2.6), (0, 0.78, 0), 50),
-        'face': ((0.35, HEAD_Y + 0.1, -1.1), (0, HEAD_Y - 0.06, 0), 42),
-    }
-    for name, (eye, target, lens) in shots.items():
-        e, t = GAME_TO_BLENDER @ v(eye), GAME_TO_BLENDER @ v(target)
-        cam.location = e
-        cam.rotation_euler = (t - e).to_track_quat('-Z', 'Y').to_euler()
-        cam.data.lens = lens
-        scene.render.filepath = os.path.join(folder, f'viking-{name}.png')
-        bpy.ops.render.render(write_still=True)
-
-
-def main():
-    argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
-    objects = model()
-    export(objects)
-    report(objects)
-    print(f'wrote {OUT}')
-    if '--previews' in argv:
-        previews(argv[argv.index('--previews') + 1])
+        built += [thigh(f'thigh_{side}'), shin(f'shin_{side}'), foot(f'foot_{side}')]
+    return built
 
 
 if __name__ == '__main__':
-    main()
+    run('viking', HALF, parts)
