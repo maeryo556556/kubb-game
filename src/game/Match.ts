@@ -12,6 +12,7 @@ import {
   judgeInkast,
   landInkast,
   newMatch,
+  nextTargets,
   other,
   placePenaltyKubb,
   resolveBaton,
@@ -117,6 +118,15 @@ export class Match {
   /** How many batons the team to move throws this turn: 2, then 4, on the opening turns, then 6 (issue #169). */
   get batonsThisTurn(): number {
     return batonsForTurn(this.rules.turnNumber);
+  }
+
+  /**
+   * The pieces shown as what the team to move must fell next (issue #199), as `nextTargets` has them: only while
+   * batons are thrown, none while kubbs are thrown in or placed, between turns, or once the king is down.
+   */
+  get targets(): readonly string[] {
+    const batonPhase = this.phase === 'aiming' || this.phase === 'flying' || this.phase === 'settled';
+    return batonPhase && this.throwing === 'baton' ? nextTargets(this.rules) : [];
   }
 
   /** Who places a penalty kubb: the defending team, never the one that threw it (issue #114). */

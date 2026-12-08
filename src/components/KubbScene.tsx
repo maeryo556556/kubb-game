@@ -11,6 +11,7 @@ import {
   Matrix4,
   Mesh,
   MeshBasicMaterial,
+  MeshStandardMaterial,
   Object3D,
   PerspectiveCamera,
   Plane,
@@ -62,6 +63,13 @@ const HOME_LOOK = new Vector3(0, 0.2, -2);
 const OVER_SHOULDER = 0.3;
 const START_CAMERA = HOME_CAMERA.clone().setZ(PLAYER_BASELINE_Z + HOLD.behind + HOME_CAMERA.z);
 const ADVANTAGE_COLOR = '#ffd23f';
+/**
+ * What the side to throw must fell next glows this red (issue #199): the wood's own colour is kept and the red is
+ * added on top as emissive light, breathing gently between the two intensities once every TARGET_PULSE_S.
+ */
+const TARGET_GLOW = '#ff1408';
+const TARGET_INTENSITY = { min: 0.3, max: 0.9 } as const;
+const TARGET_PULSE_S = 1.6;
 const FLIGHT_POINTS = 24;
 const ROLL_POINTS = 8;
 const FOLLOW_OFFSET = new Vector3(0, 1.6, 3.2);
@@ -114,6 +122,8 @@ export interface SceneView {
   placing: { at: Spot | null } | null;
   /** The baton just thrown slipped from the thrower's hand (issue #195): a 「！」 shows by their face. */
   slipped: boolean;
+  /** Ids of the pieces the side to throw must fell next, which glow red (issue #199); empty for none. */
+  targets: readonly string[];
 }
 
 /** The point on the ground under a point on screen, in pixels from the canvas' top-left corner; null off the ground. */
@@ -213,6 +223,8 @@ const Simulation = memo(function Simulation({
   const throwerBody = useRef<Group>(null);
   const throwerRig = useRef<ThrowerRig>(null);
   const slipMark = useRef<Object3D>(null);
+  /** Each piece's materials, in `world.pieces` order, lit red while it is a target (issue #199). */
+  const pieceMaterials = useRef<MeshStandardMaterial[][]>([]);
   /** Clock time the 「！」 last appeared, or null while it is hidden. */
   const slippedAt = useRef<number | null>(null);
   /** Clock time the projectile last left the hand, or null while it is held. */
@@ -238,6 +250,19 @@ const Simulation = memo(function Simulation({
   useLayoutEffect(() => {
     settledRef.current = onSettled;
   });
+  useLayoutEffect(() => {
+    pieceMaterials.current = world.pieces.map((_, i) => {
+      const found: MeshStandardMaterial[] = [];
+      objects.current[i]?.traverse((o) => {
+        if (o instanceof Mesh && o.material instanceof MeshStandardMaterial) {
+          o.material.emissive.set(TARGET_GLOW);
+          o.material.emissiveIntensity = 0;
+          found.push(o.material);
+        }
+      });
+      return found;
+    });
+  }, [world]);
   useEffect(() => {
     const raycaster = new Raycaster();
     const pointer = new Vector2();
@@ -253,13 +278,20 @@ const Simulation = memo(function Simulation({
   }, [groundAtRef]);
 
   useFrame(({ camera, clock, size }, delta) => {
-    const { preview, zoom, dragging, paused, placing, slipped } = view();
+    const { preview, zoom, dragging, paused, placing, slipped, targets } = view();
     screen.current = { camera, size };
     const dt = Math.min(delta, MAX_FRAME_DT);
     if (!paused && world.step(dt)) settledRef.current();
 
     world.pieces.forEach((piece, i) => copyTransform(piece.body, objects.current[i]));
     copyTransform(world.baton, batonObject.current);
+    // Only the emissive light changes: no mesh is added, so the draw calls stay as they were (issue #173).
+    const pulse = 0.5 - 0.5 * Math.cos((2 * Math.PI * clock.elapsedTime) / TARGET_PULSE_S);
+    const glow = TARGET_INTENSITY.min + (TARGET_INTENSITY.max - TARGET_INTENSITY.min) * pulse;
+    world.pieces.forEach((piece, i) => {
+      const intensity = targets.includes(piece.spec.id) ? glow : 0;
+      for (const m of pieceMaterials.current[i] ?? []) m.emissiveIntensity = intensity;
+    });
 
     const line = world.throwLine;
     const handZ = line + HOLD.behind;

@@ -72,6 +72,18 @@ export function countIn(s: MatchState, team: Team): { base: number; field: numbe
 }
 
 /**
+ * What the team to move must fell next, as piece ids: the opponent's standing field kubbs while any stand, since
+ * base kubbs do not count until they are down (see `resolveBaton`); else its standing base kubbs; else, once every
+ * kubb in the opponent half is down, the king (`'king'`).
+ */
+export function nextTargets(s: MatchState): string[] {
+  const standing = standingIn(s, other(s.turn));
+  if (standing.length === 0) return ['king'];
+  const field = standing.filter((id) => s.kubbs[id].role === 'field');
+  return field.length > 0 ? field : standing;
+}
+
+/**
  * The kubbs a throw felled, in the order they fell. Each entry is one moment: a single kubb, or the
  * kubbs that fell together at that moment.
  */

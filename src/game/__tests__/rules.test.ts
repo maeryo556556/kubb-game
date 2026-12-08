@@ -12,6 +12,7 @@ import {
   judgeInkast,
   landInkast,
   newMatch,
+  nextTargets,
   other,
   PENALTY_CLEARANCE,
   penaltyAllowed,
@@ -450,5 +451,35 @@ describe('throwLine (advantage line)', () => {
   test('never in front of the centre line nor behind the baseline', () => {
     expect(throwLine([-0.2])).toBe(0);
     expect(throwLine([PLAYER_BASELINE_Z + 0.2])).toBe(PLAYER_BASELINE_Z);
+  });
+});
+
+describe('nextTargets (issue #199)', () => {
+  test('the opening: every base kubb of the opponent, for either team', () => {
+    expect(nextTargets(newMatch()).sort()).toEqual(B);
+    expect(nextTargets(afterTurnFelling([])).sort()).toEqual(A);
+  });
+
+  test('field kubbs first while any stand, then the base kubbs, then the king', () => {
+    // Team 0 felled b0 and b1; team 1 threw them into team 0's half, where they stand as field kubbs.
+    const s = landAll(afterTurnFelling(['b0', 'b1']));
+    expect(s.turn).toBe(1);
+    expect(nextTargets(s).sort()).toEqual(['b0', 'b1']);
+    let r = resolveBaton(s, ['b0'], false);
+    expect(nextTargets(r.state)).toEqual(['b1']);
+    // A base kubb felled together with the last field kubb is stood back up and stays a target.
+    r = resolveBaton(r.state, [['b1', 'a2']], false);
+    expect(r.restand).toEqual(['a2']);
+    expect(nextTargets(r.state).sort()).toEqual(A);
+    r = resolveBaton(r.state, A, false);
+    expect(nextTargets(r.state)).toEqual(['king']);
+  });
+
+  test('agrees with resolveBaton: each target counts when felled, a base kubb behind a field one does not', () => {
+    const s = landAll(afterTurnFelling(['b0']));
+    expect(nextTargets(s)).toEqual(['b0']);
+    expect(resolveBaton(s, ['b0'], false).state.down).toEqual(['b0']);
+    expect(resolveBaton(s, ['a1'], false).restand).toEqual(['a1']);
+    expect(resolveBaton(s, [], true).hit).toEqual({ kind: 'king', legal: false });
   });
 });
