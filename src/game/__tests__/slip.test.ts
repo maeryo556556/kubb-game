@@ -1,9 +1,9 @@
-// Issue #195: a baton can slip from the thrower's hand, by their stability, and go off short in a direction of
-// its own, where it can still fell whatever it comes down on, the king included.
+// Issues #195 and #209: a baton can slip from the thrower's hand, by their stability, and go off toward the king
+// by a direction and a distance of its own, where it can fell whatever it comes down on, the king included.
 
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 
-import { Aim, INITIAL_AIM, SLIP, slipAim, throwDistance } from '../court';
+import { Aim, INITIAL_AIM, PLAYER_BASELINE_Z, SLIP, flightArc, handSpot, slipAim } from '../court';
 import { Match } from '../Match';
 import { other } from '../rules';
 import { Rating, STANDARD_STATS, Stats, slipChance } from '../stats';
@@ -17,7 +17,10 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-const withStability = (stability: Rating): Stats => ({ ...STANDARD_STATS, stability });
+const withStability = (stability: Rating): Stats => ({
+  ...STANDARD_STATS,
+  stability,
+});
 
 /** Hands out `values` in turn, then 1 (no slip) for ever. */
 function sequence(...values: number[]): () => number {
@@ -54,40 +57,59 @@ describe('how often a baton slips', () => {
 });
 
 describe('where a slipped baton goes', () => {
-  test('a short way in front of the thrower, whatever was aimed', () => {
-    const random = seeded(195);
-    const aims: Aim[] = [INITIAL_AIM, { x: -1.5, yaw: 0.3, pitch: 0.7, power: 1 }, { x: 0, yaw: 0, pitch: 0, power: 0 }];
-    for (const aim of aims) {
-      for (let i = 0; i < 200; i++) {
-        const slip = slipAim(aim, random);
-        expect(slip.x).toBe(aim.x);
-        expect(Math.abs(slip.yaw)).toBeLessThanOrEqual(SLIP.maxYaw);
-        const distance = throwDistance(slip, 4, 'baton');
-        expect(distance).toBeGreaterThan(0.3);
-        expect(distance).toBeLessThan(3.5);
+  const king = { x: 0, z: 0 };
+
+  test('forward toward the king, coming down around its line, whatever was aimed and wherever the line is', () => {
+    const random = seeded(209);
+    const aims: Aim[] = [
+      INITIAL_AIM,
+      { x: -2.2, yaw: 0.3, pitch: 0.7, power: 1 },
+      { x: 2.2, yaw: 0, pitch: 0, power: 0 },
+    ];
+    for (const lineZ of [PLAYER_BASELINE_Z, 2, 1]) {
+      for (const aim of aims) {
+        for (let i = 0; i < 200; i++) {
+          const slip = slipAim(aim, lineZ, king, random);
+          expect(slip.x).toBe(aim.x);
+          expect(Math.abs(slip.yaw)).toBeLessThanOrEqual(SLIP.maxYaw);
+          const hand = handSpot(aim.x, lineZ);
+          const [land] = flightArc(slip, lineZ, 'baton', 1);
+          // Ahead of the thrower, and more ahead than to either side.
+          expect(hand.z - land.z).toBeGreaterThan(Math.abs(land.x - hand.x));
+          const share = (hand.z - land.z) / (hand.z - king.z);
+          expect(share).toBeGreaterThan(SLIP.reach.min - 0.01);
+          expect(share).toBeLessThan(SLIP.reach.max + 0.01);
+        }
       }
     }
   });
 
-  test('off to either side, well past where a person can aim', () => {
+  test('to either side of the king, and both short of its line and past it', () => {
     const random = seeded(7);
-    const yaws = Array.from({ length: 500 }, () => slipAim(INITIAL_AIM, random).yaw);
-    expect(Math.min(...yaws)).toBeLessThan(-SLIP.maxYaw * 0.9);
-    expect(Math.max(...yaws)).toBeGreaterThan(SLIP.maxYaw * 0.9);
+    const lands = Array.from(
+      { length: 500 },
+      () => flightArc(slipAim(INITIAL_AIM, PLAYER_BASELINE_Z, king, random), PLAYER_BASELINE_Z, 'baton', 1)[0],
+    );
+    // The line from the thrower at x = 1 to the king crosses x = 0 at the king's line.
+    const sides = lands.map((l) => l.x - l.z / handSpot(1, PLAYER_BASELINE_Z).z);
+    expect(Math.min(...sides)).toBeLessThan(-0.3);
+    expect(Math.max(...sides)).toBeGreaterThan(0.3);
+    expect(lands.some((l) => l.z > 0.5)).toBe(true);
+    expect(lands.some((l) => l.z < -0.3)).toBe(true);
   });
 });
 
 describe('a slip in the match', () => {
   test('throws the slipped baton instead of the aimed one, and says so until the next throw is up', () => {
-    // Slips (0 < 30%), then yaw 0.9 → 48° to the right, the lowest pitch and the softest power.
-    const m = matchWith(1, sequence(0, 0.9, 0, 0));
+    // Slips (0 < 30%), then 10° right of the king, the lowest pitch and the shortest reach.
+    const m = matchWith(1, sequence(0, 1, 1, 0, 0));
     const aim: Aim = { x: 0, yaw: 0, pitch: INITIAL_AIM.pitch, power: 1 };
     m.throw(aim);
     expect(m.slipped).toBe(true);
     runToRest(m);
     const baton = m.world.baton.position;
     // Far short of the far baseline the full-power aim was headed for, and off to the right.
-    expect(baton.z).toBeGreaterThan(m.world.throwLine - 3);
+    expect(baton.z).toBeGreaterThan(-2);
     expect(baton.x).toBeGreaterThan(0.2);
     expect(m.slipped).toBe(true);
     m.nextThrow();
@@ -107,18 +129,29 @@ describe('a slip in the match', () => {
   });
 
   test('a slipped baton that comes down on the king fells it: a foul that loses the match', () => {
-    // Slips, then yaw 0 (straight ahead), a 22.5° launch and 22.5% power.
-    const m = matchWith(1, sequence(0, 0.5, 0.5, 0.5));
+    // Slips, then straight at the king, a 21.5° launch, and comes down on it at 101.5% of the way to its line.
+    const m = matchWith(1, sequence(0, 0.5, 0.5, 0.5, 0.7));
     const king = m.king;
-    const slip = slipAim({ ...INITIAL_AIM, x: king.x }, sequence(0.5, 0.5, 0.5));
-    // Stand so that the slipped baton comes down just short of the king, and strikes it on landing.
-    const reach = throwDistance(slip, 0, 'baton');
-    m.world.setThrowLine(king.z + reach - 0.2);
     m.world.standAt(king.x);
     m.throw({ ...INITIAL_AIM, x: king.x });
     expect(m.slipped).toBe(true);
     runToRest(m);
     expect(m.world.kingKnocked()).toBe(true);
     expect(m.rules.winner).toEqual({ team: other(m.rules.turn), by: 'foul' });
+  });
+
+  test('fells the king now and then, down to luck: neither never nor always', () => {
+    const throws = 150;
+    let felled = 0;
+    for (let i = 0; i < throws; i++) {
+      const random = seeded(209 + i);
+      const m = matchWith(1, sequence(0, ...Array.from({ length: 4 }, random)));
+      m.world.standAt(INITIAL_AIM.x);
+      m.throw(INITIAL_AIM);
+      runToRest(m);
+      if (m.world.kingKnocked()) felled += 1;
+    }
+    expect(felled / throws).toBeGreaterThan(0.02);
+    expect(felled / throws).toBeLessThan(0.25);
   });
 });
