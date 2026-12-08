@@ -92,11 +92,8 @@ JOINTS = joints()
 MARKERS = {'grip_l': (-SHOULDER[0], GRIP_Y, SHOULDER[2]), 'grip_r': (SHOULDER[0], GRIP_Y, SHOULDER[2])}
 
 
-SOFT = math.radians(80)  # body parts are smooth by angle up to this: only true corners stay hard (issue #216)
-
-
 def part(name):
-    return Part(name, JOINTS[name], sharp=SOFT)
+    return Part(name, JOINTS[name])
 
 
 # ---- Head ------------------------------------------------------------------------------------------------------------
@@ -119,7 +116,7 @@ def skull(p):
         cheek = 1 + 0.06 * math.exp(-((t + 0.25) / 0.45) ** 2)
         return v((q.x * cheek, q.y, q.z * (1 + 0.03 * math.exp(-((t + 0.2) / 0.5) ** 2)))) + v(HEAD)
 
-    verts, faces = ellipsoid(HX, HY, HZ, 36, 24)
+    verts, faces = ellipsoid(HX, HY, HZ, 32, 20)
     p.add(([warp(q) for q in verts], faces), SKIN)
 
 
@@ -171,7 +168,7 @@ def beard(p):
         drop = 0.05 * math.exp(-(x / 0.09) ** 2) if y < 0 else 0
         return v((x * (1 + 0.15 * max(0, -y / 0.16)), y - drop, z - 0.02 * (1 - (x / 0.2) ** 2))) + v((0, HEAD[1] - 0.17, HEAD[2] - 0.085))
 
-    verts, faces = ellipsoid(0.215, 0.15, 0.15, 32, 18, squash=2.2)
+    verts, faces = ellipsoid(0.215, 0.15, 0.15, 24, 14, squash=2.2)
     p.add(([warp(q) for q in verts], faces), HAIR)
     # Sideburns from under the helmet down to the beard.
     for s in (-1, 1):
@@ -261,23 +258,23 @@ def half_width(y):
 def torso():
     p = part('torso')
     bottom = [(0.33, 0.0)] + body_profile()
-    p.add(lathe(bottom, 28, sz=DEPTH, warp=belly, phase=math.pi / 28, steps=2), TUNIC)
+    p.add(lathe(bottom, 18, sz=DEPTH, warp=belly, phase=math.pi / 18), TUNIC)
     # The tunic's skirt, flaring over the thighs, edged in cream.
     skirt = [(0.27, 0.0), (0.27, 0.225), (0.30, 0.238), (0.36, 0.232), (0.44, 0.236), (0.44, 0.0)]
-    p.add(lathe(skirt, 28, sz=DEPTH * 1.04, warp=belly, phase=math.pi / 28, steps=2), TUNIC_DARK)
-    p.add(ring(0.232, 0.013, 6, 28, flat=1.0), TRIM, place((0, 0.282, 0), scale=(1, 1, DEPTH * 1.04)))
+    p.add(lathe(skirt, 18, sz=DEPTH * 1.04, warp=belly, phase=math.pi / 18), TUNIC_DARK)
+    p.add(ring(0.232, 0.013, 5, 18, flat=1.0), TRIM, place((0, 0.282, 0), scale=(1, 1, DEPTH * 1.04)))
     # The belt and its big bronze buckle.
     belt_y = 0.455
     w = half_width(belt_y) + 0.006
-    p.add(lathe([(belt_y - 0.03, w), (belt_y + 0.03, w)], 28, sz=DEPTH * 1.08, phase=math.pi / 28), LEATHER)
+    p.add(lathe([(belt_y - 0.03, w), (belt_y + 0.03, w)], 18, sz=DEPTH * 1.08, phase=math.pi / 18), LEATHER, smooth=False)
     front = -w * DEPTH * 1.08 * 1.06
     p.add(box(0.1, 0.075, 0.025), BRONZE, place((0, belt_y, front)), metal=True, smooth=False)
-    p.add(box(0.06, 0.035, 0.03), LEATHER, place((0, belt_y, front - 0.002)), bevel=0.004)
+    p.add(box(0.06, 0.035, 0.03), LEATHER, place((0, belt_y, front - 0.002)), smooth=False)
     # A pouch on the belt at the left hip.
-    p.add(ellipsoid(0.05, 0.055, 0.03, 14, 10, squash=2.6), LEATHER, place((-0.17, belt_y - 0.05, -0.12), rot=(0, 0.75, 0)))
+    p.add(ellipsoid(0.05, 0.055, 0.03, 10, 6, squash=2.6), LEATHER, place((-0.17, belt_y - 0.05, -0.12), rot=(0, 0.75, 0)))
     # The fur mantle over the shoulders, shaggy along its lower edge.
     mantle = [(0.70, 0.0), (0.70, 0.215), (0.76, 0.215), (0.82, 0.18), (0.87, 0.12), (0.88, 0.0)]
-    p.add(lathe(mantle, 28, sz=DEPTH * 1.08, phase=math.pi / 28, steps=2), FUR)
+    p.add(lathe(mantle, 16, sz=DEPTH * 1.08, phase=math.pi / 16), FUR)
     p.add(fringe(0.215, 0.73, 14, 0.08, 0.04, 0.03, 0.022, seed=11), FUR_LIGHT, place(scale=(1, 1, DEPTH * 1.08)))
     # A leather strap from the right shoulder to the left hip, holding the shield on his back.
     strap = []
@@ -288,7 +285,7 @@ def torso():
         r = half_width(y)
         z = -math.sqrt(max(0.0, 1 - (x / (r + 0.012)) ** 2)) * (r + 0.012) * DEPTH * (1 + 0.12 * math.exp(-((y - 0.52) / 0.12) ** 2))
         strap.append(v((x, y, z - 0.006)))
-    p.add(tube(strap, [0.022] * 9, 6, flat=0.25, up=v((0, 0, -1))), LEATHER)
+    p.add(tube(strap, [0.022] * 9, 4, flat=0.25, up=v((0, 0, -1))), LEATHER, smooth=False)
     shield(p)
     return p
 
@@ -312,11 +309,11 @@ def upper_arm(name, s):
     sx, sy, sz = JOINTS[name]
     # The sleeve: a round shoulder swelling into the arm and ending in a cream cuff above the elbow.
     sleeve = [(0.045, 0.0), (0.03, 0.06), (0.0, 0.082), (-0.05, 0.08), (-0.1, 0.068), (-0.12, 0.066), (-0.12, 0.0)]
-    p.add(lathe([(sy + y, r) for y, r in sleeve], 18, warp=lambda q: q + v((sx, 0, sz)), steps=2), TUNIC)
-    p.add(ring(0.066, 0.012, 6, 18), TRIM, place((sx, sy - 0.115, sz)))
+    p.add(lathe([(sy + y, r) for y, r in sleeve], 14, warp=lambda q: q + v((sx, 0, sz))), TUNIC)
+    p.add(ring(0.066, 0.012, 5, 14), TRIM, place((sx, sy - 0.115, sz)))
     # The bare arm below, with the elbow swelling at its end.
     arm = [(-0.1, 0.0), (-0.1, 0.056), (-0.15, 0.054), (-0.185, 0.058), (-0.2, 0.058), (-0.23, 0.04), (-0.245, 0.0)]
-    p.add(lathe([(sy + y, r) for y, r in arm], 16, warp=lambda q: q + v((sx, 0, sz)), steps=2), SKIN)
+    p.add(lathe([(sy + y, r) for y, r in arm], 12, warp=lambda q: q + v((sx, 0, sz))), SKIN)
     return p
 
 
@@ -325,10 +322,10 @@ def forearm(name, s):
     ex, ey, ez = JOINTS[name]
     # The forearm swells just below the elbow and narrows to the wrist; a leather bracer with a bronze band covers it.
     arm = [(0.045, 0.0), (0.03, 0.045), (0.0, 0.056), (-0.05, 0.064), (-0.1, 0.055), (-0.16, 0.042), (-0.17, 0.0)]
-    p.add(lathe([(ey + y, r) for y, r in arm], 16, warp=lambda q: q + v((ex, 0, ez)), steps=2), SKIN)
+    p.add(lathe([(ey + y, r) for y, r in arm], 12, warp=lambda q: q + v((ex, 0, ez))), SKIN)
     bracer = [(-0.165, 0.0), (-0.165, 0.05), (-0.13, 0.058), (-0.07, 0.066), (-0.065, 0.06), (-0.065, 0.0)]
-    p.add(lathe([(ey + y, r) for y, r in bracer], 16, warp=lambda q: q + v((ex, 0, ez)), steps=2), LEATHER)
-    p.add(ring(0.06, 0.009, 6, 16), TRIM, place((ex, ey - 0.12, ez)))
+    p.add(lathe([(ey + y, r) for y, r in bracer], 12, warp=lambda q: q + v((ex, 0, ez))), LEATHER)
+    p.add(ring(0.06, 0.009, 4, 12), TRIM, place((ex, ey - 0.12, ez)))
     fist(p, v((ex, ey - FOREARM, ez)), s)
     return p
 
@@ -345,15 +342,15 @@ def fist(p, grip, s):
     def at(x, y, z):
         return grip + v((x * s, y, z))
 
-    p.add(ellipsoid(0.05, 0.056, 0.05, 18, 12, squash=2.4), SKIN, place(at(0.006, 0.006, 0.002)))
+    p.add(ellipsoid(0.05, 0.056, 0.05, 14, 10, squash=2.4), SKIN, place(at(0.006, 0.006, 0.002)))
     # The fingers, front to back, each tilted so its tip end (the inside) rises into the palm.
     for x, y, z, rx, ry in ((-0.002, -0.036, -0.032, 0.037, 0.02), (0.0, -0.042, -0.01, 0.037, 0.019),
                             (0.0, -0.041, 0.012, 0.035, 0.018), (0.002, -0.036, 0.032, 0.03, 0.016)):
-        p.add(ellipsoid(rx, ry, 0.0145, 12, 8), SKIN, place(at(x, y, z), rot=(0, 0, -0.3 * s)))
+        p.add(ellipsoid(rx, ry, 0.0145, 10, 6), SKIN, place(at(x, y, z), rot=(0, 0, -0.3 * s)))
     # The thumb's mound on the inside, and the thumb across the front.
-    p.add(ellipsoid(0.022, 0.03, 0.026, 14, 10), SKIN, place(at(-0.036, 0.01, -0.018), rot=(0.3, 0, 0)))
-    thumb = curve([at(-0.042, 0.018, -0.004), at(-0.038, 0.004, -0.04), at(-0.008, -0.008, -0.056), at(0.018, -0.015, -0.05)], 9)
-    p.add(tube(thumb, [0.02, 0.0205, 0.021, 0.0205, 0.02, 0.019, 0.017, 0.0145, 0.012], 10), SKIN)
+    p.add(ellipsoid(0.022, 0.03, 0.026, 8, 6), SKIN, place(at(-0.036, 0.01, -0.018), rot=(0.3, 0, 0)))
+    thumb = curve([at(-0.042, 0.018, -0.004), at(-0.038, 0.004, -0.04), at(-0.008, -0.008, -0.056), at(0.018, -0.015, -0.05)], 6)
+    p.add(tube(thumb, [0.02, 0.021, 0.02, 0.018, 0.015, 0.012], 8), SKIN)
 
 
 # ---- Legs ------------------------------------------------------------------------------------------------------------
@@ -364,7 +361,7 @@ def thigh(name):
     x = JOINTS[name][0]
     # Thick at the top, swelling again at the knee.
     prof = [(-0.04, 0.0), (-0.03, 0.05), (0.0, 0.072), (0.06, 0.078), (0.13, 0.088), (0.2, 0.09), (0.23, 0.0)]
-    p.add(lathe([(KNEE + y, r) for y, r in prof], 18, warp=lambda q: q + v((x, 0, 0)), steps=2), TROUSERS)
+    p.add(lathe([(KNEE + y, r) for y, r in prof], 10, warp=lambda q: q + v((x, 0, 0))), TROUSERS)
     return p
 
 
@@ -373,10 +370,10 @@ def shin(name):
     x = JOINTS[name][0]
     # The calf bulges at the back; leg wraps from the boot cuff to below the knee.
     prof = [(0.02, 0.0), (0.03, 0.05), (0.09, 0.064), (0.14, 0.066), (0.19, 0.07), (0.22, 0.062), (0.245, 0.0)]
-    p.add(lathe([(y, r) for y, r in prof], 18, warp=lambda q: q + v((x, 0, 0.008 if q.z > 0 else 0)), steps=2), TROUSERS)
+    p.add(lathe([(y, r) for y, r in prof], 10, warp=lambda q: q + v((x, 0, 0.008 if q.z > 0 else 0))), TROUSERS)
     for i in range(3):
         y = 0.08 + 0.045 * i
-        p.add(ring(0.066, 0.011, 6, 14, flat=1.0), WRAP, place((x, y, 0), rot=(0.25 if i % 2 else -0.25, 0, 0)))
+        p.add(ring(0.066, 0.011, 4, 10, flat=1.0), WRAP, place((x, y, 0), rot=(0.25 if i % 2 else -0.25, 0, 0)))
     return p
 
 
@@ -384,11 +381,11 @@ def foot(name):
     p = part(name)
     x = JOINTS[name][0]
     # A chunky round-toed boot.
-    boot = ellipsoid(0.07, 0.06, 0.115, 16, 12, squash=2.4)
+    boot = ellipsoid(0.07, 0.06, 0.115, 12, 8, squash=2.4)
     p.add(boot, BOOTS, place((x, 0.055, -0.035)))
-    p.add(ellipsoid(0.072, 0.02, 0.118, 16, 6, squash=3.0), SOLE, place((x, 0.016, -0.035)))
+    p.add(ellipsoid(0.072, 0.02, 0.118, 12, 4, squash=3.0), SOLE, place((x, 0.016, -0.035)), smooth=False)
     shaft = [(0.05, 0.0), (0.05, 0.068), (0.12, 0.072), (0.12, 0.0)]
-    p.add(lathe(shaft, 16, steps=2), BOOTS, place((x, 0, 0)))
+    p.add(lathe(shaft, 10), BOOTS, place((x, 0, 0)))
     # Its fur cuff.
     p.add(fringe(0.076, 0.14, 7, 0.05, 0.025, 0.018, 0.018, seed=21 if x > 0 else 37), FUR_LIGHT, place((x, 0, 0)))
     return p
