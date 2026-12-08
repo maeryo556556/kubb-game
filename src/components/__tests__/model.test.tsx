@@ -5,18 +5,27 @@ import { join } from 'path';
 import { createRef } from 'react';
 import * as THREE from 'three';
 
-import { CHARACTERS } from '../../game/characters';
+import { CHARACTERS, CharacterId } from '../../game/characters';
 import { releaseHeight } from '../../game/court';
-import { MARKER_NAMES, ModelParts, PART_NAMES, PartName, clearModel, parseModel, partsOf, setModel } from '../thrower/model';
+import {
+  MARKER_NAMES,
+  MODELLED,
+  ModelParts,
+  PART_NAMES,
+  PartName,
+  clearModel,
+  parseModel,
+  partsOf,
+  setModel,
+} from '../thrower/model';
 import { ThrowerModel, ThrowerRig, handOffset } from '../ThrowerModel';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 extend(THREE as unknown as Parameters<typeof extend>[0]);
 
-/** The viking's model, as tools/blender/chibi/viking.py writes it. */
-const VIKING_GLB = join(__dirname, '../../../assets/models/viking.glb');
-const readGlb = () => {
-  const bytes = readFileSync(VIKING_GLB);
+/** A character's model, as tools/blender/chibi/<id>.py writes it. */
+const readGlb = (id: CharacterId) => {
+  const bytes = readFileSync(join(__dirname, `../../../assets/models/${id}.glb`));
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 };
 
@@ -31,8 +40,8 @@ const noRenderer = () => ({
   dispose() {},
 });
 
-/** Lays out a viking with nothing drawn, and hands its scene and rig to `look`. */
-async function withViking(look: (scene: THREE.Scene, rig: ThrowerRig) => void) {
+/** Lays out the character `id` with nothing drawn, and hands its scene and rig to `look`. */
+async function withThrower(id: CharacterId, look: (scene: THREE.Scene, rig: ThrowerRig) => void) {
   const canvas = { style: {}, width: 1, height: 1, addEventListener() {}, removeEventListener() {} };
   const root = createRoot(canvas as unknown as HTMLCanvasElement);
   const rig = createRef<ThrowerRig>();
@@ -44,22 +53,24 @@ async function withViking(look: (scene: THREE.Scene, rig: ThrowerRig) => void) {
       size: { width: 1, height: 1, top: 0, left: 0 },
       onCreated: (state) => void (scene = state.scene),
     });
-    root.render(<ThrowerModel character={CHARACTERS.viking} rig={rig} />);
+    root.render(<ThrowerModel character={CHARACTERS[id]} rig={rig} />);
   });
   scene!.updateMatrixWorld(true);
   look(scene!, rig.current!);
   await act(async () => root.unmount());
 }
 
-describe('the viking designed afresh in Blender (issue #206)', () => {
+describe.each(MODELLED)('the %s designed afresh in Blender (issues #201, #206)', (id) => {
   let model: ModelParts;
   beforeAll(async () => {
-    model = await parseModel(readGlb());
-    setModel('viking', model);
+    model = await parseModel(readGlb(id));
+    setModel(id, model);
   });
-  afterAll(() => clearModel('viking'));
+  afterAll(() => clearModel(id));
 
   const box = (name: PartName) => new THREE.Box3().setFromObject(model.parts[name]);
+  /** The arm's length, shoulder to grip. */
+  const arm = () => model.skeleton.upperArm + model.skeleton.forearm;
 
   it('has every part that moves, an elbow in each arm and a knee in each leg', () => {
     for (const name of PART_NAMES) expect(model.parts[name].children.length).toBeGreaterThan(0);
@@ -118,12 +129,12 @@ describe('the viking designed afresh in Blender (issue #206)', () => {
   };
 
   it('holds the baton in its fist, wherever the crouch puts the hand, with the elbow bent', async () => {
-    await withViking((scene, rig) => {
+    await withThrower(id, (scene, rig) => {
       for (const crouch of [0, 0.5, 1]) {
         rig.pose(crouch, null);
         scene.updateMatrixWorld(true);
         // The model stands `handOffset` from the hand position; the hand must be there, at the release height.
-        const offset = handOffset(CHARACTERS.viking, crouch);
+        const offset = handOffset(CHARACTERS[id], crouch);
         const hand = grip(scene, 'r');
         expect(hand.x).toBeCloseTo(-offset.x, 2);
         expect(hand.y).toBeCloseTo(releaseHeight(crouch), 2);
@@ -135,7 +146,7 @@ describe('the viking designed afresh in Blender (issue #206)', () => {
   });
 
   it('swings the throwing arm up through and relaxes it back down, crouched and then standing', async () => {
-    await withViking((scene, rig) => {
+    await withThrower(id, (scene, rig) => {
       const head = () => scene.getObjectByName('head')!.getWorldPosition(new THREE.Vector3());
       rig.pose(1, null);
       scene.updateMatrixWorld(true);
@@ -143,20 +154,23 @@ describe('the viking designed afresh in Blender (issue #206)', () => {
       const headHeld = head();
       rig.pose(1, 0.17);
       scene.updateMatrixWorld(true);
-      // Swinging through, the hand goes up past where it held the baton and the arm all but straightens.
-      expect(grip(scene, 'r').y).toBeGreaterThan(held.y + 0.3);
+      // Swinging through, the hand goes up past where it held the baton, half an arm above the shoulder, and the arm
+      // all but straightens.
+      const shoulder = scene.getObjectByName('upperarm_r')!.getWorldPosition(new THREE.Vector3());
+      expect(grip(scene, 'r').y).toBeGreaterThan(held.y + 0.15);
+      expect(grip(scene, 'r').y).toBeGreaterThan(shoulder.y + 0.5 * arm());
       expect(bend(scene, 'r')).toBeLessThan(0.6);
       expect(head().y).toBeCloseTo(headHeld.y, 2);
       rig.pose(1, 5);
       scene.updateMatrixWorld(true);
-      // Relaxed, he stands up straight, the hand hanging by his side.
+      // Relaxed, the thrower stands up straight, the hand hanging by the side.
       expect(head().y).toBeGreaterThan(headHeld.y + 0.1);
       expect(grip(scene, 'r').y).toBeLessThan(model.skeleton.hips + 0.05);
     });
   });
 
   it('folds its arms across its belly to watch, and claps with its hands together in front', async () => {
-    await withViking((scene, rig) => {
+    await withThrower(id, (scene, rig) => {
       rig.watch(null);
       scene.updateMatrixWorld(true);
       for (const side of ['l', 'r'] as const) {
@@ -164,7 +178,7 @@ describe('the viking designed afresh in Blender (issue #206)', () => {
         const shoulder = scene.getObjectByName(`upperarm_${side}`)!.getWorldPosition(new THREE.Vector3());
         // Near the middle, well in front of the shoulders, below them, the elbow bent.
         expect(Math.abs(hand.x)).toBeLessThan(0.08);
-        expect(hand.z).toBeLessThan(shoulder.z - 0.18);
+        expect(hand.z).toBeLessThan(shoulder.z - 0.4 * arm());
         expect(hand.y).toBeLessThan(shoulder.y - 0.1);
         expect(bend(scene, side)).toBeGreaterThan(1);
       }
@@ -180,7 +194,7 @@ describe('the viking designed afresh in Blender (issue #206)', () => {
   });
 
   it('draws the model, not the code-built parts', async () => {
-    await withViking((scene) => {
+    await withThrower(id, (scene) => {
       const drawn = new Set<THREE.BufferGeometry>();
       scene.traverse((o) => {
         if (o instanceof THREE.Mesh) drawn.add(o.geometry);
@@ -190,7 +204,7 @@ describe('the viking designed afresh in Blender (issue #206)', () => {
           if (o instanceof THREE.Mesh) expect(drawn.has(o.geometry)).toBe(true);
         });
       }
-      // The code-built viking's torso is a cylinder; the model's has no three.js shapes at all.
+      // The code-built characters are made of three.js shapes; the model has none at all.
       scene.traverse((o) => {
         if (o instanceof THREE.Mesh) expect(o.geometry.type).toBe('BufferGeometry');
       });
@@ -198,13 +212,13 @@ describe('the viking designed afresh in Blender (issue #206)', () => {
   });
 });
 
-it('draws the code-built viking while no model has loaded', async () => {
-  await withViking((scene) => {
+it.each(MODELLED)('draws the code-built %s while no model has loaded', async (id) => {
+  await withThrower(id, (scene) => {
     const types = new Set<string>();
     scene.traverse((o) => {
       if (o instanceof THREE.Mesh) types.add(o.geometry.type);
     });
-    expect(types.has('CylinderGeometry')).toBe(true);
+    expect([...types].some((type) => type !== 'BufferGeometry')).toBe(true);
   });
 });
 

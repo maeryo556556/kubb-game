@@ -254,8 +254,12 @@ class Part:
         self.bm = bmesh.new()
         self.materials = []
 
-    def add(self, shape, color, at=Matrix(), smooth=True, metal=False, sharp=math.radians(50)):
-        """Adds `shape` placed by `at`: smooth-shaded but for edges sharper than `sharp`, or faceted if not `smooth`."""
+    def add(self, shape, color, at=Matrix(), smooth=True, metal=False, sharp=math.radians(50), paint=None):
+        """
+        Adds `shape` placed by `at`: smooth-shaded but for edges sharper than `sharp`, or faceted if not `smooth`.
+        `paint`, if given, colors each face by where its middle is (in the model's frame): it returns a color, or None
+        for `color`.
+        """
         verts, faces = shape
         tmp = bmesh.new()
         bv = [tmp.verts.new(p) for p in verts]
@@ -270,16 +274,16 @@ class Part:
         bmesh.ops.delete(tmp, geom=[e for e in tmp.edges if not e.link_faces], context='EDGES')
         bmesh.ops.delete(tmp, geom=[p for p in tmp.verts if not p.link_faces], context='VERTS')
         bmesh.ops.recalc_face_normals(tmp, faces=tmp.faces)
+        painted = [paint(at @ f.calc_center_median()) if paint else None for f in tmp.faces]
         bmesh.ops.transform(tmp, matrix=Matrix.Translation(-self.joint) @ at, verts=tmp.verts)
         if at.determinant() < 0:
             bmesh.ops.reverse_faces(tmp, faces=tmp.faces)
         tmp.normal_update()
-        mat = material(color, metal)
-        if mat not in self.materials:
-            self.materials.append(mat)
-        index = self.materials.index(mat)
-        for f in tmp.faces:
-            f.material_index = index
+        for f, c in zip(tmp.faces, painted):
+            mat = material(c or color, metal)
+            if mat not in self.materials:
+                self.materials.append(mat)
+            f.material_index = self.materials.index(mat)
             f.smooth = smooth
         for e in tmp.edges:
             e.smooth = smooth and not (len(e.link_faces) == 2 and e.calc_face_angle(0) > sharp)
