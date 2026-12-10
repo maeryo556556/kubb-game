@@ -36,13 +36,19 @@ function matchWith(stability: Rating, slipRandom: () => number): Match {
 }
 
 describe('how often a baton slips', () => {
-  test('about 30% at stability 1, all but never at 5, less at every step up', () => {
-    const chances = ([1, 2, 3, 4, 5] as const).map((s) => slipChance(withStability(s)));
+  test('about 30% at stability 2, all but never at 10, as the old 1-5 did', () => {
+    const chances = ([2, 4, 6, 8, 10] as const).map((s) => slipChance(withStability(s)));
     expect(chances).toEqual([0.3, 0.15, 0.06, 0.02, 0.005]);
   });
 
+  test('odd stabilities fall halfway between their neighbours, and every point up slips less', () => {
+    const chances = ([1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const).map((s) => slipChance(withStability(s)));
+    for (let i = 1; i < chances.length; i++) expect(chances[i]).toBeLessThan(chances[i - 1]);
+    for (let i = 1; i < chances.length - 1; i += 2) expect(chances[i + 1]).toBeCloseTo((chances[i] + chances[i + 2]) / 2, 10);
+  });
+
   test('over many throws, matches the chance for each stability', () => {
-    for (const stability of [1, 3, 5] as const) {
+    for (const stability of [2, 6, 10] as const) {
       const random = seeded(stability);
       let slips = 0;
       const throws = 2000;
@@ -102,7 +108,7 @@ describe('where a slipped baton goes', () => {
 describe('a slip in the match', () => {
   test('throws the slipped baton instead of the aimed one, and says so until the next throw is up', () => {
     // Slips (0 < 30%), then 10° right of the king, the lowest pitch and the shortest reach.
-    const m = matchWith(1, sequence(0, 1, 1, 0, 0));
+    const m = matchWith(2, sequence(0, 1, 1, 0, 0));
     const aim: Aim = { x: 0, yaw: 0, pitch: INITIAL_AIM.pitch, power: 1 };
     m.throw(aim);
     expect(m.slipped).toBe(true);
@@ -116,8 +122,8 @@ describe('a slip in the match', () => {
     expect(m.slipped).toBe(false);
   });
 
-  test('not at stability 5 when the roll is above its 0.5% chance', () => {
-    const m = matchWith(5, () => 0.01);
+  test('not at stability 10 when the roll is above its 0.5% chance', () => {
+    const m = matchWith(10, () => 0.01);
     m.throw(INITIAL_AIM);
     expect(m.slipped).toBe(false);
   });
@@ -130,7 +136,7 @@ describe('a slip in the match', () => {
 
   test('a slipped baton that comes down on the king fells it: a foul that loses the match', () => {
     // Slips, then straight at the king, a 21.5° launch, and comes down on it at 101.5% of the way to its line.
-    const m = matchWith(1, sequence(0, 0.5, 0.5, 0.5, 0.7));
+    const m = matchWith(2, sequence(0, 0.5, 0.5, 0.5, 0.7));
     const king = m.king;
     m.world.standAt(king.x);
     m.throw({ ...INITIAL_AIM, x: king.x });
@@ -145,7 +151,7 @@ describe('a slip in the match', () => {
     let felled = 0;
     for (let i = 0; i < throws; i++) {
       const random = seeded(209 + i);
-      const m = matchWith(1, sequence(0, ...Array.from({ length: 4 }, random)));
+      const m = matchWith(2, sequence(0, ...Array.from({ length: 4 }, random)));
       m.world.standAt(INITIAL_AIM.x);
       m.throw(INITIAL_AIM);
       runToRest(m);
