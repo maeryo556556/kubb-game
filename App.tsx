@@ -18,6 +18,7 @@ import { PracticeGuide } from './src/components/PracticeGuide';
 import { RoundButton } from './src/components/RoundButton';
 import { SettingsPanel } from './src/components/SettingsPanel';
 import { StageSelect } from './src/components/StageSelect';
+import { loadStagePictures } from './src/components/stagePictures';
 import { Pressable } from './src/components/TapPressable';
 import { THROW_KIND_BANNER_HEIGHT, ThrowKindBanner } from './src/components/ThrowKindBanner';
 import { TurnBanner } from './src/components/TurnBanner';
@@ -85,11 +86,12 @@ const LABELS: Record<Mode, Labels> = {
 
 export default function App() {
   const [fontsLoaded, fontError] = useFonts(FONTS);
-  const [modelsLoaded, setModelsLoaded] = useState(false);
-  useEffect(() => void loadModels().then(() => setModelsLoaded(true)), []);
+  const [assetsLoaded, setAssetsLoaded] = useState(false);
+  useEffect(() => void Promise.all([loadModels(), loadStagePictures()]).then(() => setAssetsLoaded(true)), []);
   // Hold the first frame until the typeface is in, so no screen flashes in the system font. If it fails to load, the
   // game still runs in the system font. Likewise the Blender-made models (issue #197): one that fails is built in code.
-  if ((!fontsLoaded && !fontError) || !modelsLoaded) return null;
+  // And the stage pictures (issue #229), so the stage select draws them as it opens.
+  if ((!fontsLoaded && !fontError) || !assetsLoaded) return null;
   return <Game />;
 }
 
