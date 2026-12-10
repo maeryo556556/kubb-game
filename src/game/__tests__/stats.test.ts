@@ -10,6 +10,7 @@ import { Match } from '../Match';
 import { GROUNDS, GroundId } from '../stages';
 import {
   RATING_KEYS,
+  RATING_MAX,
   Rating,
   STANDARD_STATS,
   Stats,
@@ -39,7 +40,9 @@ afterEach(() => {
 
 const DEG = Math.PI / 180;
 const rated = (changes: Partial<Stats>): Stats => ({ ...STANDARD_STATS, ...changes });
-const RATINGS: Rating[] = [1, 2, 3, 4, 5];
+const RATINGS: Rating[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+/** The ratings that play exactly as the old 1-5 scale did, before issue #224 doubled it. */
+const EVEN: Rating[] = [2, 4, 6, 8, 10];
 
 /** A match whose every member, on both teams, is rated `stats`, whose batons never slip from the hand (issue #195). */
 function matchFor(stats: Stats, random?: () => number): Match {
@@ -52,21 +55,21 @@ describe('the roster', () => {
   // accuracy / power / inkast / luck / spin / stability, range, favorite ground: issue #87's table, with the papa,
   // mama, kid, angel, macho, doctor and alien of issue #179.
   const TABLE: Record<string, [number[], Stats['range'], GroundId | null]> = {
-    papa: [[3, 4, 3, 2, 2, 4], 'allround', 'grass'],
-    mama: [[4, 2, 5, 3, 2, 2], 'short', 'soil'],
-    kid: [[2, 1, 3, 5, 4, 3], 'short', 'sand'],
-    viking: [[3, 5, 2, 3, 2, 3], 'long', 'snow'],
-    lumberjack: [[2, 5, 2, 2, 3, 4], 'allround', 'soil'],
-    robot: [[5, 2, 3, 1, 2, 5], 'allround', null],
-    witch: [[2, 2, 5, 5, 3, 1], 'short', 'snow'],
-    chef: [[3, 3, 3, 3, 5, 1], 'short', 'sand'],
-    ninja: [[4, 2, 4, 3, 4, 1], 'short', 'sand'],
-    rabbit: [[3, 1, 3, 5, 2, 4], 'short', 'soil'],
-    slugger: [[4, 5, 1, 3, 4, 1], 'long', 'grass'],
-    angel: [[4, 1, 4, 5, 2, 2], 'allround', 'snow'],
-    macho: [[2, 5, 2, 2, 2, 5], 'long', 'sand'],
-    doctor: [[5, 1, 4, 2, 4, 2], 'long', 'grass'],
-    alien: [[2, 3, 2, 4, 5, 2], 'short', 'soil'],
+    papa: [[6, 8, 6, 4, 4, 8], 'allround', 'grass'],
+    mama: [[8, 4, 10, 6, 4, 4], 'short', 'soil'],
+    kid: [[4, 2, 6, 10, 8, 6], 'short', 'sand'],
+    viking: [[6, 10, 4, 6, 4, 6], 'long', 'snow'],
+    lumberjack: [[4, 10, 4, 4, 6, 8], 'allround', 'soil'],
+    robot: [[10, 4, 6, 2, 4, 10], 'allround', null],
+    witch: [[4, 4, 10, 10, 6, 2], 'short', 'snow'],
+    chef: [[6, 6, 6, 6, 10, 2], 'short', 'sand'],
+    ninja: [[8, 4, 8, 6, 8, 2], 'short', 'sand'],
+    rabbit: [[6, 2, 6, 10, 4, 8], 'short', 'soil'],
+    slugger: [[8, 10, 2, 6, 8, 2], 'long', 'grass'],
+    angel: [[8, 2, 8, 10, 4, 4], 'allround', 'snow'],
+    macho: [[4, 10, 4, 4, 4, 10], 'long', 'sand'],
+    doctor: [[10, 2, 8, 4, 8, 4], 'long', 'grass'],
+    alien: [[4, 6, 4, 8, 10, 4], 'short', 'soil'],
   };
 
   test.each(CHARACTER_IDS)('%s is rated as the issue’s table says', (id) => {
@@ -77,19 +80,19 @@ describe('the roster', () => {
     expect(stats.favorite).toBe(favorite);
   });
 
-  test('every character has 18 points, each rating between 1 and 5', () => {
+  test('every character has 36 points, each rating between 1 and 10', () => {
     for (const id of CHARACTER_IDS) {
       const { stats } = CHARACTERS[id];
-      expect(ratingTotal(stats)).toBe(18);
+      expect(ratingTotal(stats)).toBe(36);
       for (const k of RATING_KEYS) {
         expect(stats[k]).toBeGreaterThanOrEqual(1);
-        expect(stats[k]).toBeLessThanOrEqual(5);
+        expect(stats[k]).toBeLessThanOrEqual(RATING_MAX);
       }
     }
   });
 
-  test('the standard profile is all 3s, all-round, no favorite ground', () => {
-    expect(RATING_KEYS.map((k) => STANDARD_STATS[k])).toEqual([3, 3, 3, 3, 3, 3]);
+  test('the standard profile is all 6s, all-round, no favorite ground', () => {
+    expect(RATING_KEYS.map((k) => STANDARD_STATS[k])).toEqual([6, 6, 6, 6, 6, 6]);
     expect(STANDARD_STATS.range).toBe('allround');
     expect(STANDARD_STATS.favorite).toBeNull();
   });
@@ -118,10 +121,11 @@ describe('who throws with which ratings', () => {
 });
 
 describe('accuracy', () => {
-  test('scales the spread by about 12% a point: ×0.76 at 5, ×1.24 at 1', () => {
-    expect(accuracyFactor(rated({ accuracy: 3 }))).toBe(1);
-    expect(accuracyFactor(rated({ accuracy: 5 }))).toBeCloseTo(0.76, 10);
-    expect(accuracyFactor(rated({ accuracy: 1 }))).toBeCloseTo(1.24, 10);
+  test('scales the spread by about 6% a point: ×0.76 at 10, ×1.24 at 2', () => {
+    expect(accuracyFactor(rated({ accuracy: 6 }))).toBe(1);
+    expect(accuracyFactor(rated({ accuracy: 10 }))).toBeCloseTo(0.76, 10);
+    expect(accuracyFactor(rated({ accuracy: 2 }))).toBeCloseTo(1.24, 10);
+    expect(accuracyFactor(rated({ accuracy: 7 }))).toBeCloseTo(0.94, 10);
   });
 
   test('a more accurate thrower fells base kubbs more often', () => {
@@ -129,8 +133,8 @@ describe('accuracy', () => {
       const { hits, throws } = baseKubbHitRate(PLAYER_SPREAD, 20, 1, rated({ accuracy }));
       return hits / throws;
     };
-    const sharp = rate(5);
-    const wild = rate(1);
+    const sharp = rate(10);
+    const wild = rate(2);
     expect(sharp).toBeGreaterThan(wild + 0.1);
   }, 120_000);
 
@@ -204,10 +208,11 @@ describe('stability', () => {
     return { mean: sum / n, max, wide: wide / n };
   }
 
-  test('caps how far a throw strays: 0.8 of the spread at 5, 1.2 at 1', () => {
-    expect(stabilityTail(rated({ stability: 3 }))).toBe(1);
-    expect(stabilityTail(rated({ stability: 5 }))).toBeCloseTo(0.8, 10);
-    expect(stabilityTail(rated({ stability: 1 }))).toBeCloseTo(1.2, 10);
+  test('caps how far a throw strays: 0.8 of the spread at 10, 1.2 at 2', () => {
+    expect(stabilityTail(rated({ stability: 6 }))).toBe(1);
+    expect(stabilityTail(rated({ stability: 10 }))).toBeCloseTo(0.8, 10);
+    expect(stabilityTail(rated({ stability: 2 }))).toBeCloseTo(1.2, 10);
+    expect(stabilityTail(rated({ stability: 5 }))).toBeCloseTo(1.05, 10);
     expect(shares(0.8).max).toBeLessThanOrEqual(0.8);
     expect(shares(1.2).max).toBeGreaterThan(1);
   });
@@ -236,7 +241,7 @@ describe('stability', () => {
   });
 
   test('the ratings combine into one spread', () => {
-    const s = throwSpread(rated({ accuracy: 5, stability: 5, favorite: 'grass' }), PLAYER_SPREAD, 6, 'grass');
+    const s = throwSpread(rated({ accuracy: 10, stability: 10, favorite: 'grass' }), PLAYER_SPREAD, 6, 'grass');
     expect(s.yaw).toBeCloseTo(PLAYER_SPREAD.yaw * 0.76 * 0.9, 12);
     expect(s.tail).toBeCloseTo(0.8, 12);
   });
@@ -269,17 +274,18 @@ function softKnocks(stats: Stats, dxs: readonly number[]): { felled: number; sli
 }
 
 describe('power', () => {
-  test('scales what a strike does to a kubb: ×1.4 at 5, ×0.6 at 1', () => {
-    expect(hitFactor(rated({ power: 3 }), 0)).toBe(1);
-    expect(hitFactor(rated({ power: 5 }), 0)).toBeCloseTo(1.4, 10);
-    expect(hitFactor(rated({ power: 1 }), 0)).toBeCloseTo(0.6, 10);
+  test('scales what a strike does to a kubb: ×1.4 at 10, ×0.6 at 2', () => {
+    expect(hitFactor(rated({ power: 6 }), 0)).toBe(1);
+    expect(hitFactor(rated({ power: 10 }), 0)).toBeCloseTo(1.4, 10);
+    expect(hitFactor(rated({ power: 2 }), 0)).toBeCloseTo(0.6, 10);
+    expect(hitFactor(rated({ power: 9 }), 0)).toBeCloseTo(1.3, 10);
   });
 
   test('soft knocks fell more kubbs and push them further the more power', () => {
     const at = (power: Rating) => softKnocks(rated({ power }), [0, 0.02, 0.04, 0.05]);
-    const weak = at(1);
-    const standard = at(3);
-    const strong = at(5);
+    const weak = at(2);
+    const standard = at(6);
+    const strong = at(10);
     expect(weak.felled).toBeLessThan(standard.felled);
     expect(standard.felled).toBeLessThanOrEqual(strong.felled);
     expect(weak.slid).toBeLessThan(standard.slid);
@@ -288,16 +294,16 @@ describe('power', () => {
 });
 
 describe('spin', () => {
-  test('keeps the baton on line after a strike: 0.7 of the deflection at 5, 1.3 at 1', () => {
-    expect(deflectionFactor(rated({ spin: 3 }))).toBe(1);
-    expect(deflectionFactor(rated({ spin: 5 }))).toBeCloseTo(0.7, 10);
-    expect(deflectionFactor(rated({ spin: 1 }))).toBeCloseTo(1.3, 10);
+  test('keeps the baton on line after a strike: 0.7 of the deflection at 10, 1.3 at 2', () => {
+    expect(deflectionFactor(rated({ spin: 6 }))).toBe(1);
+    expect(deflectionFactor(rated({ spin: 10 }))).toBeCloseTo(0.7, 10);
+    expect(deflectionFactor(rated({ spin: 2 }))).toBeCloseTo(1.3, 10);
   });
 
   test('strikes from the side hit harder, head-on ones the same', () => {
-    expect(hitFactor(rated({ spin: 5 }), 0)).toBe(1);
-    expect(hitFactor(rated({ spin: 5 }), 1)).toBeCloseTo(1.5, 10);
-    expect(hitFactor(rated({ spin: 1 }), 1)).toBeCloseTo(0.5, 10);
+    expect(hitFactor(rated({ spin: 10 }), 0)).toBe(1);
+    expect(hitFactor(rated({ spin: 10 }), 1)).toBeCloseTo(1.5, 10);
+    expect(hitFactor(rated({ spin: 2 }), 1)).toBeCloseTo(0.5, 10);
   });
 
   /** How fast the baton moves off its line just after it strikes b2, averaged over strikes across its face. */
@@ -330,16 +336,16 @@ describe('spin', () => {
   }
 
   test('the more spin, the less the baton glances off a kubb it strikes', () => {
-    const low = deflection(1);
-    const standard = deflection(3);
-    const high = deflection(5);
+    const low = deflection(2);
+    const standard = deflection(6);
+    const high = deflection(10);
     expect(high).toBeLessThan(standard);
     expect(standard).toBeLessThan(low);
   }, 60_000);
 
   test('strikes near the edge of a kubb fell more of them with high spin', () => {
     const at = (spin: Rating) => softKnocks(rated({ spin }), [0.04, 0.045, 0.05, 0.055]).felled;
-    expect(at(5)).toBeGreaterThan(at(1));
+    expect(at(10)).toBeGreaterThan(at(2));
   }, 120_000);
 });
 
@@ -399,24 +405,31 @@ describe('inkast', () => {
   const meanRoll = (stats: Stats, ground: GroundId = 'grass') =>
     AIMS.reduce((sum, aim) => sum + rolled(stats, ground, aim), 0) / AIMS.length;
 
-  test('backspin sets how far it rolls: ×1.5 at 1, ×1 at 3, ×0.05 at 5, falling point by point', () => {
-    const factors = RATINGS.map((inkast) => inkastRollFactor(rated({ inkast }), 'grass'));
+  test('backspin sets how far it rolls: ×1.5 at 2, ×1 at 6, ×0.05 at 10, as the old 1-5 did', () => {
+    const factors = EVEN.map((inkast) => inkastRollFactor(rated({ inkast }), 'grass'));
     expect(factors).toEqual([1.5, 1.25, 1, 0.5, 0.05]);
   });
 
-  test('backspin bites only above the standard, hardest at 5', () => {
-    expect(RATINGS.map((inkast) => inkastBite(rated({ inkast })))).toEqual([0, 0, 0, expect.closeTo(0.5, 10), expect.closeTo(0.95, 10)]);
+  test('odd ratings roll halfway between their neighbours, and every point up rolls less', () => {
+    const factors = RATINGS.map((inkast) => inkastRollFactor(rated({ inkast }), 'grass'));
+    for (let i = 1; i < factors.length; i++) expect(factors[i]).toBeLessThan(factors[i - 1]);
+    for (let i = 1; i < factors.length - 1; i += 2) expect(factors[i + 1]).toBeCloseTo((factors[i] + factors[i + 2]) / 2, 10);
   });
 
-  test('on the court the kubb rolls as far as its backspin says: ×1.5 at 1, ×0.05 at 5', () => {
+  test('backspin bites only above the standard, hardest at 10', () => {
+    expect(EVEN.map((inkast) => inkastBite(rated({ inkast })))).toEqual([0, 0, 0, expect.closeTo(0.5, 10), expect.closeTo(0.95, 10)]);
+    expect(inkastBite(rated({ inkast: 7 }))).toBeCloseTo(0.25, 10);
+  });
+
+  test('on the court the kubb rolls as far as its backspin says: ×1.5 at 2, ×0.05 at 10', () => {
     const standard = meanRoll(STANDARD_STATS);
-    expect(meanRoll(rated({ inkast: 1 })) / standard).toBeCloseTo(1.5, 1);
-    expect(meanRoll(rated({ inkast: 5 })) / standard).toBeCloseTo(0.05, 1);
+    expect(meanRoll(rated({ inkast: 2 })) / standard).toBeCloseTo(1.5, 1);
+    expect(meanRoll(rated({ inkast: 10 })) / standard).toBeCloseTo(0.05, 1);
   }, 60_000);
 
-  // Issue #168: measured on every ground, inkast 5 stops dead, 1 rolls furthest, and each point rolls less.
-  test.each(['grass', 'soil', 'sand', 'snow'] as const)('on %s each point of inkast rolls less, 5 stopping dead', (ground) => {
-    const rolls = RATINGS.map((inkast) => meanRoll(rated({ inkast }), ground));
+  // Issue #168: measured on every ground, inkast 10 stops dead, 2 rolls furthest, and each step rolls less.
+  test.each(['grass', 'soil', 'sand', 'snow'] as const)('on %s each step of inkast rolls less, 10 stopping dead', (ground) => {
+    const rolls = EVEN.map((inkast) => meanRoll(rated({ inkast }), ground));
     for (let i = 1; i < rolls.length; i++) expect(rolls[i]).toBeLessThan(rolls[i - 1]);
     expect(Math.min(...rolls)).toBe(rolls[4]);
     expect(Math.max(...rolls)).toBe(rolls[0]);
@@ -430,13 +443,13 @@ describe('inkast', () => {
     expect(meanRoll(fan, 'grass')).toBe(meanRoll(STANDARD_STATS, 'grass'));
   }, 60_000);
 
-  test('backspin and favorite ground multiply: inkast 1 on the favorite ground rolls ×1.35', () => {
-    const ratio = meanRoll(rated({ inkast: 1, favorite: 'soil' }), 'soil') / meanRoll(STANDARD_STATS, 'soil');
+  test('backspin and favorite ground multiply: inkast 2 on the favorite ground rolls ×1.35', () => {
+    const ratio = meanRoll(rated({ inkast: 2, favorite: 'soil' }), 'soil') / meanRoll(STANDARD_STATS, 'soil');
     expect(ratio).toBeCloseTo(1.35, 1);
   }, 60_000);
 
-  test('the favorite ground still takes a tenth off inkast 5’s roll', () => {
-    const ace = rated({ inkast: 5 });
+  test('the favorite ground still takes a tenth off inkast 10’s roll', () => {
+    const ace = rated({ inkast: 10 });
     expect(inkastRollFactor({ ...ace, favorite: 'soil' }, 'soil')).toBeCloseTo(0.045, 10);
     expect(meanRoll({ ...ace, favorite: 'soil' }, 'soil')).toBeLessThan(meanRoll(ace, 'soil'));
   }, 60_000);
@@ -450,21 +463,22 @@ describe('inkast', () => {
       const { x, y, z } = m.world.projectile.position;
       return { x, y, z };
     };
-    expect(batonRestsAt(5)).toEqual(batonRestsAt(1));
-    expect(matchFor(rated({ inkast: 5 })).world.roll).toEqual(GROUNDS.grass.roll);
+    expect(batonRestsAt(10)).toEqual(batonRestsAt(1));
+    expect(matchFor(rated({ inkast: 10 })).world.roll).toEqual(GROUNDS.grass.roll);
   });
 
   test('the predicted roll, which the preview and the CPU use, shrinks with it', () => {
     const keep = (stats: Stats) => inkastMatch(stats).world.roll.keep;
-    expect(keep(rated({ inkast: 5 }))).toBeLessThan(keep(STANDARD_STATS));
+    expect(keep(rated({ inkast: 10 }))).toBeLessThan(keep(STANDARD_STATS));
     expect(keep(STANDARD_STATS)).toBe(GROUNDS.grass.inkastRoll.keep);
   });
 });
 
 describe('luck', () => {
-  test('is 6% a point', () => {
-    expect(luckChance(rated({ luck: 1 }))).toBeCloseTo(0.06, 10);
-    expect(luckChance(rated({ luck: 5 }))).toBeCloseTo(0.3, 10);
+  test('is 3% a point: 6% at 2, 30% at 10, as the old 1 and 5 were', () => {
+    expect(luckChance(rated({ luck: 2 }))).toBeCloseTo(0.06, 10);
+    expect(luckChance(rated({ luck: 10 }))).toBeCloseTo(0.3, 10);
+    expect(luckChance(rated({ luck: 1 }))).toBeCloseTo(0.03, 10);
   });
 
   /** Leans `ids` 30° toward the far baseline, short of going down, as a baton left them, then settles the throw. */
@@ -475,7 +489,7 @@ describe('luck', () => {
   }
 
   test('a leaning kubb goes over, the way it leans, when the roll is under the chance', () => {
-    const m = matchFor(rated({ luck: 5 }), () => 0.29);
+    const m = matchFor(rated({ luck: 10 }), () => 0.29);
     const before = m.world.positionOf('b1');
     leanAndSettle(m, ['b1']);
     expect(m.rules.down).toEqual(['b1']);
@@ -484,14 +498,14 @@ describe('luck', () => {
   });
 
   test('and stays up when the roll is over it', () => {
-    const m = matchFor(rated({ luck: 4 }), () => 0.29);
+    const m = matchFor(rated({ luck: 9 }), () => 0.29);
     leanAndSettle(m, ['b1']);
     expect(m.rules.down).toEqual([]);
     expect(m.world.leaningKubbs()).toEqual(['b1']);
   });
 
   test('kubbs standing upright never go over, however lucky', () => {
-    const m = matchFor(rated({ luck: 5 }), () => 0);
+    const m = matchFor(rated({ luck: 10 }), () => 0);
     m.throw({ x: 0, yaw: 0, pitch: 0, power: 0 });
     m.settle();
     expect(m.rules.down).toEqual([]);
@@ -499,13 +513,13 @@ describe('luck', () => {
 
   test('each leaning kubb gets its own roll, so a near multi-kubb hit can gain more than one', () => {
     const rolls = [0.1, 0.9, 0.2];
-    const m = matchFor(rated({ luck: 5 }), () => rolls.shift()!);
+    const m = matchFor(rated({ luck: 10 }), () => rolls.shift()!);
     leanAndSettle(m, ['b1', 'b2', 'b3']);
     expect(m.rules.down).toEqual(['b1', 'b3']);
     expect(m.hit).toEqual({ kind: 'multi', count: 2, cleared: false });
   });
 
-  test('goes over about luck × 6% of the time, replayable from a seed', () => {
+  test('goes over about luck × 3% of the time, replayable from a seed', () => {
     const rate = (luck: Rating, seed: number) => {
       const random = seeded(seed);
       let over = 0;
@@ -517,9 +531,9 @@ describe('luck', () => {
       }
       return over / n;
     };
-    expect(rate(5, 1)).toBeCloseTo(0.3, 1);
-    expect(rate(1, 1)).toBeCloseTo(0.06, 1);
-    expect(rate(3, 2)).toBe(rate(3, 2));
+    expect(rate(10, 1)).toBeCloseTo(0.3, 1);
+    expect(rate(2, 1)).toBeCloseTo(0.06, 1);
+    expect(rate(6, 2)).toBe(rate(6, 2));
   });
 });
 
@@ -527,12 +541,12 @@ describe('inkast specialist (issue #95)', () => {
   const team = (...inkast: Rating[]): Stats[] => inkast.map((r) => ({ ...STANDARD_STATS, inkast: r }));
 
   test('the member with the best inkast rating', () => {
-    expect(inkastSpecialist(team(3, 2, 5, 4, 1, 3))).toBe(2);
-    expect(inkastSpecialist(team(1, 2, 3, 3, 3, 4))).toBe(5);
+    expect(inkastSpecialist(team(6, 4, 10, 8, 2, 6))).toBe(2);
+    expect(inkastSpecialist(team(2, 4, 6, 6, 6, 9))).toBe(5);
   });
 
   test('a tie goes to the earliest in throwing order', () => {
-    expect(inkastSpecialist(team(3, 4, 2, 4, 4, 1))).toBe(1);
-    expect(inkastSpecialist(team(3, 3, 3, 3, 3, 3))).toBe(0);
+    expect(inkastSpecialist(team(6, 8, 4, 8, 8, 2))).toBe(1);
+    expect(inkastSpecialist(team(6, 6, 6, 6, 6, 6))).toBe(0);
   });
 });

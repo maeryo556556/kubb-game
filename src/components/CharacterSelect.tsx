@@ -8,7 +8,7 @@ import { CHARACTER_LIST, CHARACTERS, Character, CharacterId, SQUAD_SIZE, Squad, 
 import { StatTag, dropSlot, moveMember, orderSlots, ratingLines, slotShift, statTags, toggleMember } from '../game/formation';
 import { Team } from '../game/rules';
 import { GroundId } from '../game/stages';
-import { Range, Stats } from '../game/stats';
+import { RATING_MAX, Range, Stats } from '../game/stats';
 import { CELL, faceGrid, oneLineFontSize } from './faceGrid';
 import { THROW_KIND } from './ThrowKindBanner';
 import { NO_BROWSER_PAN } from './PullToThrow';
@@ -481,9 +481,6 @@ function StatsPanel({ character, picked, color }: { character: Character | null;
     </View>
   );
 }
-
-/** The most a rating can be: the bar's full length. */
-const RATING_MAX = 5;
 
 /**
  * A character's six ratings, each as one unbroken bar filled to its value and ticked at every point, with no numbers
