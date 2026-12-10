@@ -179,17 +179,18 @@ export function scatter(aim: Aim, spread: ThrowSpread, random: () => number = Ma
 /**
  * A baton that slips from the hand (issues #195, #209): it leaves at a launch angle of its own, whatever was
  * aimed, but always forward: toward the king give or take `spread`, and never further than `maxYaw` from
- * straight ahead. It comes down short of or past the king's line by `reach`, a share of the way there, so whether
- * it strikes the king is down to luck.
+ * straight ahead. It comes down short of or past the king's line by `reach`, a share of the way there, mostly
+ * short, so it strikes the king only now and then (issue #230): about 3% of slips from the baseline and under 10%
+ * from an advantage line, as `scripts/slip-king.ts` measures.
  */
 export const SLIP = {
   /** Furthest left or right of the line to the king, radians; most slips go much closer to it. */
-  spread: (10 * Math.PI) / 180,
+  spread: (25 * Math.PI) / 180,
   /** Furthest left or right of straight ahead, radians, wherever the king is: never sideways. */
   maxYaw: (30 * Math.PI) / 180,
   pitch: { min: (8 * Math.PI) / 180, max: (35 * Math.PI) / 180 },
   /** Where it first touches the grass, as a share of the way from the hand to the king's line. */
-  reach: { min: 0.7, max: 1.15 },
+  reach: { min: 0.45, max: 1.05 },
 } as const;
 
 /**
