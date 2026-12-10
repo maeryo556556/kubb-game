@@ -3,6 +3,7 @@
 // members throw in, and a new member takes the first empty slot.
 
 import { CHARACTERS, CharacterId, SQUAD_SIZE, Squad } from './characters';
+import { Team } from './court';
 import { GROUNDS, GroundId } from './stages';
 import { RANGE_NAME, RATING_NAME, Range, RatingKey, Stats, inkastSpecialist } from './stats';
 
@@ -94,4 +95,36 @@ export function lineup(squad: Squad): LineupMember[] {
 export function orderSlots(squad: Squad): (LineupMember | null)[] {
   const members = squad.length > 0 ? lineup(squad) : [];
   return Array.from({ length: SQUAD_SIZE }, (_, i) => members[i] ?? null);
+}
+
+/** One member of one team in a match: the team, and their place in its throwing order from 0. */
+export interface MemberRef {
+  team: Team;
+  member: number;
+}
+
+/**
+ * The ratings card a match shows over the court (issue #225): closed; open on whoever is throwing, following them from
+ * throw to throw; or open on a member picked from either team's row on it.
+ */
+export type RatingsCard = 'closed' | 'thrower' | MemberRef;
+
+/** Whose ratings `card` shows while `thrower` throws, or null while it is closed. */
+export function cardMember(card: RatingsCard, thrower: MemberRef): MemberRef | null {
+  if (card === 'closed') return null;
+  return card === 'thrower' ? thrower : card;
+}
+
+/**
+ * The card after the thrower's own icon in the HUD is tapped: it opens on them, or closes if it is already showing
+ * them, so the one icon opens and closes it.
+ */
+export function toggleThrowerCard(card: RatingsCard, thrower: MemberRef): RatingsCard {
+  const shown = cardMember(card, thrower);
+  return shown && sameMember(shown, thrower) ? 'closed' : 'thrower';
+}
+
+/** Whether `a` and `b` are the same member of the same team. */
+export function sameMember(a: MemberRef, b: MemberRef): boolean {
+  return a.team === b.team && a.member === b.member;
 }

@@ -3,7 +3,20 @@
 import { describe, expect, test } from '@jest/globals';
 
 import { CHARACTERS, CharacterId, SQUAD_SIZE, Squad } from '../characters';
-import { dropSlot, lineup, moveMember, orderSlots, ratingLines, slotShift, statTags, toggleMember } from '../formation';
+import {
+  MemberRef,
+  cardMember,
+  dropSlot,
+  lineup,
+  moveMember,
+  orderSlots,
+  ratingLines,
+  sameMember,
+  slotShift,
+  statTags,
+  toggleMember,
+  toggleThrowerCard,
+} from '../formation';
 import { Match } from '../Match';
 
 const SQUAD: Squad = ['viking', 'robot', 'witch', 'chef', 'ninja', 'rabbit'];
@@ -170,5 +183,42 @@ describe('the row of throwing-order slots', () => {
   test('marks one inkaster among the members picked so far, as the lineup does once the team is full', () => {
     expect(orderSlots(['viking', 'robot']).filter((s) => s?.inkaster)).toHaveLength(1);
     expect(orderSlots(SQUAD)).toEqual(lineup(SQUAD));
+  });
+});
+
+// Issue #225: in a match, the thrower's icon in the HUD opens a card of their ratings, which can show either team.
+describe("the match's ratings card", () => {
+  const thrower: MemberRef = { team: 0, member: 2 };
+
+  test('closed, it shows nobody', () => {
+    expect(cardMember('closed', thrower)).toBeNull();
+  });
+
+  test('opened from the thrower, it follows whoever throws next', () => {
+    const card = toggleThrowerCard('closed', thrower);
+    expect(cardMember(card, thrower)).toEqual(thrower);
+    expect(cardMember(card, { team: 1, member: 0 })).toEqual({ team: 1, member: 0 });
+  });
+
+  test('a member picked on it stays shown as the throws go on', () => {
+    const picked: MemberRef = { team: 1, member: 4 };
+    expect(cardMember(picked, thrower)).toEqual(picked);
+    expect(cardMember(picked, { team: 0, member: 3 })).toEqual(picked);
+  });
+
+  test("the thrower's icon closes the card while it shows them", () => {
+    expect(toggleThrowerCard('thrower', thrower)).toBe('closed');
+    expect(toggleThrowerCard({ team: 0, member: 2 }, thrower)).toBe('closed');
+  });
+
+  test("the thrower's icon brings the card back to them from another member", () => {
+    const card = toggleThrowerCard({ team: 1, member: 2 }, thrower);
+    expect(card).toBe('thrower');
+    expect(cardMember(card, thrower)).toEqual(thrower);
+  });
+
+  test('a member is the same only on the same team', () => {
+    expect(sameMember({ team: 0, member: 1 }, { team: 0, member: 1 })).toBe(true);
+    expect(sameMember({ team: 0, member: 1 }, { team: 1, member: 1 })).toBe(false);
   });
 });

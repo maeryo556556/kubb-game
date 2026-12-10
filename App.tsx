@@ -8,6 +8,7 @@ import { FONTS, Text } from './src/components/AppText';
 import { CharacterSelect } from './src/components/CharacterSelect';
 import { HitEffect, hitEffectMs } from './src/components/HitEffect';
 import { Lineup } from './src/components/Lineup';
+import { MatchRatings, ThrowerChip } from './src/components/MatchRatings';
 import { BatonIcons, InkastIcons, KubbIcons, kubbsIn } from './src/components/HudIcons';
 import { GroundAt, KubbScene, SceneView, Spectator, ThrowerOnScreen } from './src/components/KubbScene';
 import { PitchControl } from './src/components/PitchControl';
@@ -31,6 +32,7 @@ import {
   THROW,
   scatter,
 } from './src/game/court';
+import { MemberRef, RatingsCard, cardMember, toggleThrowerCard } from './src/game/formation';
 import { Match } from './src/game/Match';
 import { Spot, Team, TEAM_NAME, other } from './src/game/rules';
 import { chooseWatchers } from './src/game/spectators';
@@ -317,6 +319,12 @@ function Game() {
 
   const turn = rules.turn;
   const thrower = teams && CHARACTERS[teams[turn][match.thrower]];
+  /** The ratings card over the match (issue #225), opened from the thrower in the HUD. */
+  const [card, setCard] = useState<RatingsCard>('closed');
+  const throwerAt: MemberRef = { team: turn, member: match.thrower };
+  // It shuts as a throw flies, so the flight is in full view; and it belongs to a match, not the practice.
+  if (card !== 'closed' && (phase === 'flying' || cast === null || practice !== null)) setCard('closed');
+  const shownMember = cast && cardMember(card, throwerAt);
   /** A few of the team not throwing watch from around the court and applaud hits (issues #98, #113). */
   // Kept the same between renders while the watchers do not change, so the scene does not redraw them (issue #134).
   const spectators: readonly Spectator[] = useMemo(
@@ -421,21 +429,40 @@ function Game() {
         // Only what the throw at hand needs (issue #125): whose turn, who throws, what is left to throw, and
         // the kubbs standing in each half. Not over the backdrop: there is no match to show yet (issue #186).
         <View style={styles.topBar} pointerEvents="box-none">
-          <View style={styles.hud}>
-            <View style={styles.hudHeader}>
-              <View style={[styles.teamDot, { backgroundColor: TEAM_COLOR[turn] }]} />
-              <Text style={styles.hudTitle}>{label.team[turn]}の番</Text>
-              {thrower && <Text style={styles.hudThrower}>{thrower.name}</Text>}
+          <View style={styles.hudColumn} pointerEvents="box-none">
+            <View style={styles.hud}>
+              <View style={styles.hudHeader}>
+                <View style={[styles.teamDot, { backgroundColor: TEAM_COLOR[turn] }]} />
+                <Text style={styles.hudTitle}>{label.team[turn]}の番</Text>
+                {thrower && (
+                  <ThrowerChip
+                    character={thrower}
+                    open={shownMember !== null}
+                    onToggle={() => setCard((c) => toggleThrowerCard(c, throwerAt))}
+                  />
+                )}
+              </View>
+              {inkast ? (
+                <InkastIcons count={rules.inkast.length} color={TEAM_COLOR[other(turn)]} />
+              ) : (
+                <BatonIcons left={rules.batonsLeft} total={match.batonsThisTurn} />
+              )}
+              <View style={[styles.hudSection, styles.hudDivider]}>
+                <KubbIcons {...kubbsIn(rules, 0)} label={label.half[0]} color={TEAM_COLOR[0]} />
+                <KubbIcons {...kubbsIn(rules, 1)} label={label.half[1]} color={TEAM_COLOR[1]} />
+              </View>
             </View>
-            {inkast ? (
-              <InkastIcons count={rules.inkast.length} color={TEAM_COLOR[other(turn)]} />
-            ) : (
-              <BatonIcons left={rules.batonsLeft} total={match.batonsThisTurn} />
+            {cast && shownMember && (
+              <MatchRatings
+                teams={cast}
+                teamName={label.team}
+                teamColor={TEAM_COLOR}
+                shown={shownMember}
+                thrower={throwerAt}
+                onPick={setCard}
+                onClose={() => setCard('closed')}
+              />
             )}
-            <View style={[styles.hudSection, styles.hudDivider]}>
-              <KubbIcons {...kubbsIn(rules, 0)} label={label.half[0]} color={TEAM_COLOR[0]} />
-              <KubbIcons {...kubbsIn(rules, 1)} label={label.half[1]} color={TEAM_COLOR[1]} />
-            </View>
           </View>
         </View>
       )}
@@ -633,7 +660,6 @@ function Game() {
 
 const HUD_BG = 'rgba(16,22,30,0.55)';
 const HUD_EDGE = 'rgba(255,255,255,0.18)';
-const HUD_MUTED = 'rgba(255,255,255,0.72)';
 const HUD_TOP = 56;
 const HUD_INSET = 16;
 const BOTTOM_INSET = 40;
@@ -661,10 +687,10 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     gap: 6,
   },
+  hudColumn: { alignItems: 'flex-start', gap: 8 },
   hudHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   teamDot: { width: 10, height: 10, borderRadius: 5 },
   hudTitle: { color: '#fff', fontSize: 16, letterSpacing: 0.3 },
-  hudThrower: { color: HUD_MUTED, fontSize: 13 },
   hudSection: { gap: 4 },
   hudDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: HUD_EDGE, paddingTop: 6 },
   practicePanel: { position: 'absolute', top: HUD_TOP, left: HUD_INSET, right: HUD_INSET, alignItems: 'flex-start' },
