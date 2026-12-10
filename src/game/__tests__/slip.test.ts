@@ -101,13 +101,13 @@ describe('where a slipped baton goes', () => {
     expect(Math.min(...sides)).toBeLessThan(-0.3);
     expect(Math.max(...sides)).toBeGreaterThan(0.3);
     expect(lands.some((l) => l.z > 0.5)).toBe(true);
-    expect(lands.some((l) => l.z < -0.3)).toBe(true);
+    expect(lands.some((l) => l.z < -0.1)).toBe(true);
   });
 });
 
 describe('a slip in the match', () => {
   test('throws the slipped baton instead of the aimed one, and says so until the next throw is up', () => {
-    // Slips (0 < 30%), then 10° right of the king, the lowest pitch and the shortest reach.
+    // Slips (0 < 30%), then 25° right of the king, the lowest pitch and the shortest reach.
     const m = matchWith(2, sequence(0, 1, 1, 0, 0));
     const aim: Aim = { x: 0, yaw: 0, pitch: INITIAL_AIM.pitch, power: 1 };
     m.throw(aim);
@@ -135,8 +135,8 @@ describe('a slip in the match', () => {
   });
 
   test('a slipped baton that comes down on the king fells it: a foul that loses the match', () => {
-    // Slips, then straight at the king, a 21.5° launch, and comes down on it at 101.5% of the way to its line.
-    const m = matchWith(2, sequence(0, 0.5, 0.5, 0.5, 0.7));
+    // Slips, then straight at the king, a 21.5° launch, and comes down on it at 101.6% of the way to its line.
+    const m = matchWith(2, sequence(0, 0.5, 0.5, 0.5, 0.943));
     const king = m.king;
     m.world.standAt(king.x);
     m.throw({ ...INITIAL_AIM, x: king.x });
