@@ -6,7 +6,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { useGameAudio } from './src/audio/useGameAudio';
 import { FONTS, Text } from './src/components/AppText';
 import { CharacterSelect } from './src/components/CharacterSelect';
-import { HitEffect } from './src/components/HitEffect';
+import { HitEffect, hitEffectMs } from './src/components/HitEffect';
 import { Lineup } from './src/components/Lineup';
 import { BatonIcons, InkastIcons, KubbIcons, kubbsIn } from './src/components/HudIcons';
 import { GroundAt, KubbScene, SceneView, Spectator, ThrowerOnScreen } from './src/components/KubbScene';
@@ -325,7 +325,18 @@ function Game() {
     [teams, watchers, turn],
   );
   const advanced = !inkast && world.throwLine < PLAYER_BASELINE_Z - 1e-3;
-  const result = !practice && phase === 'over' ? rules.winner : null;
+  /** The match is won, though the king's hit effect may still be on screen. */
+  const won = !practice && phase === 'over' ? rules.winner : null;
+  // The result waits for the king's hit effect to finish, so the two never show at once (issue #223). The state is
+  // replaced only when a throw settles, so a finished match keeps its `rules` until the next one starts.
+  const [revealed, setRevealed] = useState<typeof rules | null>(null);
+  const revealIn = won && match.hit ? hitEffectMs(match.hit) : 0;
+  useEffect(() => {
+    if (!won) return;
+    const timer = setTimeout(() => setRevealed(rules), revealIn);
+    return () => clearTimeout(timer);
+  }, [won, rules, revealIn]);
+  const result = won && revealed === rules ? won : null;
   /** The turn of the match under way, signalled with a banner and a chime as it starts (issue #190); not in the practice. */
   const turnUnderWay = !practice && cast !== null ? turnStart(rules, matchNo, mode === 'cpu' ? CPU_TEAM : null) : null;
   useGameAudio({
@@ -501,16 +512,16 @@ function Game() {
         )}
       </View>
 
-      {!practice && phase === 'over' && rules.winner && (
+      {result && (
         <View style={styles.resultLayer}>
           <View style={styles.resultCard}>
-            <Text style={[styles.resultTitle, { color: TEAM_COLOR[rules.winner.team] }]}>
-              {label.team[rules.winner.team]}の勝ち！
+            <Text style={[styles.resultTitle, { color: TEAM_COLOR[result.team] }]}>
+              {label.team[result.team]}の勝ち！
             </Text>
             <Text style={styles.resultSub}>
-              {rules.winner.by === 'king'
-                ? `${label.team[rules.winner.team]}がキングを倒しました（ターン ${rules.turnNumber}）`
-                : `${label.team[other(rules.winner.team)]}がクッブを残したままキングを倒したため反則負け`}
+              {result.by === 'king'
+                ? `${label.team[result.team]}がキングを倒しました（ターン ${rules.turnNumber}）`
+                : `${label.team[other(result.team)]}がクッブを残したままキングを倒したため反則負け`}
             </Text>
             <View style={styles.row}>
               <Pressable style={[styles.button, styles.primary]} onPress={rematch}>
