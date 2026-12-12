@@ -122,7 +122,7 @@ function Game() {
   const [mode, setMode] = useState<Mode | null>(null);
   /**
    * Whether the menu is open over the match. The ☰ button opens it and leaves the match as it is, paused, so
-   * ゲームに戻る can pick it up again; メニューに戻る throws it away for the title menu (issues #116, #126).
+   * ゲーム再開 can pick it up again; メニューに戻る throws it away for the title menu (issues #116, #126).
    */
   const [menuOpen, setMenuOpen] = useState(true);
   /** Whether the settings opened by the ⚙ button are over everything else (issue #126). */
@@ -729,7 +729,7 @@ useEffect(() => {
               // During a match the menu only goes back to it or abandons it, with nothing else to read (issues #116, #126).
               <>
                 <Pressable style={[styles.button, styles.menuButton, styles.resume]} onPress={() => setMenuOpen(false)}>
-                  <Text style={styles.buttonText}>ゲームに戻る</Text>
+                  <Text style={styles.buttonText}>ゲーム再開</Text>
                 </Pressable>
                 <Pressable style={[styles.button, styles.menuButton]} onPress={abandon}>
                   <Text style={styles.buttonText}>メニューに戻る</Text>
