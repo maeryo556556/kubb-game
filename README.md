@@ -14,7 +14,7 @@ Web 版は試遊用のデモです。描画性能や操作感はネイティブ�
 
 ### 試合の流れ
 
-1. メニューで対戦モード（CPU対戦／2人対戦）を選ぶ
+1. メニューで対戦モード（ランダム対戦／CPU対戦／2人対戦）を選ぶ。ランダム対戦はステージ・チームとも自動で決まり、すぐに CPU との試合が始まります
 2. ステージを選ぶ
 3. 10人のキャラクターから6人を選んでチームを組む（選んだ順が投げる順）
 4. 両チームの並びを確認して試合開始
@@ -137,6 +137,15 @@ npx expo lint
   ```
 
 - ステージの風景を変えたら、`npx expo start --web` を起動した状態で `node scripts/capture-stages.mjs` を実行し、`assets/stages/` の画像を撮り直してください（Playwright が必要です）。
+- Web 版の処理の重さは次の手順で計測できます（Playwright が必要です）。`npx expo export --platform web --no-minify` で書き出した `dist` を `/kubb-game/` の下で配信し、iPhone 相当（390×844、DPR 3、CPU 4 倍遅く）で計測します。`measure-match-web.mjs` は CPU 対戦の 4 投、`measure-effects-web.mjs` はタイトル画面・ランダム対戦の開始直後・チュートリアルの命中と紙吹雪を測ります。描画はソフトウェア WebGL なので、フレーム間隔は実機の GPU の速さを表しません。改善の前後比較に使ってください。
+
+  ```bash
+  node scripts/measure-match-web.mjs http://localhost:8081/kubb-game/ 4 4 3
+  ```
+
+  ```bash
+  node scripts/measure-effects-web.mjs http://localhost:8081/kubb-game/ 4 3
+  ```
 
 ### CI と GitHub Pages への自動デプロイ
 

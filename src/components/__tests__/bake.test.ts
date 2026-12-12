@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 import { BoxGeometry, Color, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Vector3 } from 'three';
 
-import { MOVES, PAINTED, bake } from '../bake';
+import { MOVES, PAINTED, bake, holdMoving } from '../bake';
 
 const box = (color: string, x: number, options: { transparent?: boolean } = {}) => {
   const mesh = new Mesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial({ color, ...options }));
@@ -124,5 +124,50 @@ describe('bake', () => {
     undoPart();
     expect(drawnMeshes(root)).toBe(3);
     expect(drawnCorners(root)).toEqual(before);
+  });
+});
+
+describe('holdMoving (issue #243)', () => {
+  /** A baked root with a joint that moves and a box hanging from it, posed by turning the joint. */
+  function jointed() {
+    const root = new Group();
+    const joint = new Group();
+    joint.userData = MOVES;
+    joint.position.y = 1;
+    const hanging = box('#ff0000', 1);
+    joint.add(hanging);
+    root.add(joint);
+    const undo = bake(root);
+    return { root, joint, hanging, undo };
+  }
+
+  it('keeps a held part where it was posed, and works out no transform of it each frame', () => {
+    const { root, joint, hanging } = jointed();
+    joint.rotation.z = 0.4;
+    holdMoving(root, true);
+    const posed = drawnCorners(root);
+    let worked = 0;
+    for (const o of [joint, hanging]) {
+      const multiply = o.matrixWorld.multiplyMatrices.bind(o.matrixWorld);
+      o.matrixWorld.multiplyMatrices = (a, b) => (worked++, multiply(a, b));
+    }
+    for (let frame = 0; frame < 3; frame++) root.updateMatrixWorld();
+    expect(worked).toBe(0);
+    expect(drawnCorners(root)).toEqual(posed);
+  });
+
+  it('moves a part again once let go, as it is posed then', () => {
+    const { root, joint } = jointed();
+    holdMoving(root, true);
+    const still = drawnCorners(root);
+    joint.rotation.z = 0.8;
+    root.updateMatrixWorld();
+    expect(drawnCorners(root)).toEqual(still);
+    holdMoving(root, false);
+    root.updateMatrixWorld();
+    expect(drawnCorners(root)).not.toEqual(still);
+    const { root: fresh, joint: freshJoint } = jointed();
+    freshJoint.rotation.z = 0.8;
+    expect(drawnCorners(root)).toEqual(drawnCorners(fresh));
   });
 });
