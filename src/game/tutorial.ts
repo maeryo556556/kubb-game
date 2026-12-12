@@ -143,7 +143,7 @@ export function progress(lesson: Lesson, match: Match): Progress {
   if (match.rules.winner?.by === 'foul') return { kind: 'failed', note: '反則！キングはクッブのあとで' };
   if (match.inkastPlacements > 0) return { kind: 'failed', note: '場外2回！センターラインの向こうへ' };
   if (lesson.reached(match)) return { kind: 'cleared' };
-  if (match.phase === 'turnOver') return { kind: 'failed', note: 'バトン切れ！もう一回' };
+  if (match.phase === 'turnOver') return { kind: 'failed', note: 'カストピンナ切れ！もう一回' };
   return { kind: 'playing' };
 }
 

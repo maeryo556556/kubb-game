@@ -9,7 +9,7 @@ export type ThrowKind = 'inkast' | 'baton';
  * and the aim marks in the 3D scene all take their colour from here.
  */
 export const THROW_KIND: Record<ThrowKind, { title: string; color: string }> = {
-  baton: { title: 'バトン投擲', color: '#c97a1e' },
+  baton: { title: 'カストピンナ投擲', color: '#c97a1e' },
   inkast: { title: 'インカスト', color: '#8e44c9' },
 };
 
