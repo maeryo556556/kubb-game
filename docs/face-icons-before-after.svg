@@ -1,0 +1,200 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="990" height="366" font-family="sans-serif">
+<rect width="990" height="366" fill="#1c1c22"/>
+<text x="240.0" y="34" fill="#fff" font-size="22" text-anchor="middle">変更前</text>
+<text x="740.0" y="34" fill="#fff" font-size="22" text-anchor="middle">変更後</text>
+<rect x="14.0" y="56.0" width="84" height="84" rx="12" fill="#26262e"/>
+<circle cx="56.0" cy="98.0" r="22" fill="#efc39b"/>
+<path d="M 34.0 94.0 A 22 22 0 0 1 78.0 94.0 L 78.0 85.9 A 22 17.6 0 0 0 34.0 85.9 Z" fill="#3b2a1e"/>
+<circle cx="48.08" cy="100.0" r="2.42" fill="#222"/>
+<circle cx="63.92" cy="100.0" r="2.42" fill="#222"/>
+<text x="56.0" y="136.0" fill="#ddd" font-size="13" text-anchor="middle">パパ</text>
+<rect x="106.0" y="56.0" width="84" height="84" rx="12" fill="#26262e"/>
+<circle cx="148.0" cy="98.0" r="22" fill="#f6d3b8"/>
+<path d="M 126.0 94.0 A 22 22 0 0 1 170.0 94.0 L 170.0 85.9 A 22 17.6 0 0 0 126.0 85.9 Z" fill="#6b3a22"/>
+<circle cx="140.08" cy="100.0" r="2.42" fill="#222"/>
+<circle cx="155.92" cy="100.0" r="2.42" fill="#222"/>
+<text x="148.0" y="136.0" fill="#ddd" font-size="13" text-anchor="middle">ママ</text>
+<rect x="198.0" y="56.0" width="84" height="84" rx="12" fill="#26262e"/>
+<circle cx="240.0" cy="98.0" r="22" fill="#f6d0a8"/>
+<path d="M 218.0 94.0 A 22 22 0 0 1 262.0 94.0 L 262.0 85.9 A 22 17.6 0 0 0 218.0 85.9 Z" fill="#ffd23a"/>
+<circle cx="232.08" cy="100.0" r="2.42" fill="#222"/>
+<circle cx="247.92" cy="100.0" r="2.42" fill="#222"/>
+<text x="240.0" y="136.0" fill="#ddd" font-size="13" text-anchor="middle">こども</text>
+<rect x="290.0" y="56.0" width="84" height="84" rx="12" fill="#26262e"/>
+<circle cx="332.0" cy="98.0" r="22" fill="#f2c9a0"/>
+<path d="M 310.0 94.0 A 22 22 0 0 1 354.0 94.0 L 354.0 85.9 A 22 17.6 0 0 0 310.0 85.9 Z" fill="#a7adb4"/>
+<circle cx="324.08" cy="100.0" r="2.42" fill="#222"/>
+<circle cx="339.92" cy="100.0" r="2.42" fill="#222"/>
+<text x="332.0" y="136.0" fill="#ddd" font-size="13" text-anchor="middle">ヴァイキング</text>
+<rect x="382.0" y="56.0" width="84" height="84" rx="12" fill="#26262e"/>
+<circle cx="424.0" cy="98.0" r="22" fill="#e0ac7e"/>
+<path d="M 402.0 94.0 A 22 22 0 0 1 446.0 94.0 L 446.0 85.9 A 22 17.6 0 0 0 402.0 85.9 Z" fill="#2e7d4f"/>
+<circle cx="416.08" cy="100.0" r="2.42" fill="#222"/>
+<circle cx="431.92" cy="100.0" r="2.42" fill="#222"/>
+<text x="424.0" y="136.0" fill="#ddd" font-size="13" text-anchor="middle">木こり</text>
+<rect x="14.0" y="148.0" width="84" height="84" rx="12" fill="#26262e"/>
+<circle cx="56.0" cy="190.0" r="22" fill="#c8d2dc"/>
+<path d="M 34.0 186.0 A 22 22 0 0 1 78.0 186.0 L 78.0 177.9 A 22 17.6 0 0 0 34.0 177.9 Z" fill="#5d6873"/>
+<circle cx="48.08" cy="192.0" r="2.42" fill="#222"/>
+<circle cx="63.92" cy="192.0" r="2.42" fill="#222"/>
+<text x="56.0" y="228.0" fill="#ddd" font-size="13" text-anchor="middle">ロボ</text>
+<rect x="106.0" y="148.0" width="84" height="84" rx="12" fill="#26262e"/>
+<circle cx="148.0" cy="190.0" r="22" fill="#f3d6bd"/>
+<path d="M 126.0 186.0 A 22 22 0 0 1 170.0 186.0 L 170.0 177.9 A 22 17.6 0 0 0 126.0 177.9 Z" fill="#2a2140"/>
+<circle cx="140.08" cy="192.0" r="2.42" fill="#222"/>
+<circle cx="155.92" cy="192.0" r="2.42" fill="#222"/>
+<text x="148.0" y="228.0" fill="#ddd" font-size="13" text-anchor="middle">魔女</text>
+<rect x="198.0" y="148.0" width="84" height="84" rx="12" fill="#26262e"/>
+<circle cx="240.0" cy="190.0" r="22" fill="#f2c9a0"/>
+<path d="M 218.0 186.0 A 22 22 0 0 1 262.0 186.0 L 262.0 177.9 A 22 17.6 0 0 0 218.0 177.9 Z" fill="#ffffff"/>
+<circle cx="232.08" cy="192.0" r="2.42" fill="#222"/>
+<circle cx="247.92" cy="192.0" r="2.42" fill="#222"/>
+<text x="240.0" y="228.0" fill="#ddd" font-size="13" text-anchor="middle">コック</text>
+<rect x="290.0" y="148.0" width="84" height="84" rx="12" fill="#26262e"/>
+<circle cx="332.0" cy="190.0" r="22" fill="#e6b48c"/>
+<path d="M 310.0 186.0 A 22 22 0 0 1 354.0 186.0 L 354.0 177.9 A 22 17.6 0 0 0 310.0 177.9 Z" fill="#2b2b38"/>
+<circle cx="324.08" cy="192.0" r="2.42" fill="#222"/>
+<circle cx="339.92" cy="192.0" r="2.42" fill="#222"/>
+<text x="332.0" y="228.0" fill="#ddd" font-size="13" text-anchor="middle">忍者</text>
+<rect x="382.0" y="148.0" width="84" height="84" rx="12" fill="#26262e"/>
+<circle cx="424.0" cy="190.0" r="22" fill="#ffffff"/>
+<path d="M 402.0 186.0 A 22 22 0 0 1 446.0 186.0 L 446.0 177.9 A 22 17.6 0 0 0 402.0 177.9 Z" fill="#f7f2ec"/>
+<circle cx="416.08" cy="192.0" r="2.42" fill="#222"/>
+<circle cx="431.92" cy="192.0" r="2.42" fill="#222"/>
+<text x="424.0" y="228.0" fill="#ddd" font-size="13" text-anchor="middle">ウサギ</text>
+<rect x="14.0" y="240.0" width="84" height="84" rx="12" fill="#26262e"/>
+<circle cx="56.0" cy="282.0" r="22" fill="#d9a077"/>
+<path d="M 34.0 278.0 A 22 22 0 0 1 78.0 278.0 L 78.0 269.9 A 22 17.6 0 0 0 34.0 269.9 Z" fill="#1f5fb8"/>
+<circle cx="48.08" cy="284.0" r="2.42" fill="#222"/>
+<circle cx="63.92" cy="284.0" r="2.42" fill="#222"/>
+<text x="56.0" y="320.0" fill="#ddd" font-size="13" text-anchor="middle">野球選手</text>
+<rect x="106.0" y="240.0" width="84" height="84" rx="12" fill="#26262e"/>
+<circle cx="148.0" cy="282.0" r="22" fill="#f8dcc4"/>
+<path d="M 126.0 278.0 A 22 22 0 0 1 170.0 278.0 L 170.0 269.9 A 22 17.6 0 0 0 126.0 269.9 Z" fill="#ffe27a"/>
+<circle cx="140.08" cy="284.0" r="2.42" fill="#222"/>
+<circle cx="155.92" cy="284.0" r="2.42" fill="#222"/>
+<text x="148.0" y="320.0" fill="#ddd" font-size="13" text-anchor="middle">天使</text>
+<rect x="198.0" y="240.0" width="84" height="84" rx="12" fill="#26262e"/>
+<circle cx="240.0" cy="282.0" r="22" fill="#d08a5c"/>
+<path d="M 218.0 278.0 A 22 22 0 0 1 262.0 278.0 L 262.0 269.9 A 22 17.6 0 0 0 218.0 269.9 Z" fill="#d93a3a"/>
+<circle cx="232.08" cy="284.0" r="2.42" fill="#222"/>
+<circle cx="247.92" cy="284.0" r="2.42" fill="#222"/>
+<text x="240.0" y="320.0" fill="#ddd" font-size="13" text-anchor="middle">マッチョ</text>
+<rect x="290.0" y="240.0" width="84" height="84" rx="12" fill="#26262e"/>
+<circle cx="332.0" cy="282.0" r="22" fill="#f0c8a8"/>
+<path d="M 310.0 278.0 A 22 22 0 0 1 354.0 278.0 L 354.0 269.9 A 22 17.6 0 0 0 310.0 269.9 Z" fill="#3a3f47"/>
+<circle cx="324.08" cy="284.0" r="2.42" fill="#222"/>
+<circle cx="339.92" cy="284.0" r="2.42" fill="#222"/>
+<text x="332.0" y="320.0" fill="#ddd" font-size="13" text-anchor="middle">博士</text>
+<rect x="382.0" y="240.0" width="84" height="84" rx="12" fill="#26262e"/>
+<circle cx="424.0" cy="282.0" r="22" fill="#8fd36b"/>
+<path d="M 402.0 278.0 A 22 22 0 0 1 446.0 278.0 L 446.0 269.9 A 22 17.6 0 0 0 402.0 269.9 Z" fill="#7cc25a"/>
+<circle cx="416.08" cy="284.0" r="2.42" fill="#222"/>
+<circle cx="431.92" cy="284.0" r="2.42" fill="#222"/>
+<text x="424.0" y="320.0" fill="#ddd" font-size="13" text-anchor="middle">エイリアン</text>
+<rect x="514.0" y="56.0" width="84" height="84" rx="12" fill="#26262e"/>
+<circle cx="556.0" cy="98.0" r="38" fill="#c1d6ed" stroke="#4b5c81" stroke-width="4"/>
+<circle cx="556.0" cy="98.0" r="29" fill="#efc39b"/>
+<path d="M 527.0 94.0 A 29 29 0 0 1 585.0 94.0 L 585.0 82.05 A 29 23.200000000000003 0 0 0 527.0 82.05 Z" fill="#3b2a1e"/>
+<circle cx="545.56" cy="100.0" r="3.19" fill="#222"/>
+<circle cx="566.44" cy="100.0" r="3.19" fill="#222"/>
+<text x="556.0" y="136.0" fill="#ddd" font-size="13" text-anchor="middle">パパ</text>
+<rect x="606.0" y="56.0" width="84" height="84" rx="12" fill="#26262e"/>
+<circle cx="648.0" cy="98.0" r="38" fill="#f1b7c4" stroke="#fcf3e1" stroke-width="4"/>
+<circle cx="648.0" cy="98.0" r="29" fill="#f6d3b8"/>
+<path d="M 619.0 94.0 A 29 29 0 0 1 677.0 94.0 L 677.0 82.05 A 29 23.200000000000003 0 0 0 619.0 82.05 Z" fill="#6b3a22"/>
+<circle cx="637.56" cy="100.0" r="3.19" fill="#222"/>
+<circle cx="658.44" cy="100.0" r="3.19" fill="#222"/>
+<text x="648.0" y="136.0" fill="#ddd" font-size="13" text-anchor="middle">ママ</text>
+<rect x="698.0" y="56.0" width="84" height="84" rx="12" fill="#26262e"/>
+<circle cx="740.0" cy="98.0" r="38" fill="#a2d6f1" stroke="#df5959" stroke-width="4"/>
+<circle cx="740.0" cy="98.0" r="29" fill="#f6d0a8"/>
+<path d="M 711.0 94.0 A 29 29 0 0 1 769.0 94.0 L 769.0 82.05 A 29 23.200000000000003 0 0 0 711.0 82.05 Z" fill="#ffd23a"/>
+<circle cx="729.56" cy="100.0" r="3.19" fill="#222"/>
+<circle cx="750.44" cy="100.0" r="3.19" fill="#222"/>
+<text x="740.0" y="136.0" fill="#ddd" font-size="13" text-anchor="middle">こども</text>
+<rect x="790.0" y="56.0" width="84" height="84" rx="12" fill="#26262e"/>
+<circle cx="832.0" cy="98.0" r="38" fill="#95b0d6" stroke="#f6efdc" stroke-width="4"/>
+<circle cx="832.0" cy="98.0" r="29" fill="#f2c9a0"/>
+<path d="M 803.0 94.0 A 29 29 0 0 1 861.0 94.0 L 861.0 82.05 A 29 23.200000000000003 0 0 0 803.0 82.05 Z" fill="#a7adb4"/>
+<circle cx="821.56" cy="100.0" r="3.19" fill="#222"/>
+<circle cx="842.44" cy="100.0" r="3.19" fill="#222"/>
+<text x="832.0" y="136.0" fill="#ddd" font-size="13" text-anchor="middle">ヴァイキング</text>
+<rect x="882.0" y="56.0" width="84" height="84" rx="12" fill="#26262e"/>
+<circle cx="924.0" cy="98.0" r="38" fill="#dd938d" stroke="#f6f6f6" stroke-width="4"/>
+<circle cx="924.0" cy="98.0" r="29" fill="#e0ac7e"/>
+<path d="M 895.0 94.0 A 29 29 0 0 1 953.0 94.0 L 953.0 82.05 A 29 23.200000000000003 0 0 0 895.0 82.05 Z" fill="#2e7d4f"/>
+<circle cx="913.56" cy="100.0" r="3.19" fill="#222"/>
+<circle cx="934.44" cy="100.0" r="3.19" fill="#222"/>
+<text x="924.0" y="136.0" fill="#ddd" font-size="13" text-anchor="middle">木こり</text>
+<rect x="514.0" y="148.0" width="84" height="84" rx="12" fill="#26262e"/>
+<circle cx="556.0" cy="190.0" r="38" fill="#c7ced5" stroke="#ff6868" stroke-width="4"/>
+<circle cx="556.0" cy="190.0" r="29" fill="#c8d2dc"/>
+<path d="M 527.0 186.0 A 29 29 0 0 1 585.0 186.0 L 585.0 174.05 A 29 23.200000000000003 0 0 0 527.0 174.05 Z" fill="#5d6873"/>
+<circle cx="545.56" cy="192.0" r="3.19" fill="#222"/>
+<circle cx="566.44" cy="192.0" r="3.19" fill="#222"/>
+<text x="556.0" y="228.0" fill="#ddd" font-size="13" text-anchor="middle">ロボ</text>
+<rect x="606.0" y="148.0" width="84" height="84" rx="12" fill="#26262e"/>
+<circle cx="648.0" cy="190.0" r="38" fill="#ad95d4" stroke="#ffd65d" stroke-width="4"/>
+<circle cx="648.0" cy="190.0" r="29" fill="#f3d6bd"/>
+<path d="M 619.0 186.0 A 29 29 0 0 1 677.0 186.0 L 677.0 174.05 A 29 23.200000000000003 0 0 0 619.0 174.05 Z" fill="#2a2140"/>
+<circle cx="637.56" cy="192.0" r="3.19" fill="#222"/>
+<circle cx="658.44" cy="192.0" r="3.19" fill="#222"/>
+<text x="648.0" y="228.0" fill="#ddd" font-size="13" text-anchor="middle">魔女</text>
+<rect x="698.0" y="148.0" width="84" height="84" rx="12" fill="#26262e"/>
+<circle cx="740.0" cy="190.0" r="38" fill="#fafaf7" stroke="#dc615e" stroke-width="4"/>
+<circle cx="740.0" cy="190.0" r="29" fill="#f2c9a0"/>
+<path d="M 711.0 186.0 A 29 29 0 0 1 769.0 186.0 L 769.0 174.05 A 29 23.200000000000003 0 0 0 711.0 174.05 Z" fill="#ffffff"/>
+<circle cx="729.56" cy="192.0" r="3.19" fill="#222"/>
+<circle cx="750.44" cy="192.0" r="3.19" fill="#222"/>
+<text x="740.0" y="228.0" fill="#ddd" font-size="13" text-anchor="middle">コック</text>
+<rect x="790.0" y="148.0" width="84" height="84" rx="12" fill="#26262e"/>
+<circle cx="832.0" cy="190.0" r="38" fill="#8a8a92" stroke="#cf4848" stroke-width="4"/>
+<circle cx="832.0" cy="190.0" r="29" fill="#e6b48c"/>
+<path d="M 803.0 186.0 A 29 29 0 0 1 861.0 186.0 L 861.0 174.05 A 29 23.200000000000003 0 0 0 803.0 174.05 Z" fill="#2b2b38"/>
+<circle cx="821.56" cy="192.0" r="3.19" fill="#222"/>
+<circle cx="842.44" cy="192.0" r="3.19" fill="#222"/>
+<text x="832.0" y="228.0" fill="#ddd" font-size="13" text-anchor="middle">忍者</text>
+<rect x="882.0" y="148.0" width="84" height="84" rx="12" fill="#26262e"/>
+<circle cx="924.0" cy="190.0" r="38" fill="#fbf8f5" stroke="#f6b3c3" stroke-width="4"/>
+<circle cx="924.0" cy="190.0" r="29" fill="#ffffff"/>
+<path d="M 895.0 186.0 A 29 29 0 0 1 953.0 186.0 L 953.0 174.05 A 29 23.200000000000003 0 0 0 895.0 174.05 Z" fill="#f7f2ec"/>
+<circle cx="913.56" cy="192.0" r="3.19" fill="#222"/>
+<circle cx="934.44" cy="192.0" r="3.19" fill="#222"/>
+<text x="924.0" y="228.0" fill="#ddd" font-size="13" text-anchor="middle">ウサギ</text>
+<rect x="514.0" y="240.0" width="84" height="84" rx="12" fill="#26262e"/>
+<circle cx="556.0" cy="282.0" r="38" fill="#ffffff" stroke="#4177c3" stroke-width="4"/>
+<circle cx="556.0" cy="282.0" r="29" fill="#d9a077"/>
+<path d="M 527.0 278.0 A 29 29 0 0 1 585.0 278.0 L 585.0 266.05 A 29 23.200000000000003 0 0 0 527.0 266.05 Z" fill="#1f5fb8"/>
+<circle cx="545.56" cy="284.0" r="3.19" fill="#222"/>
+<circle cx="566.44" cy="284.0" r="3.19" fill="#222"/>
+<text x="556.0" y="320.0" fill="#ddd" font-size="13" text-anchor="middle">野球選手</text>
+<rect x="606.0" y="240.0" width="84" height="84" rx="12" fill="#26262e"/>
+<circle cx="648.0" cy="282.0" r="38" fill="#fdfcfa" stroke="#e6be5d" stroke-width="4"/>
+<circle cx="648.0" cy="282.0" r="29" fill="#f8dcc4"/>
+<path d="M 619.0 278.0 A 29 29 0 0 1 677.0 278.0 L 677.0 266.05 A 29 23.200000000000003 0 0 0 619.0 266.05 Z" fill="#ffe27a"/>
+<circle cx="637.56" cy="284.0" r="3.19" fill="#222"/>
+<circle cx="658.44" cy="284.0" r="3.19" fill="#222"/>
+<text x="648.0" y="320.0" fill="#ddd" font-size="13" text-anchor="middle">天使</text>
+<rect x="698.0" y="240.0" width="84" height="84" rx="12" fill="#26262e"/>
+<circle cx="740.0" cy="282.0" r="38" fill="#e5bfa5" stroke="#f4cb4f" stroke-width="4"/>
+<circle cx="740.0" cy="282.0" r="29" fill="#d08a5c"/>
+<path d="M 711.0 278.0 A 29 29 0 0 1 769.0 278.0 L 769.0 266.05 A 29 23.200000000000003 0 0 0 711.0 266.05 Z" fill="#d93a3a"/>
+<circle cx="729.56" cy="284.0" r="3.19" fill="#222"/>
+<circle cx="750.44" cy="284.0" r="3.19" fill="#222"/>
+<text x="740.0" y="320.0" fill="#ddd" font-size="13" text-anchor="middle">マッチョ</text>
+<rect x="790.0" y="240.0" width="84" height="84" rx="12" fill="#26262e"/>
+<circle cx="832.0" cy="282.0" r="38" fill="#f9fafb" stroke="#92daeb" stroke-width="4"/>
+<circle cx="832.0" cy="282.0" r="29" fill="#f0c8a8"/>
+<path d="M 803.0 278.0 A 29 29 0 0 1 861.0 278.0 L 861.0 266.05 A 29 23.200000000000003 0 0 0 803.0 266.05 Z" fill="#3a3f47"/>
+<circle cx="821.56" cy="284.0" r="3.19" fill="#222"/>
+<circle cx="842.44" cy="284.0" r="3.19" fill="#222"/>
+<text x="832.0" y="320.0" fill="#ddd" font-size="13" text-anchor="middle">博士</text>
+<rect x="882.0" y="240.0" width="84" height="84" rx="12" fill="#26262e"/>
+<circle cx="924.0" cy="282.0" r="38" fill="#b09edf" stroke="#ff74d0" stroke-width="4"/>
+<circle cx="924.0" cy="282.0" r="29" fill="#8fd36b"/>
+<path d="M 895.0 278.0 A 29 29 0 0 1 953.0 278.0 L 953.0 266.05 A 29 23.200000000000003 0 0 0 895.0 266.05 Z" fill="#7cc25a"/>
+<circle cx="913.56" cy="284.0" r="3.19" fill="#222"/>
+<circle cx="934.44" cy="284.0" r="3.19" fill="#222"/>
+<text x="924.0" y="320.0" fill="#ddd" font-size="13" text-anchor="middle">エイリアン</text>
+</svg>
