@@ -1,4 +1,4 @@
-// Throwers to choose from. Each has its own looks and its own ratings (issue #87); see stats.ts.
+// Throwers to choose from. Each has its own looks and its own ratings (issue #87); see stats.ts. Inkast is polarised: a few specialists at 8-10, everyone else at 1-3, so the one inkast thrower in a team of six is obvious.
 
 import { BATONS_PER_TURN } from './court';
 import { GroundId } from './stages';
@@ -84,7 +84,7 @@ export const CHARACTERS: Record<CharacterId, Character> = {
     body: 'barrel',
     headwear: 'parted',
     // A steady all-rounder with a dad's arm, at home on the lawn of the local park; not one for lucky breaks.
-    stats: stats(6, 8, 6, 4, 4, 8, 'allround', 'grass'),
+    stats: stats(7, 9, 2, 5, 5, 8, 'allround', 'grass'),
     colors: {
       body: '#8fb4de',
       legs: '#a88d5e',
@@ -101,7 +101,7 @@ export const CHARACTERS: Record<CharacterId, Character> = {
     body: 'slim',
     headwear: 'bun',
     // Careful hands: true close in and the best at placing a kubb, if not strong; she keeps the garden's soil.
-    stats: stats(8, 4, 10, 6, 4, 4, 'short', 'soil'),
+    stats: stats(8, 3, 10, 6, 3, 6, 'short', 'soil'),
     colors: {
       body: '#e57c93',
       legs: '#3f4f7a',
@@ -118,7 +118,7 @@ export const CHARACTERS: Record<CharacterId, Character> = {
     body: 'round',
     headwear: 'school',
     // Small and wild but lucky, with a lively spin; happiest in the sandpit.
-    stats: stats(4, 2, 6, 10, 8, 6, 'short', 'sand'),
+    stats: stats(4, 2, 3, 10, 9, 8, 'short', 'sand'),
     colors: {
       body: '#55b4e6',
       legs: '#f6d0a8',
@@ -134,7 +134,7 @@ export const CHARACTERS: Record<CharacterId, Character> = {
     name: 'ヴァイキング',
     body: 'barrel',
     headwear: 'horns',
-    stats: stats(6, 10, 4, 6, 4, 6, 'long', 'snow'),
+    stats: stats(5, 10, 2, 8, 4, 7, 'long', 'snow'),
     colors: {
       body: '#3f6fb5',
       legs: '#5a4632',
@@ -150,7 +150,7 @@ export const CHARACTERS: Record<CharacterId, Character> = {
     name: '木こり',
     body: 'block',
     headwear: 'beanie',
-    stats: stats(4, 10, 4, 4, 6, 8, 'allround', 'soil'),
+    stats: stats(4, 10, 3, 7, 5, 7, 'allround', 'soil'),
     colors: {
       body: '#c23b30',
       legs: '#2f4a6b',
@@ -166,7 +166,7 @@ export const CHARACTERS: Record<CharacterId, Character> = {
     name: 'ロボ',
     body: 'block',
     headwear: 'antenna',
-    stats: stats(10, 4, 6, 2, 4, 10, 'allround', null),
+    stats: stats(10, 5, 2, 2, 7, 10, 'allround', null),
     colors: {
       body: '#9aa6b2',
       legs: '#5d6873',
@@ -182,7 +182,7 @@ export const CHARACTERS: Record<CharacterId, Character> = {
     name: '魔女',
     body: 'slim',
     headwear: 'witch',
-    stats: stats(4, 4, 10, 10, 6, 2, 'short', 'snow'),
+    stats: stats(4, 3, 9, 10, 7, 3, 'short', 'snow'),
     colors: {
       body: '#6a3fb0',
       legs: '#2d2350',
@@ -198,7 +198,7 @@ export const CHARACTERS: Record<CharacterId, Character> = {
     name: 'コック',
     body: 'barrel',
     headwear: 'chef',
-    stats: stats(6, 6, 6, 6, 10, 2, 'short', 'sand'),
+    stats: stats(6, 6, 2, 9, 10, 3, 'short', 'sand'),
     colors: {
       body: '#f5f5f0',
       legs: '#333333',
@@ -214,7 +214,7 @@ export const CHARACTERS: Record<CharacterId, Character> = {
     name: '忍者',
     body: 'slim',
     headwear: 'hood',
-    stats: stats(8, 4, 8, 6, 8, 2, 'short', 'sand'),
+    stats: stats(9, 3, 8, 7, 7, 2, 'short', 'sand'),
     colors: {
       body: '#2b2b38',
       legs: '#1d1d26',
@@ -230,7 +230,7 @@ export const CHARACTERS: Record<CharacterId, Character> = {
     name: 'ウサギ',
     body: 'round',
     headwear: 'ears',
-    stats: stats(6, 2, 6, 10, 4, 8, 'short', 'soil'),
+    stats: stats(6, 2, 3, 10, 6, 9, 'short', 'soil'),
     colors: {
       body: '#f7f2ec',
       legs: '#e9dfd4',
@@ -246,7 +246,7 @@ export const CHARACTERS: Record<CharacterId, Character> = {
     name: '野球選手',
     body: 'round',
     headwear: 'cap',
-    stats: stats(8, 10, 2, 6, 8, 2, 'long', 'grass'),
+    stats: stats(8, 10, 1, 9, 6, 2, 'long', 'grass'),
     // A white uniform with royal blue cap, piping, number, socks and belt (issue #161): the colours only, no team's marks.
     colors: {
       body: '#ffffff',
@@ -265,7 +265,7 @@ export const CHARACTERS: Record<CharacterId, Character> = {
     headwear: 'halo',
     // Blessed with the best of luck and a gentle, true hand that lays kubbs softly, but no strength; sees the whole
     // court from above, so the same at any distance; at home on snow as white as the clouds.
-    stats: stats(8, 2, 8, 10, 4, 4, 'allround', 'snow'),
+    stats: stats(8, 2, 9, 10, 3, 4, 'allround', 'snow'),
     colors: {
       body: '#fbfaf5',
       legs: '#f6dcc6',
@@ -283,7 +283,7 @@ export const CHARACTERS: Record<CharacterId, Character> = {
     headwear: 'flattop',
     // All muscle: the strongest arm and a rock-solid core that never wobbles, made for the long throw; no finesse or
     // luck. Trains on the beach's sand.
-    stats: stats(4, 10, 4, 4, 4, 10, 'long', 'sand'),
+    stats: stats(4, 10, 2, 7, 3, 10, 'long', 'sand'),
     colors: {
       body: '#d08a5c',
       legs: '#d08a5c',
@@ -301,7 +301,7 @@ export const CHARACTERS: Record<CharacterId, Character> = {
     headwear: 'goggles',
     // Works out every throw: the truest aim and a calculated spin and inkast, best on long throws where the sums pay
     // off, but a frail arm and no faith in luck. Studies on the lawn of the campus.
-    stats: stats(10, 2, 8, 4, 8, 4, 'long', 'grass'),
+    stats: stats(10, 2, 8, 6, 6, 4, 'long', 'grass'),
     colors: {
       body: '#f4f6f8',
       legs: '#4a4f5a',
@@ -319,7 +319,7 @@ export const CHARACTERS: Record<CharacterId, Character> = {
     headwear: 'antennae',
     // Throws like a flying saucer, with the strongest spin and uncanny luck, best close in; unsteady on this planet.
     // Leaves its crop circles in the fields' soil.
-    stats: stats(4, 6, 4, 8, 10, 4, 'short', 'soil'),
+    stats: stats(4, 6, 2, 10, 10, 4, 'short', 'soil'),
     colors: {
       body: '#6f4fc4',
       legs: '#4b3796',

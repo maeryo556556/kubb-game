@@ -52,24 +52,24 @@ function matchFor(stats: Stats, random?: () => number): Match {
 }
 
 describe('the roster', () => {
-  // accuracy / power / inkast / luck / spin / stability, range, favorite ground: issue #87's table, with the papa,
+  // accuracy / power / inkast / luck / spin / stability, range, favorite ground: issue #248's table (inkast polarised), with the papa,
   // mama, kid, angel, macho, doctor and alien of issue #179.
   const TABLE: Record<string, [number[], Stats['range'], GroundId | null]> = {
-    papa: [[6, 8, 6, 4, 4, 8], 'allround', 'grass'],
-    mama: [[8, 4, 10, 6, 4, 4], 'short', 'soil'],
-    kid: [[4, 2, 6, 10, 8, 6], 'short', 'sand'],
-    viking: [[6, 10, 4, 6, 4, 6], 'long', 'snow'],
-    lumberjack: [[4, 10, 4, 4, 6, 8], 'allround', 'soil'],
-    robot: [[10, 4, 6, 2, 4, 10], 'allround', null],
-    witch: [[4, 4, 10, 10, 6, 2], 'short', 'snow'],
-    chef: [[6, 6, 6, 6, 10, 2], 'short', 'sand'],
-    ninja: [[8, 4, 8, 6, 8, 2], 'short', 'sand'],
-    rabbit: [[6, 2, 6, 10, 4, 8], 'short', 'soil'],
-    slugger: [[8, 10, 2, 6, 8, 2], 'long', 'grass'],
-    angel: [[8, 2, 8, 10, 4, 4], 'allround', 'snow'],
-    macho: [[4, 10, 4, 4, 4, 10], 'long', 'sand'],
-    doctor: [[10, 2, 8, 4, 8, 4], 'long', 'grass'],
-    alien: [[4, 6, 4, 8, 10, 4], 'short', 'soil'],
+    papa: [[7, 9, 2, 5, 5, 8], 'allround', 'grass'],
+    mama: [[8, 3, 10, 6, 3, 6], 'short', 'soil'],
+    kid: [[4, 2, 3, 10, 9, 8], 'short', 'sand'],
+    viking: [[5, 10, 2, 8, 4, 7], 'long', 'snow'],
+    lumberjack: [[4, 10, 3, 7, 5, 7], 'allround', 'soil'],
+    robot: [[10, 5, 2, 2, 7, 10], 'allround', null],
+    witch: [[4, 3, 9, 10, 7, 3], 'short', 'snow'],
+    chef: [[6, 6, 2, 9, 10, 3], 'short', 'sand'],
+    ninja: [[9, 3, 8, 7, 7, 2], 'short', 'sand'],
+    rabbit: [[6, 2, 3, 10, 6, 9], 'short', 'soil'],
+    slugger: [[8, 10, 1, 9, 6, 2], 'long', 'grass'],
+    angel: [[8, 2, 9, 10, 3, 4], 'allround', 'snow'],
+    macho: [[4, 10, 2, 7, 3, 10], 'long', 'sand'],
+    doctor: [[10, 2, 8, 6, 6, 4], 'long', 'grass'],
+    alien: [[4, 6, 2, 10, 10, 4], 'short', 'soil'],
   };
 
   test.each(CHARACTER_IDS)('%s is rated as the issue’s table says', (id) => {
@@ -534,6 +534,17 @@ describe('luck', () => {
     expect(rate(10, 1)).toBeCloseTo(0.3, 1);
     expect(rate(2, 1)).toBeCloseTo(0.06, 1);
     expect(rate(6, 2)).toBe(rate(6, 2));
+  });
+});
+
+describe('inkast ratings', () => {
+  test('are polarised so the inkast thrower is obvious', () => {
+    const ratings = Object.values(CHARACTERS).map((c) => c.stats.inkast);
+    for (const rating of ratings) {
+      expect(rating >= 8 || rating <= 3).toBe(true);
+    }
+    // Enough specialists that a team of six can field one.
+    expect(ratings.filter((r) => r >= 8).length).toBeGreaterThanOrEqual(4);
   });
 });
 
