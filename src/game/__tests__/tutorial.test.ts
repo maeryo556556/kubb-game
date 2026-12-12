@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import * as CANNON from 'cannon-es';
 
-import { BATONS_PER_TURN, INITIAL_AIM, PLAYER_BASELINE_Z } from '../court';
+import { BATONS_PER_TURN, INITIAL_AIM, PLAYER_BASELINE_Z, PLAYER_SPREAD } from '../court';
 import { planThrow } from '../cpu';
 import { Match } from '../Match';
 import { countIn } from '../rules';
-import { LESSONS, Lesson, progress } from '../tutorial';
+import { LESSONS, Lesson, NEAR_ROW, lessonSpread, progress } from '../tutorial';
 import { runToRest, seeded } from './headless';
 
 const lesson = (title: string): Lesson => {
@@ -43,35 +43,79 @@ describe('each lesson', () => {
   });
 });
 
-describe('judging', () => {
-  test('バトンを投げてみよう clears after any baton comes to rest', () => {
-    const l = lesson('バトンを投げてみよう');
-    const m = start(l);
-    m.throw(INITIAL_AIM);
-    expect(progress(l, m)).toEqual({ kind: 'playing' });
-    m.settle();
-    expect(progress(l, m)).toEqual({ kind: 'cleared' });
+describe('the first lessons are easy (issue #241)', () => {
+  test('each teaches in one or two short sentences', () => {
+    for (const l of LESSONS) {
+      expect(l.line.split('。').filter(Boolean).length).toBeLessThanOrEqual(2);
+      expect(l.line.length).toBeLessThanOrEqual(40);
+    }
   });
 
+  test('the first lesson stands its targets in a tight row near the centre line, clear of the king', () => {
+    const l = LESSONS[0];
+    const m = start(l);
+    for (const [id, at] of Object.entries(NEAR_ROW)) {
+      expect(m.world.positionOf(id)).toEqual(at);
+      expect(at.z).toBeLessThan(0);
+      expect(at.z).toBeGreaterThan(-1);
+      expect(Math.hypot(at.x, at.z)).toBeGreaterThan(0.5);
+    }
+    expect(l.columns).toBe(false);
+  });
+
+  test('the first two lessons throw with less spread, and none with more than a match', () => {
+    expect(lessonSpread(LESSONS[0], PLAYER_SPREAD).yaw).toBeLessThan(PLAYER_SPREAD.yaw / 2);
+    expect(LESSONS[1].spread).toBeLessThan(1);
+    for (const l of LESSONS) expect(l.spread).toBeLessThanOrEqual(1);
+    expect(lessonSpread(LESSONS[0], PLAYER_SPREAD)).toEqual({
+      yaw: PLAYER_SPREAD.yaw * 0.3,
+      power: PLAYER_SPREAD.power * 0.3,
+      pitch: PLAYER_SPREAD.pitch * 0.3,
+    });
+  });
+
+  // A throw aimed at a kubb, scattered with the lesson's spread, fells one at the first try nearly every time.
+  test('the first throw of the first lesson almost always fells a kubb', () => {
+    jest.spyOn(performance, 'now').mockReturnValue(0);
+    const l = LESSONS[0];
+    const random = seeded(3);
+    const m = new Match();
+    let felled = 0;
+    const tries = 10;
+    for (let i = 0; i < tries; i++) {
+      m.load(l.position());
+      const aim = planThrow(m, lessonSpread(l, PLAYER_SPREAD), random).aim;
+      m.world.standAt(aim.x);
+      m.throw(aim);
+      runToRest(m);
+      if (progress(l, m).kind === 'cleared') felled++;
+    }
+    expect(felled).toBeGreaterThanOrEqual(8);
+  }, 60_000);
+});
+
+describe('judging', () => {
   test('クッブを倒そう clears on a felled kubb, and fails once the batons run out without one', () => {
     const l = lesson('クッブを倒そう');
     const m = start(l);
     throwWith(m);
     expect(progress(l, m)).toEqual({ kind: 'playing' });
+    expect(l.tally(m)).toEqual({ done: 0, of: 1 });
     m.nextThrow();
     throwWith(m, () => tip(m, 'b1'));
     expect(progress(l, m)).toEqual({ kind: 'cleared' });
+    expect(l.tally(m)).toEqual({ done: 1, of: 1 });
 
     const missed = start(l);
     for (let i = 0; i < BATONS_PER_TURN; i++) {
       if (missed.phase === 'settled') missed.nextThrow();
       throwWith(missed);
     }
-    expect(progress(l, missed)).toEqual({ kind: 'failed', reason: 'バトンを使い切りました' });
+    expect(progress(l, missed)).toEqual({ kind: 'failed', note: 'バトン切れ！もう一回' });
   });
 
   test('felling the king with kubbs standing fails even a lesson whose goal it reached', () => {
-    const l = lesson('クッブを倒そう');
+    const l = lesson('奥の列を狙おう');
     const m = start(l);
     throwWith(m, () => {
       tip(m, 'b1');
@@ -92,6 +136,7 @@ describe('judging', () => {
     expect(m.rules.inkast).toEqual([]);
     expect(countIn(m.rules, 1)).toEqual({ base: 5, field: 2 });
     expect(progress(l, m)).toEqual({ kind: 'cleared' });
+    expect(l.tally(m)).toEqual({ done: 2, of: 2 });
   });
 
   test('インカスト fails when a kubb goes out twice', () => {
@@ -100,7 +145,7 @@ describe('judging', () => {
     throwWith(m, () => m.world.piece('a0').body.position.set(0, 0.075, 2));
     expect(progress(l, m)).toEqual({ kind: 'playing' });
     throwWith(m, () => m.world.piece('a0').body.position.set(0, 0.075, 2));
-    expect(progress(l, m).kind).toBe('failed');
+    expect(progress(l, m)).toEqual({ kind: 'failed', note: '場外2回！センターラインの向こうへ' });
   });
 
   test('フィールドクッブから倒す throws from the advantage line; a base kubb felled first is stood back up', () => {
@@ -126,6 +171,7 @@ describe('judging', () => {
     throwWith(m, () => tip(m, 'king'));
     expect(m.rules.winner).toEqual({ team: 0, by: 'king' });
     expect(progress(l, m)).toEqual({ kind: 'cleared' });
+    expect(l.tally(m)).toEqual({ done: 1, of: 1 });
   });
 
   test('loading a lesson again starts it over', () => {
