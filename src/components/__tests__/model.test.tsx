@@ -131,7 +131,7 @@ describe.each(MODELLED)('the %s designed afresh in Blender (issues #201, #206)',
   it('holds the baton in its fist, wherever the crouch puts the hand, with the elbow bent', async () => {
     await withThrower(id, (scene, rig) => {
       for (const crouch of [0, 0.5, 1]) {
-        rig.pose(crouch, null);
+        rig.pose(crouch, null, 0);
         scene.updateMatrixWorld(true);
         // The model stands `handOffset` from the hand position; the hand must be there, at the release height.
         const offset = handOffset(CHARACTERS[id], crouch);
@@ -148,11 +148,11 @@ describe.each(MODELLED)('the %s designed afresh in Blender (issues #201, #206)',
   it('swings the throwing arm up through and relaxes it back down, crouched and then standing', async () => {
     await withThrower(id, (scene, rig) => {
       const head = () => scene.getObjectByName('head')!.getWorldPosition(new THREE.Vector3());
-      rig.pose(1, null);
+      rig.pose(1, null, 0);
       scene.updateMatrixWorld(true);
       const held = grip(scene, 'r');
       const headHeld = head();
-      rig.pose(1, 0.17);
+      rig.pose(1, 0.17, 0);
       scene.updateMatrixWorld(true);
       // Swinging through, the hand goes up past where it held the baton, half an arm above the shoulder, and the arm
       // all but straightens.
@@ -161,11 +161,47 @@ describe.each(MODELLED)('the %s designed afresh in Blender (issues #201, #206)',
       expect(grip(scene, 'r').y).toBeGreaterThan(shoulder.y + 0.5 * arm());
       expect(bend(scene, 'r')).toBeLessThan(0.6);
       expect(head().y).toBeCloseTo(headHeld.y, 2);
-      rig.pose(1, 5);
+      rig.pose(1, 5, 0);
       scene.updateMatrixWorld(true);
       // Relaxed, the thrower stands up straight, the hand hanging by the side.
       expect(head().y).toBeGreaterThan(headHeld.y + 0.1);
       expect(grip(scene, 'r').y).toBeLessThan(model.skeleton.hips + 0.05);
+    });
+  });
+
+  it('takes its stance as a pull starts: dips, swings the other arm out, the baton still in the fist (issue #234)', async () => {
+    await withThrower(id, (scene, rig) => {
+      const shoulder = scene.getObjectByName('upperarm_l')!;
+      const elbow = () => scene.getObjectByName('forearm_r')!.getWorldPosition(new THREE.Vector3());
+      const head = () => scene.getObjectByName('head')!.getWorldPosition(new THREE.Vector3());
+      // In the stance, and popping past it on the first frame of a pull.
+      for (const [crouch, stance] of [
+        [0, 1],
+        [1, 1],
+        [0, 1.3],
+        [1, 1.3],
+      ]) {
+        rig.pose(crouch, null, 0);
+        scene.updateMatrixWorld(true);
+        const hanging = grip(scene, 'l');
+        const held = grip(scene, 'r');
+        const elbowHeld = elbow();
+        const headHeld = head();
+        rig.pose(crouch, null, stance);
+        scene.updateMatrixWorld(true);
+        // The head, which fills the view from behind, dips down and forward.
+        expect(head().y).toBeLessThan(headHeld.y - 0.04);
+        expect(head().z).toBeLessThan(headHeld.z - 0.02);
+        const out = grip(scene, 'l');
+        const shoulderAt = shoulder.getWorldPosition(new THREE.Vector3());
+        // Out to the left side and up in front: a change seen at a glance from behind.
+        expect(out.distanceTo(hanging)).toBeGreaterThan(0.5 * arm());
+        expect(out.x).toBeLessThan(shoulderAt.x - 0.4 * arm());
+        expect(out.z).toBeLessThan(shoulderAt.z - 0.3 * arm());
+        // The fist holds the baton where it did; only the elbow cocks out.
+        expect(grip(scene, 'r').distanceTo(held)).toBeLessThan(0.01);
+        expect(elbow().distanceTo(elbowHeld)).toBeGreaterThan(0.03);
+      }
     });
   });
 

@@ -48,6 +48,7 @@ import { KingModel } from './KingModel';
 import { Pebbles } from './Pebbles';
 import { capPixelRatio } from './pixelRatio';
 import { Scenery } from './Scenery';
+import { Stance } from './thrower/motion';
 import { HEAD } from './thrower/rig';
 import { ThrowerModel, ThrowerRig, handOffset, shownCrouch } from './ThrowerModel';
 import { THROW_KIND } from './ThrowKindBanner';
@@ -114,6 +115,11 @@ export interface SceneView {
   preview: Preview | null;
   /** A pull is under way: the camera narrows onto the arc's landing spot. */
   zoom: boolean;
+  /**
+   * A throw is being set up: the player has pressed to pull, or the computer is showing its aim. The thrower takes
+   * their stance from that very frame (issue #234).
+   */
+  gripping: boolean;
   /** The thrower is being dragged along the line: the camera keeps up with them every frame, without easing. */
   dragging: boolean;
   /** The match is left for the menu: the physics stands still until it is resumed. */
@@ -236,6 +242,7 @@ const Simulation = memo(function Simulation({
   const slippedAt = useRef<number | null>(null);
   /** Clock time the projectile last left the hand, or null while it is held. */
   const thrownAt = useRef<number | null>(null);
+  const stance = useMemo(() => new Stance(), []);
   const look = useRef(HOME_LOOK.clone());
   const hitMarks = useRef<HitMarksControl | null>(null);
   /**
@@ -302,7 +309,7 @@ const Simulation = memo(function Simulation({
   }, [groundAtRef]);
 
   useFrame(({ camera, clock, size }, delta) => {
-    const { preview, zoom, dragging, paused, placing, slipped, targets } = view();
+    const { preview, zoom, gripping, dragging, paused, placing, slipped, targets } = view();
     screen.current = { camera, size };
     const dt = Math.min(delta, MAX_FRAME_DT);
     const feel = feelRef.current;
@@ -357,7 +364,7 @@ const Simulation = memo(function Simulation({
       const body = throwerBody.current.position.set(world.standingAt + offset.x, 0, handZ + offset.z);
       if (holding) throwerOnScreenRef.current = screenBox(body, camera, size, scratch.a, scratch.b);
     }
-    throwerRig.current?.pose(world.crouch, sinceThrow);
+    throwerRig.current?.pose(world.crouch, sinceThrow, stance.update(clock.elapsedTime, holding && gripping, sinceThrow, dt));
     if (!slipped) slippedAt.current = null;
     else slippedAt.current ??= clock.elapsedTime;
     showSlipMark(slipMark.current, slippedAt.current === null ? null : clock.elapsedTime - slippedAt.current);

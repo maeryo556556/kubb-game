@@ -4,7 +4,7 @@ import { Group, Object3D, Quaternion } from 'three';
 import { Character } from '../../game/characters';
 import { MOVES, bake } from '../bake';
 import type { ThrowerRig } from '../ThrowerModel';
-import { ArmPose, crouchOf, legsOf, mirror, restingArm, throwingArm, watchingArm } from './jointed';
+import { ArmPose, bodyCrouch, crouchOf, legsOf, mirror, restingArm, throwingArm, watchingArm } from './jointed';
 import { ModelParts, PartName } from './model';
 import { shownCrouch } from './motion';
 
@@ -51,10 +51,10 @@ export function JointedThrower({ character, model, rig }: Props) {
         elbows.current[i]?.rotation.set(pose.elbow, 0, 0);
       });
     return {
-      pose(crouch, sinceThrow) {
-        stand(shownCrouch(crouch, sinceThrow));
-        throwingArm(skeleton, crouch, sinceThrow, arms[0]);
-        mirror(restingArm(skeleton, arms[1]));
+      pose(crouch, sinceThrow, stance) {
+        stand(bodyCrouch(shownCrouch(crouch, sinceThrow), stance));
+        throwingArm(skeleton, crouch, sinceThrow, stance, arms[0]);
+        mirror(restingArm(skeleton, stance, arms[1]));
         show();
       },
       watch(applause) {
@@ -69,7 +69,7 @@ export function JointedThrower({ character, model, rig }: Props) {
   const root = useRef<Group>(null);
   useLayoutEffect(() => {
     // Holding a throw until posed.
-    poser.pose(0, null);
+    poser.pose(0, null, 0);
     return bake(root.current!);
   }, [character, model, poser]);
   const [sx, sy, sz] = skeleton.shoulder;

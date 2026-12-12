@@ -1,15 +1,28 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
+import { hitEffectMs } from '../components/HitEffect';
 import { Preview } from '../game/court';
 import { planPenaltyPlacement, planThrow } from '../game/cpu';
 import { Match } from '../game/Match';
-import { Team } from '../game/rules';
+import { Hit, Team } from '../game/rules';
 
-/** Pauses, so a person can follow what the computer does. */
-const THINK_MS = 700;
-const SHOW_AIM_MS = 900;
-const NEXT_THROW_MS = 1200;
-const HAND_OVER_MS = 1600;
+/**
+ * Pauses, so a person can follow what the computer does, and no longer than that (issue #234), ms. Before aiming,
+ * while the camera comes back behind the thrower; then with its aim on screen, long enough to see where it goes.
+ */
+export const CPU_MS = {
+  think: 400,
+  showAim: 700,
+  /** After a throw comes to rest with more to throw: a miss is seen at a glance. */
+  nextThrow: 600,
+  /** After the last baton comes to rest, with 「CPUのターン終了」 on screen. */
+  handOver: 900,
+} as const;
+
+/** How long the computer waits after a throw that achieved `hit` comes to rest: at least `least`, and a hit's whole effect. */
+export function waitAfter(hit: Hit | null, least: number): number {
+  return hit ? Math.max(least, hitEffectMs(hit)) : least;
+}
 
 /**
  * Plays `cpu`'s part in `match`: on its turns, aims and throws each inkast kubb and baton, picks up the baton
@@ -29,21 +42,22 @@ export function useCpuPlayer(match: Match, cpu: Team | null): Preview | null {
     const after = (ms: number, act: () => void) => void timers.push(setTimeout(act, ms));
     switch (match.phase) {
       case 'aiming':
-        after(THINK_MS, () => {
+        after(CPU_MS.think, () => {
           const { aim, preview } = planThrow(match);
           match.world.standAt(aim.x);
           setPreview(preview);
-          after(SHOW_AIM_MS, () => match.throw(aim));
+          after(CPU_MS.showAim, () => match.throw(aim));
         });
         break;
       case 'placing':
-        after(THINK_MS, () => match.place(planPenaltyPlacement(match.king)));
+        after(CPU_MS.think, () => match.place(planPenaltyPlacement(match.king)));
         break;
+      // The next throw clears the hit, and its effect with it: a hit is left on screen until its effect is over.
       case 'settled':
-        after(NEXT_THROW_MS, () => match.nextThrow());
+        after(waitAfter(match.hit, CPU_MS.nextThrow), () => match.nextThrow());
         break;
       case 'turnOver':
-        after(HAND_OVER_MS, () => match.nextTurn());
+        after(waitAfter(match.hit, CPU_MS.handOver), () => match.nextTurn());
         break;
     }
     return () => {

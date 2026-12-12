@@ -148,6 +148,8 @@ function Game() {
   const [standing, setStanding] = useState(false);
   // Updated on every pointer move; a ref, so pulling does not re-render the app or the 3D scene.
   const pull = useRef<PullAim | null>(null);
+  /** A press to pull is under way, from the moment it lands (issue #234); a ref, read by the scene every frame. */
+  const gripping = useRef(false);
   /**
    * The spot picked for a penalty kubb (an inkast kubb that went out twice), and whether the pick was not
    * allowed (outside the half, or too near the king or a stake) and moved to the nearest allowed spot;
@@ -160,6 +162,17 @@ function Game() {
   /** A match was started and has not been won yet: the menu offers to go back to it. */
   const resumable = mode !== null && cast !== null && phase !== 'over';
   const canPull = canThrow && !pitchOpen;
+  /**
+   * A baton came to rest and more are left: pulling again picks the next one up and goes straight into its throw,
+   * without the 「次の投擲へ」 tap first (issue #234). The button stays for anyone who would rather tap.
+   */
+  const canPullNext =
+    teams !== null && !paused && phase === 'settled' && !cpuTurn && (progress === null || progress.kind === 'playing');
+  const pullShown = canPull || canPullNext;
+  // Taken away mid-pull (the menu opened over it), the pull ends with it.
+  useEffect(() => {
+    if (!pullShown) gripping.current = false;
+  }, [pullShown]);
   const inkast = match.throwing === 'inkast';
   /** The defending team places a penalty kubb (issue #114): against the computer, it places the player's. */
   const placer = match.placer;
@@ -201,12 +214,14 @@ function Game() {
   const view = useCallback((): SceneView => {
     const { match, setup, canThrow, cpuPreview, standing, inkast, paused, placing, targets } = live.current;
     const { slipped } = match;
-    if (cpuPreview) return { preview: cpuPreview, zoom: false, dragging: false, paused, placing, slipped, targets };
-    if (!canThrow) return { preview: null, zoom: false, dragging: false, paused, placing, slipped, targets };
-    if (pull.current === null) return { preview: null, zoom: false, dragging: standing, paused, placing, slipped, targets };
+    const still = { zoom: false, dragging: false, paused, placing, slipped, targets };
+    if (cpuPreview) return { ...still, preview: cpuPreview, gripping: true };
+    if (!canThrow) return { ...still, preview: null, gripping: false };
+    const held = gripping.current;
+    if (pull.current === null) return { ...still, preview: null, gripping: held, dragging: standing };
     const aim = { ...setup, ...pull.current };
     const spread = inkast ? null : match.throwSpread(aim, PLAYER_SPREAD);
-    return { preview: { aim, spread }, zoom: true, dragging: false, paused, placing, slipped, targets };
+    return { ...still, preview: { aim, spread }, gripping: held, zoom: true };
   }, []);
 
   // The scene writes where the thrower is on screen every frame; a press inside that box drags them.
@@ -243,6 +258,10 @@ function Game() {
     };
   };
 
+  const grip = (held: boolean) => {
+    gripping.current = held;
+    if (held && match.phase === 'settled') match.nextThrow();
+  };
   const throwWith = (aim: PullAim) => {
     const meant = { ...setup, ...aim };
     match.throw(inkast ? meant : scatter(meant, match.throwSpread(meant, PLAYER_SPREAD)));
@@ -381,8 +400,8 @@ function Game() {
       />
       {/* Pulling anywhere off the HUD sets the power and direction; letting go throws. Pressing on the
           thrower drags them along the line instead. */}
-      {canPull && (
-        <PullToThrow onPull={(p) => void (pull.current = p)} onRelease={throwWith} grab={grabThrower} />
+      {pullShown && (
+        <PullToThrow onPull={(p) => void (pull.current = p)} onRelease={throwWith} grab={grabThrower} onGrip={grip} />
       )}
       {canPlace && <PlaceOnCourt onPick={pickSpot} />}
       {match.hit && <HitEffect key={version} hit={match.hit} />}
@@ -523,6 +542,7 @@ function Game() {
           <Text style={styles.hint}>{inkast ? 'CPUが投げ入れ中…' : 'CPUが狙っています…'}</Text>
         )}
         {cpuTurn && phase === 'turnOver' && <Text style={styles.hint}>CPUのターン終了</Text>}
+        {canPullNext && <Text style={styles.hint}>上へ引っ張ればそのまま次を投げられます</Text>}
         {phase === 'settled' && !cpuTurn && progress?.kind !== 'cleared' && (
           <Pressable style={[styles.button, styles.primary]} onPress={() => match.nextThrow()}>
             <Text style={styles.buttonText}>次の投擲へ</Text>
