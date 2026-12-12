@@ -25,6 +25,7 @@ import { PitchControl } from './src/components/PitchControl';
 import { PraiseEffect } from './src/components/PraiseEffect';
 import { PlaceOnCourt } from './src/components/PlaceOnCourt';
 import { PullAim, PullToThrow, StandDrag } from './src/components/PullToThrow';
+import { GRAB_SLOP, grabSlop } from './src/components/stanceGrab';
 import { PracticeGuide } from './src/components/PracticeGuide';
 import { RoundButton } from './src/components/RoundButton';
 import { SettingsPanel } from './src/components/SettingsPanel';
@@ -68,7 +69,6 @@ interface Setup {
   pitch: number;
 }
 /** Extra pixels around the thrower that still grab them. */
-const GRAB_SLOP = 12;
 
 /** cpu: the player throws first and the computer plays 後手. versus: two people pass one device. */
 type Mode = 'cpu' | 'versus';
@@ -256,10 +256,11 @@ function Game() {
   };
   const grabThrower = (x: number, y: number): StandDrag | null => {
     const box = throwerOnScreen.current;
+    const slop = grabSlop(setup.x, THROW.maxStandX);
     if (
       !box ||
-      x < box.left - GRAB_SLOP ||
-      x > box.right + GRAB_SLOP ||
+      x < box.left - slop.left ||
+      x > box.right + slop.right ||
       y < box.top - GRAB_SLOP ||
       y > box.bottom + GRAB_SLOP
     ) {
