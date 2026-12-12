@@ -49,7 +49,7 @@ import {
 } from './src/game/court';
 import { MemberRef, RatingsCard, cardMember, toggleThrowerCard } from './src/game/formation';
 import { Match } from './src/game/Match';
-import { Spot, Team, TEAM_NAME, other, turnsLeft } from './src/game/rules';
+import { Spot, Team, TEAM_NAME, other, turnsLeft, kingShot } from './src/game/rules';
 import { chooseWatchers } from './src/game/spectators';
 import { DEFAULT_STAGE, GROUNDS, STAGES, StageId, randomStage } from './src/game/stages';
 import { quickPlaySquads } from './src/game/quickPlay';
@@ -394,6 +394,12 @@ function Game() {
 
   const turn = rules.turn;
 const left = turnsLeft(rules);
+const king = kingShot(rules);
+const kingSeen = useRef(false);
+useEffect(() => {
+  if (king && !kingSeen.current) playEffect('applause');
+  kingSeen.current = king;
+}, [king]);
   const thrower = teams && CHARACTERS[teams[turn][match.thrower]];
   /** The ratings card over the match (issue #225), opened from the thrower in the HUD. */
   const [card, setCard] = useState<RatingsCard>('closed');
@@ -465,7 +471,16 @@ const left = turnsLeft(rules);
       {canPlace && <PlaceOnCourt onPick={pickSpot} />}
       {match.hit && <HitEffect key={version} hit={match.hit} />}
       {praise && <PraiseEffect key={match.praiseNo} praise={praise} />}
-      {turnUnderWay && (
+      {king && <View pointerEvents="none" style={styles.kingFrame} />}
+{king && (
+  <TurnBanner
+    key={'king-' + rules.turnNumber + '-' + turn}
+    title="👑 キングを狙え！"
+    sub={'あと1本で決着'}
+    color="#ffd54a"
+  />
+)}
+{turnUnderWay && !king && (
         <TurnBanner
           key={turnUnderWay.key}
           title={`${label.team[turnUnderWay.team]}のターン`}
@@ -802,6 +817,7 @@ const styles = StyleSheet.create({
   practicePanel: { position: 'absolute', top: HUD_TOP, left: HUD_INSET, right: HUD_INSET, alignItems: 'flex-start' },
   corner: { position: 'absolute', top: HUD_TOP, right: HUD_INSET, flexDirection: 'row', gap: 10 },
   kindSlot: { position: 'absolute', bottom: BOTTOM_INSET, left: 16, right: 16, alignItems: 'center' },
+  kingFrame: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderWidth: 6, borderColor: '#ffd54a', opacity: 0.85 },
   bottom: { position: 'absolute', bottom: BOTTOM_INSET, left: 16, right: 16, alignItems: 'center', gap: BOTTOM_GAP },
   aboveKind: { bottom: BOTTOM_INSET + THROW_KIND_BANNER_HEIGHT + BOTTOM_GAP },
   hint: {
