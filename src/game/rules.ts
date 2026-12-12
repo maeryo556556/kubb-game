@@ -14,9 +14,10 @@ export interface Kubb {
 }
 
 export interface Winner {
-  team: Team;
+  /** null only for a draw at the turn limit. */
+  team: Team | null;
   /** `foul`: the other team felled the king before clearing every kubb in front of it. */
-  by: 'king' | 'foul';
+  by: 'king' | 'foul' | 'limit';
 }
 
 export interface MatchState {
@@ -30,6 +31,8 @@ export interface MatchState {
   down: readonly string[];
   batonsLeft: number;
   winner: Winner | null;
+  /** Turns each team gets; null means no limit (tutorial). */
+  turnLimit: number | null;
 }
 
 /** What one baton achieved, for the hit effect. */
@@ -52,10 +55,13 @@ export function batonsForTurn(turnNumber: number): number {
   return OPENING_BATONS[turnNumber - 1] ?? BATONS_PER_TURN;
 }
 
-export function newMatch(): MatchState {
+/** Turns each team gets before the match is decided on kubbs left. */
+export const TURN_LIMIT = 10;
+
+export function newMatch(turnLimit: number | null = TURN_LIMIT): MatchState {
   const kubbs: Record<string, Kubb> = {};
   for (const p of PIECES) if (p.kind === 'kubb' && p.team !== null) kubbs[p.id] = { half: p.team, role: 'base' };
-  return { turn: 0, turnNumber: 1, kubbs, inkast: [], down: [], batonsLeft: batonsForTurn(1), winner: null };
+  return { turn: 0, turnNumber: 1, kubbs, inkast: [], down: [], batonsLeft: batonsForTurn(1), winner: null, turnLimit };
 }
 
 /** Kubbs standing in `team`'s half: not felled this turn and not waiting to be thrown in. */
@@ -138,11 +144,23 @@ export function resolveBaton(s: MatchState, felled: Falls, kingFelled: boolean):
   return { state: next, restand, hit };
 }
 
+/** Turns the team to move still has, this one included; null when unlimited. */
+export function turnsLeft(s: MatchState): number | null {
+  if (s.turnLimit === null) return null;
+  const taken = Math.ceil(s.turnNumber / 2);
+  return Math.max(0, s.turnLimit - taken + 1);
+}
+
 /**
  * Hands the turn over. Every kubb felled this turn becomes a field kubb that its defenders,
  * who move next, throw into the half of the team that felled it.
  */
 export function endTurn(s: MatchState): MatchState {
+  if (s.turnLimit !== null && s.turnNumber >= s.turnLimit * 2) {
+    const left: [number, number] = [standingIn(s, 0).length, standingIn(s, 1).length];
+    const team: Team | null = left[0] === left[1] ? null : left[0] < left[1] ? 0 : 1;
+    return { ...s, batonsLeft: 0, winner: { team, by: 'limit' } };
+  }
   const kubbs = { ...s.kubbs };
   for (const id of s.down) kubbs[id] = { half: s.turn, role: 'field' };
   return {
@@ -153,6 +171,7 @@ export function endTurn(s: MatchState): MatchState {
     down: [],
     batonsLeft: batonsForTurn(s.turnNumber + 1),
     winner: null,
+    turnLimit: s.turnLimit,
   };
 }
 

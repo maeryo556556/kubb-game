@@ -32,7 +32,7 @@ export interface Lesson {
  * opening turns of the 2-4-6 rule (issue #169) do not apply. Every lesson's position starts from it.
  */
 function practiceField(): MatchState {
-  return { ...newMatch(), turnNumber: OPENING_BATONS.length + 1, batonsLeft: BATONS_PER_TURN };
+  return { ...newMatch(null), turnNumber: OPENING_BATONS.length + 1, batonsLeft: BATONS_PER_TURN };
 }
 
 const opening = (): Position => ({ rules: practiceField(), moved: {}, off: [] });

@@ -631,13 +631,17 @@ function Game() {
       {result && (
         <View style={styles.resultLayer}>
           <View style={styles.resultCard}>
-            <Text style={[styles.resultTitle, { color: TEAM_COLOR[result.team] }]}>
-              {label.team[result.team]}の勝ち！
+            <Text style={[styles.resultTitle, { color: result.team === null ? '#ffffff' : TEAM_COLOR[result.team] }]}>
+              {result.team === null ? '引き分け！' : `${label.team[result.team]}の勝ち！`}
             </Text>
             <Text style={styles.resultSub}>
-              {result.by === 'king'
-                ? `${label.team[result.team]}がキングを倒しました（ターン ${rules.turnNumber}）`
-                : `${label.team[other(result.team)]}がクッブを残したままキングを倒したため反則負け`}
+              {result.by === 'king' && result.team !== null
+              ? `${label.team[result.team]}がキングを倒しました（ターン ${rules.turnNumber}）`
+              : result.by === 'limit'
+                ? result.team === null
+                  ? 'ターン制限・残りクッブ同数'
+                  : 'ターン制限・残りクッブが少ない方の勝ち'
+                : `${label.team[other(result.team as Team)]}がクッブを残したままキングを倒したため反則負け`}
             </Text>
             <View style={styles.row}>
               <Pressable style={[styles.button, styles.primary]} onPress={rematch}>

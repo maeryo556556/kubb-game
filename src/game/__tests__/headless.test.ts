@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 
 import { Match } from '../Match';
-import { OUT_MARGIN, inTargetHalf, other, standingIn } from '../rules';
+import { OUT_MARGIN, Team, inTargetHalf, other, standingIn } from '../rules';
 import { playCpuMatch } from './headless';
 
 const SEEDS = [1, 2, 3, 4, 5, 6];
@@ -69,7 +69,7 @@ describe.each(SEEDS)('CPU vs CPU, seed %i', (seed) => {
     expect(match.rules.winner?.by).toBe('king');
     expect(match.hit).toEqual({ kind: 'king', legal: true });
     // The winner cleared the loser's half before felling the king.
-    expect(standingIn(match.rules, other(match.rules.winner!.team))).toEqual([]);
+    expect(standingIn(match.rules, other(match.rules.winner!.team as Team))).toEqual([]);
     expect(match.rules.turnNumber).toBeGreaterThan(1);
   }, 60_000);
 });
