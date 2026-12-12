@@ -5,13 +5,12 @@ import { Box3, Group, Vector3 } from 'three';
 
 import { Text } from './AppText';
 import { CHARACTER_LIST, CHARACTERS, Character, CharacterId, SQUAD_SIZE, Squad, fillSquad } from '../game/characters';
-import { StatTag, dropSlot, moveMember, orderSlots, ratingLines, slotShift, statTags, toggleMember } from '../game/formation';
+import { dropSlot, moveMember, orderSlots, slotShift, toggleMember } from '../game/formation';
 import { Team } from '../game/rules';
-import { GroundId } from '../game/stages';
-import { Range, Stats } from '../game/stats';
 import { CELL, faceGrid, oneLineFontSize } from './faceGrid';
 import { THROW_KIND } from './ThrowKindBanner';
 import { NO_BROWSER_PAN } from './PullToThrow';
+import { StatsBars } from './StatsBars';
 import { ThrowerHead, ThrowerModel, ThrowerRig } from './ThrowerModel';
 import { bake } from './bake';
 import { capPixelRatio } from './pixelRatio';
@@ -441,25 +440,6 @@ function Fitted({ character, at, fit: [fitX, fitY], active, children }: FittedPr
   );
 }
 
-/** Range chips' colors: rose close in, blue far out, violet between (issue #163). */
-const RANGE_TAG: Record<Range, { bg: string; fg: string }> = {
-  short: { bg: '#c9415d', fg: '#fff' },
-  allround: { bg: '#8a5cc9', fg: '#fff' },
-  long: { bg: '#2f7bd0', fg: '#fff' },
-};
-/** Favorite-ground chips' colors, each after its ground; grey for none. */
-const GROUND_TAG: Record<GroundId | 'none', { bg: string; fg: string }> = {
-  grass: { bg: '#3f9a3a', fg: '#fff' },
-  sand: { bg: '#e0c27a', fg: '#3b2a0a' },
-  snow: { bg: '#e8f0f8', fg: '#2f5d8a' },
-  soil: { bg: '#8c6440', fg: '#fff' },
-  none: { bg: 'rgba(255,255,255,0.15)', fg: '#fff' },
-};
-
-function tagColors(tag: StatTag) {
-  return tag.kind === 'range' ? RANGE_TAG[tag.range] : GROUND_TAG[tag.ground ?? 'none'];
-}
-
 /**
  * The character last tapped, under the faces: their model on the left, drawn by Models under this card, and their
  * ratings packed on the right. With nobody tapped it is left blank at the same height, so the screen does not jump
@@ -477,41 +457,6 @@ function StatsPanel({ character, picked, color }: { character: Character | null;
           {picked && <Text style={[styles.pickedTag, { backgroundColor: color }]}>選択中</Text>}
         </View>
         <StatsBars name={character.name} stats={character.stats} color={color} />
-      </View>
-    </View>
-  );
-}
-
-/** The most a rating can be: the bar's full length. */
-const RATING_MAX = 5;
-
-/**
- * A character's six ratings, each as one unbroken bar filled to its value and ticked at every point, with no numbers
- * (issue #163); then their range and their favorite ground as colored chips.
- */
-function StatsBars({ name, stats, color }: { name: string; stats: Stats; color: string }) {
-  return (
-    <View style={styles.stats} accessibilityLabel={`${name}の能力値`}>
-      {ratingLines(stats).map(({ key, name: rating, value }) => (
-        <View key={key} style={styles.statRow} accessibilityLabel={`${rating} ${value}`}>
-          <Text style={styles.statName}>{rating}</Text>
-          <View style={styles.bar} testID={`bar-${key}`}>
-            <View style={[styles.fill, { width: `${(value / RATING_MAX) * 100}%`, backgroundColor: color }]} />
-            {Array.from({ length: RATING_MAX - 1 }, (_, n) => (
-              <View key={n} style={[styles.tick, { left: `${((n + 1) / RATING_MAX) * 100}%` }]} />
-            ))}
-          </View>
-        </View>
-      ))}
-      <View style={styles.tags}>
-        {statTags(stats).map((tag) => {
-          const { bg, fg } = tagColors(tag);
-          return (
-            <Text key={tag.kind} style={[styles.tag, { backgroundColor: bg, color: fg }]} numberOfLines={1}>
-              {tag.label}
-            </Text>
-          );
-        })}
       </View>
     </View>
   );
@@ -614,22 +559,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 1,
     borderRadius: 6,
-    overflow: 'hidden',
-  },
-  stats: { gap: 3 },
-  statRow: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 11 },
-  statName: { color: '#fff', fontSize: 10, lineHeight: 11, width: 74 },
-  bar: { flex: 1, height: 8, borderRadius: 2, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.15)' },
-  fill: { position: 'absolute', top: 0, bottom: 0, left: 0 },
-  tick: { position: 'absolute', top: 0, bottom: 0, width: 1, marginLeft: -0.5, backgroundColor: 'rgba(20,20,20,0.45)' },
-  tags: { flexDirection: 'row', gap: 4, marginTop: 2 },
-  tag: {
-    color: '#fff',
-    fontSize: 10,
-    lineHeight: 14,
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: 8,
     overflow: 'hidden',
   },
   row: { flexDirection: 'row', gap: 10 },

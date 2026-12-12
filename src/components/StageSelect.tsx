@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Image, ImageSourcePropType, StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 
 import { Text } from './AppText';
 import { GROUND_IDS, GROUNDS, GroundId, STAGE_LIST, STAGES, StageId } from '../game/stages';
+import { STAGE_PICTURES } from './stagePictures';
 import { Pressable } from './TapPressable';
 
 interface Props {
@@ -34,7 +35,7 @@ export function StageSelect({ stage, onChange, onDone, onBack }: Props) {
             onPress={() => onChange(s.id)}
           >
             <View style={styles.picture}>
-              <Image source={PICTURES[s.id]} style={styles.pictureImage} resizeMode="cover" />
+              <Image source={STAGE_PICTURES[s.id]} style={styles.pictureImage} resizeMode="cover" />
             </View>
             <View style={styles.body}>
               <Text style={styles.stageName} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
@@ -89,17 +90,6 @@ function GroundGuide({ current, onClose }: { current: GroundId; onClose: () => v
     </View>
   );
 }
-
-/**
- * The scenery each stage is played in, as the game draws it: shot from the thrower's view by
- * `scripts/capture-stages.mjs`. Re-shoot them after changing a stage's scenery.
- */
-const PICTURES: Record<StageId, ImageSourcePropType> = {
-  tachikawa: require('../../assets/stages/tachikawa.jpg'),
-  gotland: require('../../assets/stages/gotland.jpg'),
-  snowfield: require('../../assets/stages/snowfield.jpg'),
-  garden: require('../../assets/stages/garden.jpg'),
-};
 
 const styles = StyleSheet.create({
   card: {

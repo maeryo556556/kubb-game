@@ -43,6 +43,15 @@ const MULTI_TITLE: Record<number, string> = {
 };
 const MULTI_NOTE: Record<number, string> = { 3: 'SNYGGT!（ナイス！）', 4: 'OTROLIGT!（すごい！）' };
 
+/** How long the effect takes to fade in, and to fade out after its hold, ms. */
+const FADE_IN_MS = 120;
+const FADE_OUT_MS = 400;
+
+/** How long the effect for `hit` is on screen, from popping in to fading out. */
+export function hitEffectMs(hit: Hit): number {
+  return FADE_IN_MS + lookOf(hit).holdMs + FADE_OUT_MS;
+}
+
 function lookOf(hit: Hit): Look {
   switch (hit.kind) {
     case 'single':
@@ -107,9 +116,9 @@ export function HitEffect({ hit }: { hit: Hit }) {
     const anim = Animated.parallel([
       Animated.spring(pop, { toValue: 1, friction: 4, tension: 140, useNativeDriver }),
       Animated.sequence([
-        Animated.timing(opacity, { toValue: 1, duration: 120, useNativeDriver }),
+        Animated.timing(opacity, { toValue: 1, duration: FADE_IN_MS, useNativeDriver }),
         Animated.delay(look.holdMs),
-        Animated.timing(opacity, { toValue: 0, duration: 400, easing: Easing.in(Easing.quad), useNativeDriver }),
+        Animated.timing(opacity, { toValue: 0, duration: FADE_OUT_MS, easing: Easing.in(Easing.quad), useNativeDriver }),
       ]),
       ...(look.shake ? [shakeSeq] : []),
     ]);

@@ -35,6 +35,8 @@ export { shownCrouch };
 const REACH = ARM.length + ARM.hand / 2;
 /** Applauding: the arms reach `forward` rad up in front, and swing in from `open` rad apart to clap. */
 const CLAP = { forward: 1.2, open: 0.2 } as const;
+/** In the stance (issue #234) the other arm swings `forward` rad up in front and `out` rad out to the side, for balance. */
+const BALANCE = { forward: 0.9, out: 0.85 } as const;
 /**
  * Arms folded while watching (issue #113): each hand rests `drop` m below its shoulder and `across` m past the
  * middle on the other side, `ahead` m in front of the shoulders; the right arm lies over the left.
@@ -101,9 +103,10 @@ function foldedArm(shoulderX: number, side: 'right' | 'left'): { forward: number
 export interface ThrowerRig {
   /**
    * Poses the thrower for a throw made crouched by `crouch` (0 standing, 1 fully crouched): holding it while
-   * `sinceThrow` is null, else that many seconds after letting go.
+   * `sinceThrow` is null, else that many seconds after letting go. `stance` (see `Stance`) is how far into the
+   * stance taken as a pull starts they are: 0 out of it, 1 in it (issue #234).
    */
-  pose(crouch: number, sinceThrow: number | null): void;
+  pose(crouch: number, sinceThrow: number | null, stance: number): void;
   /** Poses a watcher standing with arms folded (null), or unfolding them to applaud as `applause` says. */
   watch(applause: ApplausePose | null): void;
 }
@@ -137,7 +140,7 @@ function CodeThrower({ character, rig }: Props) {
   useImperativeHandle(
     rig,
     () => ({
-      pose(crouch, sinceThrow) {
+      pose(crouch, sinceThrow, stance) {
         const { sink, lean } = crouchShape(shownCrouch(crouch, sinceThrow));
         const hips = LEG.length - sink;
         upper.current?.position.setY(hips);
@@ -151,6 +154,8 @@ function CodeThrower({ character, rig }: Props) {
           thigh?.rotation.set(Math.atan2(-knee.z, hips - knee.y), 0, 0);
         }
         arm.current?.rotation.set(armAngle(crouch, sinceThrow), 0, 0);
+        const forward = REST_ANGLE + (BALANCE.forward - REST_ANGLE) * stance;
+        otherArm.current?.rotation.set(forward, 0, -BALANCE.out * stance);
       },
       watch(applause) {
         const lift = applause?.lift ?? 0;

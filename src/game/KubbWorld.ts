@@ -8,6 +8,7 @@ import {
   KUBB_SIZE,
   PIECES,
   PLAYER_BASELINE_Z,
+  PieceKind,
   PieceSpec,
   Projectile,
   THROW,
@@ -87,6 +88,24 @@ export interface SoundEvent {
   strength: number;
 }
 
+/** A point in the world, m. */
+export interface Point3 {
+  x: number;
+  y: number;
+  z: number;
+}
+
+/**
+ * A moment of a baton throw the player should feel (issue #233), reported as it happens. `strike`: the baton touching a
+ * kubb or the king it had not touched yet this throw, at `at`, `strength` 0 to 1 saying how hard, and `struck` the
+ * pieces touched so far this throw, this one included. `down`: more of the field going down, `kubbs` being how many
+ * kubbs have gone down so far this throw and `kingFell` whether the king went down just now. Only reported: nothing
+ * here changes how the throw plays out.
+ */
+export type Impact =
+  | { kind: 'strike'; piece: PieceKind; at: Point3; strength: number; struck: number }
+  | { kind: 'down'; kubbs: number; kingFell: boolean };
+
 /** Speeds, m/s: slower than the first, a contact is silent; at `loudest` or faster it sounds at full strength. */
 const SOUND_SPEED = { knock: 0.6, land: 1.5, loudest: { knock: 8, land: 10 } } as const;
 /** Ground speed, m/s, an inkast kubb needs on its first landing to be heard rolling on, and its loudest. */
@@ -160,6 +179,11 @@ export class KubbWorld {
   /** Whether the kubb thrown in has touched the ground yet. */
   private inkastTouched = false;
   private readonly soundListeners = new Set<(e: SoundEvent) => void>();
+  private readonly impactListeners = new Set<(e: Impact) => void>();
+  /** Pieces the baton in flight has touched this throw, so each is reported struck once. */
+  private readonly touched = new Set<CANNON.Body>();
+  /** What was last reported down this throw: kubbs gone down and whether the king is. */
+  private reportedDown = { kubbs: 0, king: false };
   /** Pieces already heard lying on the ground during this throw, so each thuds once. */
   private readonly thudded = new Set<CANNON.Body>();
 
@@ -221,7 +245,10 @@ export class KubbWorld {
       if (this.struckKubb(e)) this.struck = true;
     });
     // Fired before the contacts are solved, so the bodies still move as they met.
-    this.world.addEventListener('beginContact', (e: BodyPair) => this.soundContact(e));
+    this.world.addEventListener('beginContact', (e: BodyPair) => {
+      this.soundContact(e);
+      this.strikeContact(e);
+    });
     this.world.addEventListener('preStep', () => {
       this.strike();
       this.deflect();
@@ -234,6 +261,7 @@ export class KubbWorld {
       this.recordFalls();
       this.watchKing();
       this.hearThuds();
+      this.reportDowns();
     });
 
     this.resetAll();
@@ -248,6 +276,52 @@ export class KubbWorld {
   private emit(sound: WorldSound, strength: number): void {
     const e = { sound, strength: Math.min(1, Math.max(0, strength)) };
     for (const l of this.soundListeners) l(e);
+  }
+
+  /** Calls `listener` with every impact of a baton throw from now on; returns a function that stops it. */
+  onImpact(listener: (e: Impact) => void): () => void {
+    this.impactListeners.add(listener);
+    return () => this.impactListeners.delete(listener);
+  }
+
+  private emitImpact(e: Impact): void {
+    for (const l of this.impactListeners) l(e);
+  }
+
+  /** The baton in flight touching a piece for the first time this throw, where the two met. */
+  private strikeContact({ bodyA, bodyB }: BodyPair): void {
+    if (this.impactListeners.size === 0 || this.held !== this.baton || this.throwState !== 'flying') return;
+    const other = bodyA === this.baton ? bodyB : bodyB === this.baton ? bodyA : null;
+    const piece = other && this.pieces.find((p) => p.body === other);
+    if (!other || !piece || this.touched.has(other)) return;
+    this.touched.add(other);
+    // The contacts are solved after this event, so the world still holds the ones just found.
+    const contact = this.world.contacts.find(
+      (c) => (c.bi === this.baton && c.bj === other) || (c.bi === other && c.bj === this.baton),
+    );
+    const at = contact
+      ? { x: contact.bi.position.x + contact.ri.x, y: contact.bi.position.y + contact.ri.y, z: contact.bi.position.z + contact.ri.z }
+      : { x: other.position.x, y: other.position.y, z: other.position.z };
+    const speed = this.baton.velocity.vsub(other.velocity).length();
+    this.emitImpact({
+      kind: 'strike',
+      piece: piece.spec.kind,
+      at,
+      strength: Math.min(1, speed / SOUND_SPEED.loudest.knock),
+      struck: this.touched.size,
+    });
+  }
+
+  /** After each physics step of a baton throw: reports more kubbs, or the king, going down. */
+  private reportDowns(): void {
+    if (this.impactListeners.size === 0 || this.throwState !== 'flying' || this.held !== this.baton) return;
+    const kubbs = this.falls.reduce((n, group) => n + group.length, 0);
+    const king = this.kingKnocked();
+    if (kubbs === this.reportedDown.kubbs && king === this.reportedDown.king) return;
+    const kingFell = king && !this.reportedDown.king;
+    const more = kubbs > this.reportedDown.kubbs;
+    this.reportedDown = { kubbs, king };
+    if (more || kingFell) this.emitImpact({ kind: 'down', kubbs, kingFell });
   }
 
   /** Wood on wood knocks; what was thrown thuds as it lands, and an inkast kubb rolls on after its first landing. */
@@ -533,6 +607,8 @@ export class KubbWorld {
     this.downDuringThrow.clear();
     for (const id of this.knockedKubbs()) this.downDuringThrow.add(id);
     this.falls.length = 0;
+    this.touched.clear();
+    this.reportedDown = { kubbs: 0, king: this.kingKnocked() };
     this.kingPass = Infinity;
   }
 

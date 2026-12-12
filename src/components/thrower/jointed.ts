@@ -44,7 +44,14 @@ const POLE = {
   throw: new Vector3(0.3, -1, 0.5),
   fold: new Vector3(1, -0.4, 0.4),
   clap: new Vector3(1, -1, 0.1),
+  /** In the stance (issue #234), the throwing elbow is cocked out and back, the hand where it was. */
+  cocked: new Vector3(1, -0.2, 0.9),
 } as const;
+/**
+ * In the stance (issue #234) the other arm swings out for balance, its hand `out` m outside the shoulder, `drop` m
+ * below it and `ahead` m in front, each a share of the arm's length.
+ */
+const BALANCE = { out: 0.6, drop: 0.12, ahead: 0.55 } as const;
 
 /** How far the hips drop and the upper body leans for a crouch of `crouch`, the drop scaled to the model's legs. */
 export function crouchOf(skeleton: Skeleton, crouch: number): { sink: number; lean: number } {
@@ -64,22 +71,52 @@ export function legsOf(skeleton: Skeleton, sink: number): { ankle: number; knee:
 /** The arm's full length, shoulder to grip. */
 const lengthOf = (skeleton: Skeleton) => skeleton.upperArm + skeleton.forearm;
 
+/** The shoulder's height and how far it is in front of the feet, with the body crouched by `crouch`, and the lean. */
+function shoulderOf(skeleton: Skeleton, crouch: number): { y: number; forward: number; lean: number } {
+  const { sink, lean } = crouchOf(skeleton, crouch);
+  const above = skeleton.shoulder[1] - skeleton.hips;
+  const back = skeleton.shoulder[2];
+  return {
+    y: skeleton.hips - sink + above * Math.cos(lean) + back * Math.sin(lean),
+    forward: above * Math.sin(lean) - back * Math.cos(lean),
+    lean,
+  };
+}
+
 /**
  * Where the throwing hand holds the baton crouched by `crouch`: the spot (in the upper body's frame) and how far in
  * front of the feet it is (`forward`, m). The hand is at `releaseHeight(crouch)`.
  */
 export function holdOf(skeleton: Skeleton, crouch: number): { spot: Spot; forward: number } {
-  const { sink, lean } = crouchOf(skeleton, crouch);
-  const above = skeleton.shoulder[1] - skeleton.hips;
-  const back = skeleton.shoulder[2];
-  const shoulderY = skeleton.hips - sink + above * Math.cos(lean) + back * Math.sin(lean);
-  const shoulderForward = above * Math.sin(lean) - back * Math.cos(lean);
+  const shoulder = shoulderOf(skeleton, crouch);
   const reach = HOLD.reach * lengthOf(skeleton);
-  const dy = releaseHeight(crouch) - shoulderY;
+  const dy = releaseHeight(crouch) - shoulder.y;
   const ahead = Math.sqrt(Math.max(0, reach * reach - dy * dy));
   // From the world into the leaning upper body.
-  const spot = new Vector3(HOLD.out, dy, -ahead).applyAxisAngle(X, lean);
-  return { spot, forward: shoulderForward + ahead };
+  const spot = new Vector3(HOLD.out, dy, -ahead).applyAxisAngle(X, shoulder.lean);
+  return { spot, forward: shoulder.forward + ahead };
+}
+
+/**
+ * In the stance (issue #234) the thrower dips into it: the hips drop and the upper body leans as they would for
+ * `STANCE_DIP` more crouch, while the hand stays where it holds the baton.
+ */
+const STANCE_DIP = 0.35;
+
+/** How far the body is crouched for a throw crouched by `crouch`, `stance` into the stance (see `Stance`). */
+export function bodyCrouch(crouch: number, stance: number): number {
+  return crouch + STANCE_DIP * stance;
+}
+
+/**
+ * Where the throwing hand holds the baton for a throw crouched by `crouch`, in the frame of an upper body crouched by
+ * `body`: the same spot in the world as `holdOf(skeleton, crouch)` gives, reached from wherever the body put the shoulder.
+ */
+function heldBy(skeleton: Skeleton, crouch: number, body: number): Spot {
+  const hold = holdOf(skeleton, crouch);
+  if (body === crouch) return hold.spot;
+  const shoulder = shoulderOf(skeleton, body);
+  return hold.spot.set(HOLD.out, releaseHeight(crouch) - shoulder.y, shoulder.forward - hold.forward).applyAxisAngle(X, shoulder.lean);
 }
 
 /** Where to stand the model so its right hand holds whatever is at the hand position, crouched by `crouch`. */
@@ -133,26 +170,38 @@ const spot = new Vector3();
 const pole = new Vector3();
 const folded = new Vector3();
 const clapping = new Vector3();
+const balance = new Vector3();
 
 /**
  * The throwing arm for a throw made crouched by `crouch`: holding the baton while `sinceThrow` is null, else that
- * many seconds after letting go, swinging up through and relaxing back down to rest.
+ * many seconds after letting go, swinging up through and relaxing back down to rest. `stance` (see `Stance`) cocks the
+ * elbow out; the hand stays where it holds the baton.
  */
-export function throwingArm(skeleton: Skeleton, crouch: number, sinceThrow: number | null, out: ArmPose): ArmPose {
-  const held = holdOf(skeleton, crouch).spot;
-  if (sinceThrow === null) return reach(skeleton, held, POLE.throw, out);
+export function throwingArm(
+  skeleton: Skeleton,
+  crouch: number,
+  sinceThrow: number | null,
+  stance: number,
+  out: ArmPose,
+): ArmPose {
+  const held = heldBy(skeleton, crouch, bodyCrouch(crouch, stance));
+  const elbow = pole.lerpVectors(POLE.throw, POLE.cocked, stance);
+  if (sinceThrow === null) return reach(skeleton, held, elbow, out);
   const { swing, relax } = followThrough(sinceThrow);
   const length = lengthOf(skeleton);
   const from = Math.hypot(held.y, held.z);
   const up = from + (SWING.reach * length - from) * swing;
   const distance = up + (REST.reach * length - up) * relax;
   const angle = swingAngle(Math.atan2(-held.z, -held.y), sinceThrow);
-  return reach(skeleton, swungTo(angle, distance, held.x + (REST.out - held.x) * relax, spot), POLE.throw, out);
+  return reach(skeleton, swungTo(angle, distance, held.x + (REST.out - held.x) * relax, spot), elbow, out);
 }
 
-/** The other arm while throwing: hanging relaxed. */
-export function restingArm(skeleton: Skeleton, out: ArmPose): ArmPose {
-  return reach(skeleton, swungTo(REST_ANGLE, REST.reach * lengthOf(skeleton), REST.out, spot), POLE.throw, out);
+/** The other arm while throwing, in the right arm's terms: hanging relaxed, swung out for balance by `stance`. */
+export function restingArm(skeleton: Skeleton, stance: number, out: ArmPose): ArmPose {
+  const length = lengthOf(skeleton);
+  swungTo(REST_ANGLE, REST.reach * length, REST.out, spot);
+  balance.set(BALANCE.out * length, -BALANCE.drop * length, -BALANCE.ahead * length);
+  return reach(skeleton, spot.lerp(balance, stance), POLE.throw, out);
 }
 
 /**

@@ -307,12 +307,12 @@ describe('handing the turn over', () => {
 
     describe('thrown in by the team\'s best at inkast (issue #95)', () => {
       const withInkast = (inkast: Rating): Stats => ({ ...STANDARD_STATS, inkast });
-      /** Team 1 (to throw in) has its best inkast rating, 5, on its 4th member; team 0 on its 2nd. */
+      /** Team 1 (to throw in) has its best inkast rating, 10, on its 4th member; team 0 on its 2nd. */
       function withTeams(): Match {
         const m = toInkast();
         m.setTeams({
-          0: ([2, 5, 3, 3, 3, 2] as const).map(withInkast),
-          1: ([3, 4, 2, 5, 3, 1] as const).map(withInkast),
+          0: ([4, 10, 6, 6, 6, 4] as const).map(withInkast),
+          1: ([6, 8, 4, 10, 6, 2] as const).map(withInkast),
         });
         return m;
       }
@@ -321,7 +321,7 @@ describe('handing the turn over', () => {
         const m = withTeams();
         expect(m.inkaster).toBe(3);
         expect(m.thrower).toBe(3);
-        expect(m.throwerStats.inkast).toBe(5);
+        expect(m.throwerStats.inkast).toBe(10);
         throwWith(m);
         expect(m.inkastTry).toBe(2);
         expect(m.thrower).toBe(3);

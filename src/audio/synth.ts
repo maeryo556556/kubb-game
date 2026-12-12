@@ -144,41 +144,60 @@ export function swish(): Float32Array {
   return normalise(filter(noise(seconds, 11, swell), 'band', (t) => 500 + 2600 * swell(t), 2.5));
 }
 
+/**
+ * How fast an impact sound comes in (issue #233), s: half a millisecond is as sudden as a tone can start without
+ * clicking. The hit is felt in the first few milliseconds, so impacts start at full strength and ring on briefly.
+ */
+const HIT_ATTACK = 0.0005;
+/**
+ * The peak impacts are scaled to. Their sharper start and shorter ring would leave them about 1 dB quieter than
+ * before at 0.9; at this peak their first 20 ms are as loud as before, so the mix with the music is kept.
+ */
+const HIT_PEAK = 0.99;
+
+/** A sharp crack of noise above `hz`, at the very start of an impact: what makes the hit heard as a hit. */
+const crack = (seed: number, hz: number, seconds = 0.003) =>
+  filter(noise(0.02, seed, decaying(seconds)), 'high', fixed(hz));
+
 /** Wood striking wood: a hard, short, hollow clack. */
 export function knock(): Float32Array {
   const out = strike(0.25, 880, [
-    [1, 1, 0.05],
-    [2.32, 0.55, 0.035],
-    [3.97, 0.3, 0.02],
-    [5.61, 0.15, 0.012],
-  ]);
-  mix(out, filter(noise(0.01, 3, decaying(0.0015)), 'high', fixed(2500)), 0, 0.6);
-  return normalise(out);
+    [1, 1, 0.042],
+    [2.32, 0.55, 0.03],
+    [3.97, 0.3, 0.018],
+    [5.61, 0.15, 0.011],
+  ], HIT_ATTACK);
+  mix(out, crack(3, 2500, 0.002), 0, 0.7);
+  // The wood's body: a low knock under the clack, gone in a few hundredths of a second.
+  mix(out, strike(0.08, 220, [[1, 0.45, 0.012]], HIT_ATTACK), 0);
+  return normalise(out, HIT_PEAK);
 }
 
 /** A kubb toppling onto the grass: a heavy hollow thump, then a smaller one as it settles. */
 export function fall(): Float32Array {
   const thump = () => {
     const out = strike(0.4, 200, [
-      [1, 1, 0.1],
-      [2.35, 0.5, 0.06],
-      [5.3, 0.2, 0.025],
-    ]);
-    mix(out, filter(noise(0.2, 5, decaying(0.04)), 'low', fixed(450)), 0, 1.2);
+      [1, 1, 0.08],
+      [2.35, 0.5, 0.05],
+      [5.3, 0.2, 0.022],
+    ], HIT_ATTACK);
+    mix(out, filter(noise(0.2, 5, decaying(0.032)), 'low', fixed(450)), 0, 1.2);
+    mix(out, crack(19, 1200, 0.004), 0, 0.5);
     return out;
   };
-  const out = silence(0.5);
+  const out = silence(0.42);
   mix(out, thump(), 0);
-  mix(out, thump(), 0.09, 0.35);
-  return normalise(out);
+  mix(out, thump(), 0.09, 0.28);
+  return normalise(out, HIT_PEAK);
 }
 
 /** What was thrown landing on the grass: a dull, soft thud. */
 export function land(): Float32Array {
-  const out = filter(noise(0.3, 7, decaying(0.05)), 'low', fixed(320));
-  mix(out, strike(0.3, 85, [[1, 0.35, 0.07]], 0.003), 0);
-  mix(out, strike(0.1, 620, [[1, 0.08, 0.025]]), 0);
-  return normalise(out);
+  const out = filter(noise(0.3, 7, decaying(0.042)), 'low', fixed(320));
+  mix(out, strike(0.3, 85, [[1, 0.35, 0.06]], HIT_ATTACK), 0);
+  mix(out, strike(0.1, 620, [[1, 0.08, 0.025]], HIT_ATTACK), 0);
+  mix(out, crack(29, 900, 0.003), 0, 0.25);
+  return normalise(out, HIT_PEAK);
 }
 
 /** A kubb tumbling on across the grass after it lands: soft knocks, slowing, over a rustle. */

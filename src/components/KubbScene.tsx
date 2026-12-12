@@ -41,11 +41,14 @@ import { KubbWorld } from '../game/KubbWorld';
 import { Hit, PENALTY_CLEARANCE, Spot, penaltyKeepOut } from '../game/rules';
 import { GROUNDS, RollModel, STAGES, StageId } from '../game/stages';
 import { bake } from './bake';
+import { HitStop, Shake, hitStopFrames, kickOf } from './hitFeel';
+import { HitMarks, HitMarksControl } from './HitMarks';
 import { makeGroundTexture, TILE_METRES } from './groundTexture';
 import { KingModel } from './KingModel';
 import { Pebbles } from './Pebbles';
 import { capPixelRatio } from './pixelRatio';
 import { Scenery } from './Scenery';
+import { Stance } from './thrower/motion';
 import { HEAD } from './thrower/rig';
 import { ThrowerModel, ThrowerRig, handOffset, shownCrouch } from './ThrowerModel';
 import { THROW_KIND } from './ThrowKindBanner';
@@ -112,6 +115,11 @@ export interface SceneView {
   preview: Preview | null;
   /** A pull is under way: the camera narrows onto the arc's landing spot. */
   zoom: boolean;
+  /**
+   * A throw is being set up: the player has pressed to pull, or the computer is showing its aim. The thrower takes
+   * their stance from that very frame (issue #234).
+   */
+  gripping: boolean;
   /** The thrower is being dragged along the line: the camera keeps up with them every frame, without easing. */
   dragging: boolean;
   /** The match is left for the menu: the physics stands still until it is resumed. */
@@ -234,7 +242,25 @@ const Simulation = memo(function Simulation({
   const slippedAt = useRef<number | null>(null);
   /** Clock time the projectile last left the hand, or null while it is held. */
   const thrownAt = useRef<number | null>(null);
+  const stance = useMemo(() => new Stance(), []);
   const look = useRef(HOME_LOOK.clone());
+  const hitMarks = useRef<HitMarksControl | null>(null);
+  /**
+   * Issue #233: the hit stop and the view's shake, the frame clock as of this frame, and how far the shake moved the
+   * camera last frame, taken off again before the camera is moved on.
+   */
+  const feelRef = useRef({ stop: new HitStop(), shake: new Shake(), now: 0, moved: new Vector3(), at: { x: 0, y: 0 } });
+  useEffect(
+    () =>
+      world.onImpact((e) => {
+        const feel = feelRef.current;
+        feel.stop.request(hitStopFrames(e), feel.now);
+        if (e.kind === 'strike') hitMarks.current?.spawn(e.at, e.piece, e.strength, feel.now);
+        const kick = kickOf(e);
+        if (kick) feel.shake.start(kick, feel.now);
+      }),
+    [world],
+  );
   const scratch = useMemo(
     () => ({
       goal: new Vector3(),
@@ -283,10 +309,16 @@ const Simulation = memo(function Simulation({
   }, [groundAtRef]);
 
   useFrame(({ camera, clock, size }, delta) => {
-    const { preview, zoom, dragging, paused, placing, slipped, targets } = view();
+    const { preview, zoom, gripping, dragging, paused, placing, slipped, targets } = view();
     screen.current = { camera, size };
     const dt = Math.min(delta, MAX_FRAME_DT);
-    if (!paused && world.step(dt)) settledRef.current();
+    const feel = feelRef.current;
+    feel.now = clock.elapsedTime;
+    camera.position.sub(feel.moved);
+    feel.moved.set(0, 0, 0);
+    // During a hit stop the physics is not stepped: it carries on from where it was, as if no time had passed.
+    const stopped = feel.stop.holds(feel.now);
+    if (!paused && !stopped && world.step(dt)) settledRef.current();
 
     world.pieces.forEach((piece, i) => copyTransform(piece.body, objects.current[i]));
     copyTransform(world.baton, batonObject.current);
@@ -332,7 +364,7 @@ const Simulation = memo(function Simulation({
       const body = throwerBody.current.position.set(world.standingAt + offset.x, 0, handZ + offset.z);
       if (holding) throwerOnScreenRef.current = screenBox(body, camera, size, scratch.a, scratch.b);
     }
-    throwerRig.current?.pose(world.crouch, sinceThrow);
+    throwerRig.current?.pose(world.crouch, sinceThrow, stance.update(clock.elapsedTime, holding && gripping, sinceThrow, dt));
     if (!slipped) slippedAt.current = null;
     else slippedAt.current ??= clock.elapsedTime;
     showSlipMark(slipMark.current, slippedAt.current === null ? null : clock.elapsedTime - slippedAt.current);
@@ -356,7 +388,7 @@ const Simulation = memo(function Simulation({
         ? scratch.goal.set(b.x, 0, b.z).add(FOLLOW_OFFSET)
         : home;
     const goalLook = placing ? PLACE_LOOK : following ? scratch.look.set(b.x, b.y * 0.5, b.z - 1) : homeLook;
-    const t = 1 - Math.exp(-3 * dt);
+    const t = stopped ? 0 : 1 - Math.exp(-3 * dt);
     camera.position.lerp(goal, t);
     look.current.lerp(goalLook, t);
     // Mid-drag the view slides along the line in the same frame as the thrower, not behind them.
@@ -372,6 +404,12 @@ const Simulation = memo(function Simulation({
         camera.updateProjectionMatrix();
       }
     }
+    const shake = feel.shake.offset(feel.now, feel.at);
+    if (shake.x !== 0 || shake.y !== 0) {
+      feel.moved.set(shake.x, shake.y, 0).applyQuaternion(camera.quaternion);
+      camera.position.add(feel.moved);
+    }
+    hitMarks.current?.update(feel.now, camera);
   });
 
   return (
@@ -388,6 +426,7 @@ const Simulation = memo(function Simulation({
           </mesh>
         ),
       )}
+      <HitMarks controlRef={hitMarks} />
       <mesh ref={batonObject}>
         <cylinderGeometry args={[BATON.radius, BATON.radius, BATON.length, 12]} />
         <meshStandardMaterial color={BATON_WOOD} />

@@ -6,8 +6,9 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { useGameAudio } from './src/audio/useGameAudio';
 import { FONTS, Text } from './src/components/AppText';
 import { CharacterSelect } from './src/components/CharacterSelect';
-import { HitEffect } from './src/components/HitEffect';
+import { HitEffect, hitEffectMs } from './src/components/HitEffect';
 import { Lineup } from './src/components/Lineup';
+import { MatchRatings, ThrowerChip } from './src/components/MatchRatings';
 import { AdvantageBar, BatonIcons, InkastIcons, KubbIcons, kubbsIn } from './src/components/HudIcons';
 import { GroundAt, KubbScene, SceneView, Spectator, ThrowerOnScreen } from './src/components/KubbScene';
 import { PitchControl } from './src/components/PitchControl';
@@ -18,6 +19,7 @@ import { PracticeGuide } from './src/components/PracticeGuide';
 import { RoundButton } from './src/components/RoundButton';
 import { SettingsPanel } from './src/components/SettingsPanel';
 import { StageSelect } from './src/components/StageSelect';
+import { loadStagePictures } from './src/components/stagePictures';
 import { Pressable } from './src/components/TapPressable';
 import { THROW_KIND_BANNER_HEIGHT, ThrowKindBanner } from './src/components/ThrowKindBanner';
 import { TurnBanner } from './src/components/TurnBanner';
@@ -33,6 +35,7 @@ import {
   THROW,
   scatter,
 } from './src/game/court';
+import { MemberRef, RatingsCard, cardMember, toggleThrowerCard } from './src/game/formation';
 import { Match } from './src/game/Match';
 import { Spot, Team, TEAM_NAME, other } from './src/game/rules';
 import { chooseWatchers } from './src/game/spectators';
@@ -85,11 +88,12 @@ const LABELS: Record<Mode, Labels> = {
 
 export default function App() {
   const [fontsLoaded, fontError] = useFonts(FONTS);
-  const [modelsLoaded, setModelsLoaded] = useState(false);
-  useEffect(() => void loadModels().then(() => setModelsLoaded(true)), []);
+  const [assetsLoaded, setAssetsLoaded] = useState(false);
+  useEffect(() => void Promise.all([loadModels(), loadStagePictures()]).then(() => setAssetsLoaded(true)), []);
   // Hold the first frame until the typeface is in, so no screen flashes in the system font. If it fails to load, the
   // game still runs in the system font. Likewise the Blender-made models (issue #197): one that fails is built in code.
-  if ((!fontsLoaded && !fontError) || !modelsLoaded) return null;
+  // And the stage pictures (issue #229), so the stage select draws them as it opens.
+  if ((!fontsLoaded && !fontError) || !assetsLoaded) return null;
   return <Game />;
 }
 
@@ -146,6 +150,8 @@ function Game() {
   const [standing, setStanding] = useState(false);
   // Updated on every pointer move; a ref, so pulling does not re-render the app or the 3D scene.
   const pull = useRef<PullAim | null>(null);
+  /** A press to pull is under way, from the moment it lands (issue #234); a ref, read by the scene every frame. */
+  const gripping = useRef(false);
   /**
    * The spot picked for a penalty kubb (an inkast kubb that went out twice), and whether the pick was not
    * allowed (outside the half, or too near the king or a stake) and moved to the nearest allowed spot;
@@ -158,6 +164,17 @@ function Game() {
   /** A match was started and has not been won yet: the menu offers to go back to it. */
   const resumable = mode !== null && cast !== null && phase !== 'over';
   const canPull = canThrow && !pitchOpen;
+  /**
+   * A baton came to rest and more are left: pulling again picks the next one up and goes straight into its throw,
+   * without the 「次の投擲へ」 tap first (issue #234). The button stays for anyone who would rather tap.
+   */
+  const canPullNext =
+    teams !== null && !paused && phase === 'settled' && !cpuTurn && (progress === null || progress.kind === 'playing');
+  const pullShown = canPull || canPullNext;
+  // Taken away mid-pull (the menu opened over it), the pull ends with it.
+  useEffect(() => {
+    if (!pullShown) gripping.current = false;
+  }, [pullShown]);
   const inkast = match.throwing === 'inkast';
   /** The defending team places a penalty kubb (issue #114): against the computer, it places the player's. */
   const placer = match.placer;
@@ -199,12 +216,14 @@ function Game() {
   const view = useCallback((): SceneView => {
     const { match, setup, canThrow, cpuPreview, standing, inkast, paused, placing, targets } = live.current;
     const { slipped } = match;
-    if (cpuPreview) return { preview: cpuPreview, zoom: false, dragging: false, paused, placing, slipped, targets };
-    if (!canThrow) return { preview: null, zoom: false, dragging: false, paused, placing, slipped, targets };
-    if (pull.current === null) return { preview: null, zoom: false, dragging: standing, paused, placing, slipped, targets };
+    const still = { zoom: false, dragging: false, paused, placing, slipped, targets };
+    if (cpuPreview) return { ...still, preview: cpuPreview, gripping: true };
+    if (!canThrow) return { ...still, preview: null, gripping: false };
+    const held = gripping.current;
+    if (pull.current === null) return { ...still, preview: null, gripping: held, dragging: standing };
     const aim = { ...setup, ...pull.current };
     const spread = inkast ? null : match.throwSpread(aim, PLAYER_SPREAD);
-    return { preview: { aim, spread }, zoom: true, dragging: false, paused, placing, slipped, targets };
+    return { ...still, preview: { aim, spread }, gripping: held, zoom: true };
   }, []);
 
   // The scene writes where the thrower is on screen every frame; a press inside that box drags them.
@@ -241,6 +260,10 @@ function Game() {
     };
   };
 
+  const grip = (held: boolean) => {
+    gripping.current = held;
+    if (held && match.phase === 'settled') match.nextThrow();
+  };
   const throwWith = (aim: PullAim) => {
     const meant = { ...setup, ...aim };
     match.throw(inkast ? meant : scatter(meant, match.throwSpread(meant, PLAYER_SPREAD)));
@@ -319,6 +342,12 @@ function Game() {
 
   const turn = rules.turn;
   const thrower = teams && CHARACTERS[teams[turn][match.thrower]];
+  /** The ratings card over the match (issue #225), opened from the thrower in the HUD. */
+  const [card, setCard] = useState<RatingsCard>('closed');
+  const throwerAt: MemberRef = { team: turn, member: match.thrower };
+  // It shuts as a throw flies, so the flight is in full view; and it belongs to a match, not the practice.
+  if (card !== 'closed' && (phase === 'flying' || cast === null || practice !== null)) setCard('closed');
+  const shownMember = cast && cardMember(card, throwerAt);
   /** A few of the team not throwing watch from around the court and applaud hits (issues #98, #113). */
   // Kept the same between renders while the watchers do not change, so the scene does not redraw them (issue #134).
   const spectators: readonly Spectator[] = useMemo(
@@ -327,7 +356,18 @@ function Game() {
     [teams, watchers, turn],
   );
   const advanced = !inkast && world.throwLine < PLAYER_BASELINE_Z - 1e-3;
-  const result = !practice && phase === 'over' ? rules.winner : null;
+  /** The match is won, though the king's hit effect may still be on screen. */
+  const won = !practice && phase === 'over' ? rules.winner : null;
+  // The result waits for the king's hit effect to finish, so the two never show at once (issue #223). The state is
+  // replaced only when a throw settles, so a finished match keeps its `rules` until the next one starts.
+  const [revealed, setRevealed] = useState<typeof rules | null>(null);
+  const revealIn = won && match.hit ? hitEffectMs(match.hit) : 0;
+  useEffect(() => {
+    if (!won) return;
+    const timer = setTimeout(() => setRevealed(rules), revealIn);
+    return () => clearTimeout(timer);
+  }, [won, rules, revealIn]);
+  const result = won && revealed === rules ? won : null;
   /** The turn of the match under way, signalled with a banner and a chime as it starts (issue #190); not in the practice. */
   const turnUnderWay = !practice && cast !== null ? turnStart(rules, matchNo, mode === 'cpu' ? CPU_TEAM : null) : null;
   useGameAudio({
@@ -366,8 +406,8 @@ function Game() {
       />
       {/* Pulling anywhere off the HUD sets the power and direction; letting go throws. Pressing on the
           thrower drags them along the line instead. */}
-      {canPull && (
-        <PullToThrow onPull={(p) => void (pull.current = p)} onRelease={throwWith} grab={grabThrower} />
+      {pullShown && (
+        <PullToThrow onPull={(p) => void (pull.current = p)} onRelease={throwWith} grab={grabThrower} onGrip={grip} />
       )}
       {canPlace && <PlaceOnCourt onPick={pickSpot} />}
       {match.hit && <HitEffect key={version} hit={match.hit} />}
@@ -417,29 +457,48 @@ function Game() {
         // Only what the throw at hand needs (issue #125): whose turn, who throws, what is left to throw, and
         // the kubbs standing in each half. Not over the backdrop: there is no match to show yet (issue #186).
         <View style={styles.topBar} pointerEvents="box-none">
-          <View style={styles.hud}>
-            <View style={styles.hudHeader}>
-              <View style={[styles.teamDot, { backgroundColor: TEAM_COLOR[turn] }]} />
-              <Text style={styles.hudTitle}>{label.team[turn]}の番</Text>
-              {thrower && <Text style={styles.hudThrower}>{thrower.name}</Text>}
+          <View style={styles.hudColumn} pointerEvents="box-none">
+            <View style={styles.hud}>
+              <View style={styles.hudHeader}>
+                <View style={[styles.teamDot, { backgroundColor: TEAM_COLOR[turn] }]} />
+                <Text style={styles.hudTitle}>{label.team[turn]}の番</Text>
+                {thrower && (
+                  <ThrowerChip
+                    character={thrower}
+                    open={shownMember !== null}
+                    onToggle={() => setCard((c) => toggleThrowerCard(c, throwerAt))}
+                  />
+                )}
+              </View>
+              {inkast ? (
+                <InkastIcons count={rules.inkast.length} color={TEAM_COLOR[other(turn)]} />
+              ) : (
+                <BatonIcons left={rules.batonsLeft} total={match.batonsThisTurn} />
+              )}
+              <View style={[styles.hudSection, styles.hudDivider]}>
+                <KubbIcons {...kubbsIn(rules, 0)} label={label.half[0]} color={TEAM_COLOR[0]} />
+                <KubbIcons {...kubbsIn(rules, 1)} label={label.half[1]} color={TEAM_COLOR[1]} />
+                <AdvantageBar
+                  left0={toFell[0]}
+                  left1={toFell[1]}
+                  color0={TEAM_COLOR[0]}
+                  color1={TEAM_COLOR[1]}
+                  label={ahead === null ? '互角' : `${label.team[ahead]}優勢`}
+                  labelColor={ahead === null ? HUD_MUTED : TEAM_COLOR[ahead]}
+                />
+              </View>
             </View>
-            {inkast ? (
-              <InkastIcons count={rules.inkast.length} color={TEAM_COLOR[other(turn)]} />
-            ) : (
-              <BatonIcons left={rules.batonsLeft} total={match.batonsThisTurn} />
-            )}
-            <View style={[styles.hudSection, styles.hudDivider]}>
-              <KubbIcons {...kubbsIn(rules, 0)} label={label.half[0]} color={TEAM_COLOR[0]} />
-              <KubbIcons {...kubbsIn(rules, 1)} label={label.half[1]} color={TEAM_COLOR[1]} />
-              <AdvantageBar
-                left0={toFell[0]}
-                left1={toFell[1]}
-                color0={TEAM_COLOR[0]}
-                color1={TEAM_COLOR[1]}
-                label={ahead === null ? '互角' : `${label.team[ahead]}優勢`}
-                labelColor={ahead === null ? HUD_MUTED : TEAM_COLOR[ahead]}
+            {cast && shownMember && (
+              <MatchRatings
+                teams={cast}
+                teamName={label.team}
+                teamColor={TEAM_COLOR}
+                shown={shownMember}
+                thrower={throwerAt}
+                onPick={setCard}
+                onClose={() => setCard('closed')}
               />
-            </View>
+            )}
           </View>
         </View>
       )}
@@ -498,6 +557,7 @@ function Game() {
           <Text style={styles.hint}>{inkast ? 'CPUが投げ入れ中…' : 'CPUが狙っています…'}</Text>
         )}
         {cpuTurn && phase === 'turnOver' && <Text style={styles.hint}>CPUのターン終了</Text>}
+        {canPullNext && <Text style={styles.hint}>上へ引っ張ればそのまま次を投げられます</Text>}
         {phase === 'settled' && !cpuTurn && progress?.kind !== 'cleared' && (
           <Pressable style={[styles.button, styles.primary]} onPress={() => match.nextThrow()}>
             <Text style={styles.buttonText}>次の投擲へ</Text>
@@ -516,16 +576,16 @@ function Game() {
         )}
       </View>
 
-      {!practice && phase === 'over' && rules.winner && (
+      {result && (
         <View style={styles.resultLayer}>
           <View style={styles.resultCard}>
-            <Text style={[styles.resultTitle, { color: TEAM_COLOR[rules.winner.team] }]}>
-              {label.team[rules.winner.team]}の勝ち！
+            <Text style={[styles.resultTitle, { color: TEAM_COLOR[result.team] }]}>
+              {label.team[result.team]}の勝ち！
             </Text>
             <Text style={styles.resultSub}>
-              {rules.winner.by === 'king'
-                ? `${label.team[rules.winner.team]}がキングを倒しました（ターン ${rules.turnNumber}）`
-                : `${label.team[other(rules.winner.team)]}がクッブを残したままキングを倒したため反則負け`}
+              {result.by === 'king'
+                ? `${label.team[result.team]}がキングを倒しました（ターン ${rules.turnNumber}）`
+                : `${label.team[other(result.team)]}がクッブを残したままキングを倒したため反則負け`}
             </Text>
             <View style={styles.row}>
               <Pressable style={[styles.button, styles.primary]} onPress={rematch}>
@@ -637,6 +697,7 @@ function Game() {
 
 const HUD_BG = 'rgba(16,22,30,0.55)';
 const HUD_EDGE = 'rgba(255,255,255,0.18)';
+/** Text that says nothing urgent, such as the teams being level. */
 const HUD_MUTED = 'rgba(255,255,255,0.72)';
 const HUD_TOP = 56;
 const HUD_INSET = 16;
@@ -665,10 +726,10 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     gap: 6,
   },
+  hudColumn: { alignItems: 'flex-start', gap: 8 },
   hudHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   teamDot: { width: 10, height: 10, borderRadius: 5 },
   hudTitle: { color: '#fff', fontSize: 16, letterSpacing: 0.3 },
-  hudThrower: { color: HUD_MUTED, fontSize: 13 },
   hudSection: { gap: 4 },
   hudDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: HUD_EDGE, paddingTop: 6 },
   practicePanel: { position: 'absolute', top: HUD_TOP, left: HUD_INSET, right: HUD_INSET, alignItems: 'flex-start' },
