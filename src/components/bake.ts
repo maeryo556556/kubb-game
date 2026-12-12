@@ -115,6 +115,20 @@ export function bake(root: Object3D): () => void {
 }
 
 /**
+ * Holds every object marked `MOVES` under `root` where it is now (`held`), or has its transform worked out every frame
+ * again. A moving object has its world transform, and those of everything hanging from it, worked out every frame,
+ * whether it moved or not: held, a part standing still costs nothing to keep in place (issue #243). What is done to a
+ * held object shows only once it is let go.
+ */
+export function holdMoving(root: Object3D, held: boolean): void {
+  root.traverse((object) => {
+    if (!object.userData.moves) return;
+    if (held) object.updateMatrix();
+    object.matrixAutoUpdate = !held;
+  });
+}
+
+/**
  * What a mesh, placed by `at` in what it hangs from, must share with others to be merged with them; null if it
  * cannot be merged.
  */

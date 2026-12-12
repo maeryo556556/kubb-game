@@ -1,4 +1,4 @@
-// Issue #236: すぐ遊ぶ fields two full squads without the player picking anyone.
+// Issue #236: ランダム対戦 fields two full squads without the player picking anyone.
 import { describe, expect, test } from '@jest/globals';
 
 import { CHARACTER_IDS, SQUAD_SIZE } from '../characters';

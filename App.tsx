@@ -340,7 +340,7 @@ function Game() {
     setReviewing(false);
   };
   /**
-   * すぐ遊ぶ (issue #236): straight into a match against the computer, both teams by おまかせ, on the stage behind the
+   * ランダム対戦 (issue #236): straight into a match against the computer, both teams by おまかせ, on the stage behind the
    * title menu, so the scenery the player is looking at is where they play. もう一試合 then goes to the lineup as usual.
    */
   const quickPlay = () => {
@@ -713,7 +713,7 @@ function Game() {
             ) : (
               <>
                 <Pressable style={[styles.button, styles.menuButton, styles.quick]} onPress={quickPlay}>
-                  <Text style={styles.buttonText}>すぐ遊ぶ</Text>
+                  <Text style={styles.buttonText}>ランダム対戦</Text>
                   <Text style={styles.menuSub}>おまかせのチームでCPUとすぐ対戦</Text>
                 </Pressable>
                 <Pressable style={[styles.button, styles.menuButton, styles.primary]} onPress={() => choose('cpu')}>

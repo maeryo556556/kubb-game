@@ -1,4 +1,4 @@
-import { Canvas, useFrame } from '@react-three/fiber/native';
+import { Canvas, useFrame, useThree } from '@react-three/fiber/native';
 import { MutableRefObject, memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { Body } from 'cannon-es';
 import {
@@ -40,7 +40,7 @@ import { Character } from '../game/characters';
 import { KubbWorld } from '../game/KubbWorld';
 import { Hit, PENALTY_CLEARANCE, Spot, penaltyKeepOut } from '../game/rules';
 import { GROUNDS, RollModel, STAGES, StageId } from '../game/stages';
-import { bake } from './bake';
+import { bake, holdMoving } from './bake';
 import { HitStop, Shake, hitStopFrames, kickOf } from './hitFeel';
 import { HitMarks, HitMarksControl } from './HitMarks';
 import { makeGroundTexture, TILE_METRES } from './groundTexture';
@@ -186,8 +186,10 @@ export function KubbScene(props: Props) {
       <directionalLight position={[4, 8, 5]} intensity={1.4} />
       <Court stage={props.stage} lined={!props.landscapeOnly} />
       <Scenery stage={props.stage} />
-      {/* Kept mounted while hidden: the simulation keeps moving the camera and settling the match. */}
-      <group visible={!props.landscapeOnly}>
+      {/* Kept mounted while hidden: the simulation keeps moving the camera and settling the match. It never moves, so
+          its transform is not worked out each frame: that would have every world transform under it, the baked
+          spectators' included, worked out again each frame too (issues #142, #243). */}
+      <group visible={!props.landscapeOnly} matrixAutoUpdate={false}>
         <Pebbles world={props.world} />
         <Simulation
           world={props.world}
@@ -200,7 +202,30 @@ export function KubbScene(props: Props) {
         <ColumnGuides columns={props.columns} fromZ={props.world.throwLine} />
         <Spectators team={props.spectators} hit={props.hit} />
       </group>
+      <Precompile />
     </Canvas>
+  );
+}
+
+/**
+ * Has the shaders of everything in the scene compiled as soon as it is first shown, hidden parts included (issue
+ * #243). Behind the title menu the match's pieces, marks and guides are there but hidden; left alone, their shaders
+ * were compiled on the first frame of the match, as it started. Compiled now, while the menu is read, that frame no
+ * longer waits for them.
+ *
+ * The characters come into the scene only as the match starts. What they are drawn with once baked, wood-like
+ * material colored on its vertices (see `PAINTED`), is the costliest shader of the match to compile, so a hidden
+ * stand-in drawn the same way has it compiled with the rest.
+ */
+function Precompile() {
+  const { gl, scene, camera } = useThree();
+  useEffect(() => void gl.compile(scene, camera), [gl, scene, camera]);
+  return (
+    // With positions and normals, as a body has them: three compiles another shader for a geometry without.
+    <mesh visible={false}>
+      <boxGeometry />
+      <meshStandardMaterial vertexColors />
+    </mesh>
   );
 }
 
@@ -710,7 +735,15 @@ const WATCHED = { x: 0, z: 0 } as const;
 const Spectators = memo(function Spectators({ team, hit }: { team: readonly Spectator[]; hit: Hit | null }) {
   const rigs = useRef<(ThrowerRig | null)[]>([]);
   const root = useRef<Group>(null);
-  useLayoutEffect(() => bake(root.current!), [team]);
+  /**
+   * Whether the watchers stand with arms folded, posed and held so (issue #243): their joints' transforms are then
+   * not worked out each frame, nor those of every part hanging from them.
+   */
+  const held = useRef(false);
+  useLayoutEffect(() => {
+    held.current = false;
+    return bake(root.current!);
+  }, [team]);
   /** The hit last seen, and the clock time it was applauded from, or null while not applauding. */
   const seen = useRef<Hit | null>(null);
   const cheeredAt = useRef<number | null>(null);
@@ -721,7 +754,12 @@ const Spectators = memo(function Spectators({ team, hit }: { team: readonly Spec
     }
     const pose = cheeredAt.current === null ? null : applausePose(clock.elapsedTime - cheeredAt.current);
     if (pose === null) cheeredAt.current = null;
+    const still = pose === null;
+    if (still && held.current) return;
+    if (held.current) holdMoving(root.current!, false);
     for (const rig of rigs.current) rig?.watch(pose);
+    if (still) holdMoving(root.current!, true);
+    held.current = still;
   });
   return (
     <group ref={root}>

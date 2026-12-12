@@ -1,4 +1,4 @@
-// すぐ遊ぶ (issue #236): a match against the computer with nothing to set up first.
+// ランダム対戦 (issue #236): a match against the computer with nothing to set up first.
 import { Squad, fillSquad } from './characters';
 import { Team } from './court';
 
