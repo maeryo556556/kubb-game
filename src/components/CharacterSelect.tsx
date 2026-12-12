@@ -1,18 +1,18 @@
 import { Canvas, useFrame } from '@react-three/fiber/native';
 import { ReactNode, useLayoutEffect, useRef, useState } from 'react';
-import { GestureResponderEvent, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Image, GestureResponderEvent, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Box3, Group, Vector3 } from 'three';
 
 import { Text } from './AppText';
+import { characterPicture } from './characterPictures';
 import { CHARACTER_LIST, CHARACTERS, Character, CharacterId, SQUAD_SIZE, Squad, fillSquad } from '../game/characters';
 import { dropSlot, moveMember, orderSlots, slotShift, toggleMember } from '../game/formation';
 import { Team } from '../game/rules';
 import { CELL, faceGrid, oneLineFontSize } from './faceGrid';
-import { faceBackdrop } from './faceBackdrop';
 import { THROW_KIND } from './ThrowKindBanner';
 import { NO_BROWSER_PAN } from './PullToThrow';
 import { StatsBars } from './StatsBars';
-import { ThrowerHead, ThrowerModel, ThrowerRig } from './ThrowerModel';
+import { ThrowerModel, ThrowerRig } from './ThrowerModel';
 import { bake } from './bake';
 import { capPixelRatio } from './pixelRatio';
 import { HEAD } from './thrower/rig';
@@ -34,9 +34,8 @@ const CARD_GAP = 8;
 const CHROME_HEIGHT = 406;
 /** How far a slot moves before it is being dragged rather than tapped, pixels. */
 const TAP_SLOP = 6;
-/** The head fills this share of its icon's width; tall or wide headwear shrinks to fit inside FACE_FIT of it. */
+/** The canvas zoom is set from the face icon width, as it was when the icons were 3D heads. */
 const FACE_SHARE = 0.72;
-const FACE_FIT = 0.98;
 /** Turned a little aside, a face shows its features and its headwear's shape. */
 const FACE_TURN = Math.PI + 0.16;
 
@@ -245,7 +244,7 @@ function Slots({ squad, focus, color, layout, onFocus, onMove }: SlotsProps) {
             </Text>
             {c ? (
               <>
-                <View style={[styles.swatch, { backgroundColor: c.colors.body, borderColor: c.colors.headwear }]} />
+                <Image source={characterPicture(c.id)} style={[styles.swatch, { borderColor: c.colors.headwear }]} resizeMode="cover" />
                 <Text
                   style={[styles.slotName, { fontSize: oneLineFontSize(c.name, layout.slot - 6, 10) }]}
                   numberOfLines={1}
@@ -283,18 +282,12 @@ interface FacesProps {
  * left side is (issue #172).
  */
 function Models({ focus, layout }: { focus: CharacterId | null; layout: Layout }) {
-  const { grid, zoom } = layout;
-  const face = (grid.icon * FACE_FIT) / zoom;
+  const { zoom } = layout;
   return (
     <View style={styles.models}>
       <Canvas orthographic camera={{ position: [0, 0, 10], zoom }} onCreated={({ gl }) => capPixelRatio(gl)}>
         <ambientLight intensity={1.15} />
         <directionalLight position={[-2, 3, 4]} intensity={1.6} />
-        {CHARACTER_LIST.map((c, i) => (
-          <Fitted key={c.id} at={faceSpot(i, layout)} fit={[face, face]} active={c.id === focus} character={c} backdrop>
-            <ThrowerHead character={c} />
-          </Fitted>
-        ))}
         {focus && (
           <Fitted
             key={focus}
@@ -351,7 +344,9 @@ function Faces({ squad, focus, color, layout, onTap, onFocus }: FacesProps) {
                   at < 0 && full && styles.unavailable,
                 ]}
               >
-                {at >= 0 && <Text style={[styles.badge, { backgroundColor: color }]}>{at + 1}</Text>}
+                <Image source={characterPicture(c.id)} style={styles.facePicture} resizeMode="cover" />
+              {at < 0 && full && <View style={[StyleSheet.absoluteFill, styles.unavailable]} />}
+              {at >= 0 && <Text style={[styles.badge, { backgroundColor: color }]}>{at + 1}</Text>}
               </View>
               <Text
                 style={[
@@ -376,16 +371,6 @@ function canvasSpot(x: number, y: number, layout: Layout): [number, number] {
   return [(x - layout.width / 2) / layout.zoom, (layout.stage / 2 - y) / layout.zoom];
 }
 
-/** Where the middle of icon `i` is in the canvas. */
-function faceSpot(i: number, layout: Layout): [number, number] {
-  const { grid } = layout;
-  const col = i % grid.columns;
-  const row = Math.floor(i / grid.columns);
-  const x = col * (grid.icon + CELL.gap) + grid.icon / 2;
-  const y = row * (grid.icon + CELL.label + CELL.gap) + grid.icon / 2;
-  return canvasSpot(x, y, layout);
-}
-
 /** Where the middle of the model on the ratings card's left is in the canvas. */
 function modelSpot(layout: Layout): [number, number] {
   return canvasSpot(MODEL_WIDTH / 2, layout.grid.height + CARD_GAP + PANEL_HEIGHT / 2, layout);
@@ -397,18 +382,14 @@ interface FittedProps {
   /** The most room it may take, wide and tall, metres. */
   fit: [number, number];
   active: boolean;
-  /** Face icons sit on a coloured disc so dark silhouettes read at small size. */
-  backdrop?: boolean;
-  children: ReactNode;
+    children: ReactNode;
 }
 
 /**
  * A model of `character` at `at`, centred on its headwear and all, shrunk only if wider or taller than `fit` (a chef's
  * hat, a witch's brim; a whole body). The active one turns from side to side.
  */
-function Fitted({ character, at, fit: [fitX, fitY], active, backdrop, children }: FittedProps) {
-  const disc = backdrop ? faceBackdrop(character) : null;
-  const discR = Math.min(fitX, fitY) * 0.46;
+function Fitted({ character, at, fit: [fitX, fitY], active, children }: FittedProps) {
   const frame = useRef<Group>(null);
   const spin = useRef<Group>(null);
   const model = useRef<Group>(null);
@@ -435,18 +416,6 @@ function Fitted({ character, at, fit: [fitX, fitY], active, backdrop, children }
   });
   return (
     <group position={[at[0], at[1], 0]}>
-      {disc && (
-        <>
-          <mesh position={[0, 0, -0.45]}>
-            <circleGeometry args={[discR, 40]} />
-            <meshBasicMaterial color={disc.disc} />
-          </mesh>
-          <mesh position={[0, 0, -0.44]}>
-            <ringGeometry args={[discR, discR * 1.09, 40]} />
-            <meshBasicMaterial color={disc.ring} />
-          </mesh>
-        </>
-      )}
       <group ref={frame}>
         {/* Models face -Z; turned about, the face looks at the camera. */}
         <group ref={spin} rotation-y={FACE_TURN}>
@@ -541,8 +510,11 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 2,
     borderColor: 'rgba(255,255,255,0.1)',
+    overflow: 'hidden',
   },
-  focusedIcon: { backgroundColor: 'rgba(255,255,255,0.07)' },
+  // The illustration fills the rounded frame; the badge sits on top of it.
+  facePicture: { width: '100%', height: '100%' },
+  focusedIcon: { backgroundColor: 'rgba(255,255,255,0.07)', borderColor: 'rgba(255,255,255,0.85)' },
   faceName: { color: '#fff', height: CELL.label, lineHeight: CELL.label, textAlign: 'center', userSelect: 'none' },
   // The face shows through the icon from the canvas under it, so a shade over it dims both.
   unavailable: { backgroundColor: 'rgba(20,20,20,0.6)' },

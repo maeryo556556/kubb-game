@@ -1,6 +1,7 @@
-import { StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 
 import { Text } from './AppText';
+import { characterPicture } from './characterPictures';
 import { CHARACTERS, Squad } from '../game/characters';
 import { lineup } from '../game/formation';
 import { Team } from '../game/rules';
@@ -56,7 +57,7 @@ export function Lineup({ squads, teamName, teamColor, stage, onStart, onBack }: 
                   accessibilityLabel={`${teamName[team]} ${order}番手 ${c.name}${inkaster ? ' インカスト担当' : ''}`}
                 >
                   <Text style={[styles.number, { backgroundColor: teamColor[team] }]}>{order}</Text>
-                  <View style={[styles.swatch, { backgroundColor: c.colors.body, borderColor: c.colors.headwear }]} />
+                  <Image source={characterPicture(c.id)} style={[styles.swatch, { borderColor: c.colors.headwear }]} resizeMode="cover" />
                   <Text style={styles.name} numberOfLines={1}>
                     {c.name}
                   </Text>
