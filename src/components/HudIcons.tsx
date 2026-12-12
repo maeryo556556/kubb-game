@@ -1,5 +1,5 @@
-import { memo } from 'react';
-import { StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
+import { memo, useEffect, useState } from 'react';
+import { Animated, Easing, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 
 import { Text } from './AppText';
 import { MatchState, Team, countIn } from '../game/rules';
@@ -69,6 +69,56 @@ export const KubbIcons = memo(function KubbIcons({
   );
 });
 
+const BALANCE_WIDTH = 96;
+
+/**
+ * Who is ahead, at a glance (issue #235): a bar in both teams' colours, each team's share as wide as the kubbs its
+ * opponent still has to fell, so the team ahead holds more of it, with a word naming that team. The split slides
+ * when a throw changes it.
+ */
+export const AdvantageBar = memo(function AdvantageBar({
+  left0,
+  left1,
+  color0,
+  color1,
+  label,
+  labelColor,
+}: {
+  /** Kubbs team 0, then team 1, still has to fell before the king. */
+  left0: number;
+  left1: number;
+  color0: string;
+  color1: string;
+  /** Names the team ahead, or says they are level. */
+  label: string;
+  labelColor: string;
+}) {
+  const total = left0 + left1;
+  const share = total > 0 ? left1 / total : 0.5;
+  const [split] = useState(() => new Animated.Value(share));
+  useEffect(() => {
+    const anim = Animated.timing(split, {
+      toValue: share,
+      duration: 450,
+      easing: Easing.out(Easing.cubic),
+      // Width cannot run on the native driver.
+      useNativeDriver: false,
+    });
+    anim.start();
+    return () => anim.stop();
+  }, [split, share]);
+  const width = split.interpolate({ inputRange: [0, 1], outputRange: [0, BALANCE_WIDTH] });
+  return (
+    <View style={styles.row} accessibilityLabel={label}>
+      <View style={[styles.balance, { backgroundColor: color1 }]}>
+        <Animated.View style={[styles.balanceFill, { width, backgroundColor: color0 }]} />
+        <View style={styles.balanceMid} />
+      </View>
+      <Text style={[styles.lead, { color: labelColor }]}>{label}</Text>
+    </View>
+  );
+});
+
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 18 },
   baton: { width: 5, height: 18, borderRadius: 2.5, backgroundColor: WOOD },
@@ -83,6 +133,18 @@ const styles = StyleSheet.create({
     borderColor: '#fff',
     backgroundColor: THROW_KIND.inkast.color,
   },
+  balance: { width: BALANCE_WIDTH, height: 6, borderRadius: 3, overflow: 'hidden', marginLeft: 1 },
+  balanceFill: { position: 'absolute', left: 0, top: 0, bottom: 0 },
+  // The even split, so a lead reads as how far the colours have pushed past it.
+  balanceMid: {
+    position: 'absolute',
+    left: BALANCE_WIDTH / 2 - 0.5,
+    top: 0,
+    bottom: 0,
+    width: 1,
+    backgroundColor: 'rgba(255,255,255,0.7)',
+  },
+  lead: { fontSize: 12, marginLeft: 6 },
   half: { color: 'rgba(255,255,255,0.72)', fontSize: 12, width: 44 },
   // Yusei Magic has proportional digits only (no tnum), so the count gets room for its widest value ("6/6", about
   // 21px at this size) instead, keeping the HUD from changing width as the numbers change.

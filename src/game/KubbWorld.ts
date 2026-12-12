@@ -166,6 +166,8 @@ export class KubbWorld {
   /** Kubbs down so far during the baton in flight, and the order they went down in. */
   private readonly downDuringThrow = new Set<string>();
   private readonly falls: string[][] = [];
+  /** How near, along the ground, the baton in flight has come to the king while low enough to fell it, m. */
+  private kingPass = Infinity;
   /** Who throws next, set by Match: their ratings shape the baton and the inkast kubb. */
   private thrower: Stats = STANDARD_STATS;
   /** Which way the baton in flight was thrown, along the ground. */
@@ -257,6 +259,7 @@ export class KubbWorld {
       this.scaleInkastRoll();
       this.simTime += FIXED_STEP;
       this.recordFalls();
+      this.watchKing();
       this.hearThuds();
       this.reportDowns();
     });
@@ -606,6 +609,7 @@ export class KubbWorld {
     this.falls.length = 0;
     this.touched.clear();
     this.reportedDown = { kubbs: 0, king: this.kingKnocked() };
+    this.kingPass = Infinity;
   }
 
   /**
@@ -679,6 +683,25 @@ export class KubbWorld {
     if (fresh.length === 0) return;
     for (const id of fresh) this.downDuringThrow.add(id);
     this.falls.push(fresh);
+  }
+
+  /**
+   * The nearest the last baton thrown came to the king, along the ground, while low enough for its spinning ends to
+   * reach the king: the distance between the baton's centre and the king's (issue #235). Infinity if it never came
+   * down that low.
+   * Watched only, for the praise of a near miss; it plays no part in the physics.
+   */
+  get kingNearMiss(): number {
+    return this.kingPass;
+  }
+
+  /** After each physics step of a baton throw: how near the baton passed the king. */
+  private watchKing(): void {
+    if (this.throwState !== 'flying' || this.held !== this.baton) return;
+    const b = this.baton.position;
+    if (b.y > KING_SIZE.h + BATON.length / 2) return;
+    const k = this.piece('king').body.position;
+    this.kingPass = Math.min(this.kingPass, Math.hypot(b.x - k.x, b.z - k.z));
   }
 
   private settleIf(done: boolean): boolean {

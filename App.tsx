@@ -9,9 +9,10 @@ import { CharacterSelect } from './src/components/CharacterSelect';
 import { HitEffect, hitEffectMs } from './src/components/HitEffect';
 import { Lineup } from './src/components/Lineup';
 import { MatchRatings, ThrowerChip } from './src/components/MatchRatings';
-import { BatonIcons, InkastIcons, KubbIcons, kubbsIn } from './src/components/HudIcons';
+import { AdvantageBar, BatonIcons, InkastIcons, KubbIcons, kubbsIn } from './src/components/HudIcons';
 import { GroundAt, KubbScene, SceneView, Spectator, ThrowerOnScreen } from './src/components/KubbScene';
 import { PitchControl } from './src/components/PitchControl';
+import { PraiseEffect } from './src/components/PraiseEffect';
 import { PlaceOnCourt } from './src/components/PlaceOnCourt';
 import { PullAim, PullToThrow, StandDrag } from './src/components/PullToThrow';
 import { PracticeGuide } from './src/components/PracticeGuide';
@@ -23,6 +24,7 @@ import { Pressable } from './src/components/TapPressable';
 import { THROW_KIND_BANNER_HEIGHT, ThrowKindBanner } from './src/components/ThrowKindBanner';
 import { TurnBanner } from './src/components/TurnBanner';
 import { loadModels } from './src/components/thrower/loadModels';
+import { kubbsToFell, leader } from './src/game/advantage';
 import { applauds } from './src/game/applause';
 import { CHARACTERS, CHARACTER_IDS, SQUAD_SIZE, Squad } from './src/game/characters';
 import {
@@ -381,6 +383,10 @@ function Game() {
   const columns = phase === 'aiming' && !inkast ? TARGET_BASELINE_SPOTS : NO_COLUMNS;
   const settle = useCallback(() => match.settle(), [match]);
   const kindShown = teams !== null && (phase === 'aiming' || phase === 'flying');
+  // Praise is for the people playing (issue #235): the computer's own feats go by without a word.
+  const praise = practice || mode !== 'cpu' || turn !== CPU_TEAM ? match.praise : null;
+  const toFell = kubbsToFell(rules);
+  const ahead = leader(toFell);
 
   return (
     <View style={styles.root}>
@@ -405,6 +411,7 @@ function Game() {
       )}
       {canPlace && <PlaceOnCourt onPick={pickSpot} />}
       {match.hit && <HitEffect key={version} hit={match.hit} />}
+      {praise && <PraiseEffect key={match.praiseNo} praise={praise} />}
       {turnUnderWay && (
         <TurnBanner
           key={turnUnderWay.key}
@@ -471,6 +478,14 @@ function Game() {
               <View style={[styles.hudSection, styles.hudDivider]}>
                 <KubbIcons {...kubbsIn(rules, 0)} label={label.half[0]} color={TEAM_COLOR[0]} />
                 <KubbIcons {...kubbsIn(rules, 1)} label={label.half[1]} color={TEAM_COLOR[1]} />
+                <AdvantageBar
+                  left0={toFell[0]}
+                  left1={toFell[1]}
+                  color0={TEAM_COLOR[0]}
+                  color1={TEAM_COLOR[1]}
+                  label={ahead === null ? '互角' : `${label.team[ahead]}優勢`}
+                  labelColor={ahead === null ? HUD_MUTED : TEAM_COLOR[ahead]}
+                />
               </View>
             </View>
             {cast && shownMember && (
@@ -682,6 +697,8 @@ function Game() {
 
 const HUD_BG = 'rgba(16,22,30,0.55)';
 const HUD_EDGE = 'rgba(255,255,255,0.18)';
+/** Text that says nothing urgent, such as the teams being level. */
+const HUD_MUTED = 'rgba(255,255,255,0.72)';
 const HUD_TOP = 56;
 const HUD_INSET = 16;
 const BOTTOM_INSET = 40;
