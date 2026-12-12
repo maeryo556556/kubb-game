@@ -1,13 +1,14 @@
 // The guided practice behind 「ルールを学ぶ」: short lessons played on a practice field with the real
 // physics and throwing, each set up on its own position and cleared by doing what it teaches.
 
-import { BATONS_PER_TURN } from './court';
+import { BATONS_PER_TURN, ThrowSpread } from './court';
 import type { Match, Position } from './Match';
+import type { Spot } from './rules';
 import { MatchState, OPENING_BATONS, newMatch, other, standingIn } from './rules';
 
 export interface Lesson {
   title: string;
-  /** What the lesson teaches, in one short sentence (issue #125). */
+  /** What the lesson teaches, in one or two short sentences (issues #125, #241). */
   line: string;
   /** What to do to clear it. */
   goal: string;
@@ -15,6 +16,15 @@ export interface Lesson {
   position: () => Position;
   /** Whether the goal is reached, judged on the match as it stands. */
   reached: (match: Match) => boolean;
+  /** How far along the goal is: `done` of `of`, shown beside it. */
+  tally: (match: Match) => { done: number; of: number };
+  /**
+   * The share of the thrower's usual spread a baton strays by here (issue #241): the first lessons are made easy
+   * to hit, so felling a kubb comes at once. Practice only; a match throws with the full spread.
+   */
+  spread: number;
+  /** Whether the dotted lines down the opponent's baseline columns are drawn: not when its kubbs stand elsewhere. */
+  columns: boolean;
 }
 
 /**
@@ -38,21 +48,35 @@ function withField(rules: MatchState, half: 0 | 1, field: readonly string[]): Ma
 const fieldTargets = (match: Match) =>
   standingIn(match.rules, other(match.rules.turn)).filter((id) => match.rules.kubbs[id].role === 'field');
 
+/** Where the first lesson's targets stand: a tight row just past the centre line, clear of the king (issue #241). */
+export const NEAR_ROW: Readonly<Record<string, Spot>> = Object.fromEntries(
+  ['b0', 'b1', 'b2', 'b3', 'b4'].map((id, i) => [id, { x: 0.6 + 0.2 * i, z: -0.6 }]),
+);
+
+const felled = (m: Match) => ({ done: Math.min(m.rules.down.length, 1), of: 1 });
+
 /** In the order they are played; each builds on the ones before. */
 export const LESSONS: readonly Lesson[] = [
   {
-    title: 'バトンを投げてみよう',
-    line: '画面を上へ引っ張って離すと投げます。長さがパワー、左右の傾きが向きです。',
-    goal: 'バトンを1本投げる',
-    position: opening,
-    reached: (m) => m.rules.batonsLeft < BATONS_PER_TURN,
+    // The first throw already fells something (issue #241): the targets stand close and in a tight row.
+    title: 'クッブを倒そう',
+    line: '画面を上へ引っ張って離すと投げます。引く長さがパワー、左右で向きです。',
+    goal: 'クッブを1本倒す',
+    position: () => ({ rules: practiceField(), moved: NEAR_ROW, off: [] }),
+    reached: (m) => m.rules.down.length > 0,
+    tally: felled,
+    spread: 0.3,
+    columns: false,
   },
   {
-    title: 'クッブを倒そう',
-    line: `奥の線に並ぶ相手のクッブを狙います（1ターン${BATONS_PER_TURN}本。試合の最初だけ先手${OPENING_BATONS[0]}本・後手${OPENING_BATONS[1]}本）。投げる人のドラッグで立ち位置、右のボタンで射角を変えられます。`,
+    title: '奥の列を狙おう',
+    line: '本番の距離です。投げる人をドラッグすると立ち位置を変えられます。',
     goal: 'クッブを1本倒す',
     position: opening,
     reached: (m) => m.rules.down.length > 0,
+    tally: felled,
+    spread: 0.5,
+    columns: true,
   },
   {
     title: 'インカスト',
@@ -64,10 +88,13 @@ export const LESSONS: readonly Lesson[] = [
       return { rules: { ...withField(practiceField(), 1, felled), inkast: felled }, moved: {}, off: felled };
     },
     reached: (m) => m.rules.inkast.length === 0,
+    tally: (m) => ({ done: 2 - m.rules.inkast.length, of: 2 }),
+    spread: 0.75,
+    columns: true,
   },
   {
     title: 'フィールドクッブから倒す',
-    line: '投げ入れたクッブ（フィールドクッブ）が残っている間は、奥のクッブを倒しても数えられません。',
+    line: '投げ入れたクッブが残るうちは、奥のクッブを倒しても数えません。',
     goal: 'フィールドクッブを倒す',
     // One kubb the player threw in stands in the opponent half; one of theirs, left standing in the
     // player's half, moves the throwing line up.
@@ -76,10 +103,13 @@ export const LESSONS: readonly Lesson[] = [
       return { rules, moved: { a2: { x: 1.2, z: -1.6 }, b4: { x: -1.2, z: 2 } }, off: [] };
     },
     reached: (m) => fieldTargets(m).length === 0,
+    tally: (m) => ({ done: 1 - fieldTargets(m).length, of: 1 }),
+    spread: 0.75,
+    columns: true,
   },
   {
     title: 'キングを倒して勝つ',
-    line: 'クッブを全部倒したらキングを狙えます。クッブが残っているうちに倒すと反則負けです。',
+    line: 'クッブを全部倒したらキングを狙えます。先に倒すと反則負けです。',
     goal: 'キングを倒す',
     // Every kubb in the opponent half is down already.
     position: () => {
@@ -87,11 +117,22 @@ export const LESSONS: readonly Lesson[] = [
       return { rules: { ...practiceField(), down: cleared }, moved: {}, off: cleared };
     },
     reached: (m) => m.rules.winner?.team === 0 && m.rules.winner.by === 'king',
+    tally: (m) => ({ done: m.rules.winner?.team === 0 && m.rules.winner.by === 'king' ? 1 : 0, of: 1 }),
+    spread: 0.75,
+    columns: true,
   },
 ];
 
-/** Where a lesson stands: still being played, cleared, or failed and to be tried again. */
-export type Progress = { kind: 'playing' } | { kind: 'cleared' } | { kind: 'failed'; reason: string };
+/**
+ * Where a lesson stands: still being played, cleared, or failed. A failed lesson is not held on a card: it starts
+ * over by itself after RETRY_MS, with `note` said in a word meanwhile (issue #241).
+ */
+export type Progress = { kind: 'playing' } | { kind: 'cleared' } | { kind: 'failed'; note: string };
+
+/** How long a failed lesson shows its note before it starts over, ms. */
+export const RETRY_MS = 1200;
+/** How long a cleared lesson is celebrated before the next one starts by itself, ms; a tap goes on at once. */
+export const NEXT_MS = 2400;
 
 /**
  * Judges `match`, set up from `lesson`, as it stands. A foul or an inkast kubb going out twice in a row
@@ -99,13 +140,15 @@ export type Progress = { kind: 'playing' } | { kind: 'cleared' } | { kind: 'fail
  * out of batons without reaching it fails.
  */
 export function progress(lesson: Lesson, match: Match): Progress {
-  if (match.rules.winner?.by === 'foul') {
-    return { kind: 'failed', reason: 'クッブが残っているのにキングを倒したので反則負けです' };
-  }
-  if (match.inkastPlacements > 0) {
-    return { kind: 'failed', reason: '2回続けて場外になりました。センターラインの向こうを狙いましょう' };
-  }
+  if (match.rules.winner?.by === 'foul') return { kind: 'failed', note: '反則！キングはクッブのあとで' };
+  if (match.inkastPlacements > 0) return { kind: 'failed', note: '場外2回！センターラインの向こうへ' };
   if (lesson.reached(match)) return { kind: 'cleared' };
-  if (match.phase === 'turnOver') return { kind: 'failed', reason: 'バトンを使い切りました' };
+  if (match.phase === 'turnOver') return { kind: 'failed', note: 'バトン切れ！もう一回' };
   return { kind: 'playing' };
+}
+
+/** `spread` as the lesson throws with it: each part scaled by the lesson's share. */
+export function lessonSpread(lesson: Lesson, spread: ThrowSpread): ThrowSpread {
+  const k = lesson.spread;
+  return { ...spread, yaw: spread.yaw * k, power: spread.power * k, pitch: spread.pitch * k };
 }

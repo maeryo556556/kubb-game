@@ -1,9 +1,13 @@
-import type { ReactNode } from 'react';
-import { StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
+import { ReactNode, useEffect, useState } from 'react';
+import { Animated, Platform, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 
 import { Text } from './AppText';
 import { Lesson, Progress } from '../game/tutorial';
+import { LessonCleared } from './LessonCleared';
 import { Pressable } from './TapPressable';
+
+// The web build has no native animation driver and warns if asked for one.
+const useNativeDriver = Platform.OS !== 'web';
 
 interface Props {
   lesson: Lesson;
@@ -13,6 +17,8 @@ interface Props {
   /** The lesson after this one, or null on the last. */
   next: Lesson | null;
   progress: Progress;
+  /** How far along the goal is. */
+  tally: { done: number; of: number };
   /** Children under the goal: what is left to throw. */
   children?: ReactNode;
   onRetry: () => void;
@@ -24,10 +30,12 @@ interface Props {
 }
 
 /**
- * The 「ルールを学ぶ」 panel over the practice field: what the lesson teaches and what to do, and once it
- * is cleared or failed, the way on. やめる is there at every step.
+ * The 「ルールを学ぶ」 panel over the practice field: what the lesson teaches, what to do and how far along it is.
+ * Nothing holds play up (issue #241): a failed lesson says why in a word while it starts over by itself, and a cleared
+ * one is celebrated and goes on, at once on a tap. Only the last lesson waits, with the way out. やめる is there at
+ * every step.
  */
-export function PracticeGuide({ lesson, step, total, next, progress, children, onRetry, onNext, onClose, panelAt }: Props) {
+export function PracticeGuide({ lesson, step, total, next, progress, tally, children, onRetry, onNext, onClose, panelAt }: Props) {
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
       <View style={panelAt} pointerEvents="box-none">
@@ -45,44 +53,56 @@ export function PracticeGuide({ lesson, step, total, next, progress, children, o
           </View>
           <Text style={styles.title}>{lesson.title}</Text>
           <Text style={styles.line}>{lesson.line}</Text>
-          <Text style={styles.goal}>目標：{lesson.goal}</Text>
+          <View style={[styles.goal, progress.kind === 'cleared' && styles.goalDone]}>
+            <Text style={styles.goalText}>目標：{lesson.goal}</Text>
+            <Text style={styles.goalText}>
+              {tally.done}/{tally.of}
+            </Text>
+          </View>
           {children}
         </View>
       </View>
 
-      {progress.kind !== 'playing' && (
-        <View style={styles.layer}>
-          <View style={styles.card}>
-            {progress.kind === 'cleared' ? (
-              <>
-                <Text style={[styles.result, styles.cleared]}>クリア！</Text>
-                <Text style={styles.sub}>
-                  {next ? `次は「${next.title}」` : 'これでルールはひと通りです'}
-                </Text>
-              </>
-            ) : (
-              <>
-                <Text style={[styles.result, styles.failed]}>もう一度</Text>
-                <Text style={styles.sub}>{progress.reason}</Text>
-              </>
-            )}
+      {progress.kind === 'failed' && <RetryNote note={progress.note} />}
+
+      {progress.kind === 'cleared' &&
+        (next ? (
+          <Pressable style={styles.layer} onPress={onNext} aria-label="次のレッスンへ">
+            <LessonCleared title="クリア！" sub={`次は「${next.title}」`} />
+            <Text style={styles.hint}>タップですぐ次へ ▶</Text>
+          </Pressable>
+        ) : (
+          <View style={styles.layer} pointerEvents="box-none">
+            <LessonCleared title="ルール習得！" sub="これで試合ができます" />
             <View style={styles.row}>
-              <Pressable style={styles.button} onPress={onClose}>
-                <Text style={styles.buttonText}>やめる</Text>
+              <Pressable style={styles.button} onPress={onRetry}>
+                <Text style={styles.buttonText}>もう一度</Text>
               </Pressable>
-              {progress.kind === 'cleared' ? (
-                <Pressable style={[styles.button, styles.primary]} onPress={onNext}>
-                  <Text style={styles.buttonText}>{next ? '次へ' : 'おわり'}</Text>
-                </Pressable>
-              ) : (
-                <Pressable style={[styles.button, styles.primary]} onPress={onRetry}>
-                  <Text style={styles.buttonText}>もう一度</Text>
-                </Pressable>
-              )}
+              <Pressable style={[styles.button, styles.primary]} onPress={onNext}>
+                <Text style={styles.buttonText}>おわり</Text>
+              </Pressable>
             </View>
           </View>
-        </View>
-      )}
+        ))}
+    </View>
+  );
+}
+
+/** Why the lesson failed, in a word, as it starts over. */
+function RetryNote({ note }: { note: string }) {
+  const [pop] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    const anim = Animated.spring(pop, { toValue: 1, friction: 5, tension: 160, useNativeDriver });
+    anim.start();
+    return () => anim.stop();
+  }, [pop]);
+  const scale = pop.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] });
+  return (
+    <View style={styles.noteAt} pointerEvents="none">
+      <Animated.View style={[styles.note, { opacity: pop, transform: [{ scale }] }]}>
+        <Text style={styles.noteText}>{note}</Text>
+        <Text style={styles.noteSub}>すぐやり直します</Text>
+      </Animated.View>
     </View>
   );
 }
@@ -110,14 +130,16 @@ const styles = StyleSheet.create({
   title: { color: '#fff', fontSize: 18 },
   line: { color: '#fff', fontSize: 13, lineHeight: 19 },
   goal: {
-    color: '#fff',
-    fontSize: 14,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 10,
     backgroundColor: 'rgba(224,102,47,0.85)',
     borderRadius: 8,
     paddingHorizontal: 8,
     paddingVertical: 4,
-    overflow: 'hidden',
   },
+  goalDone: { backgroundColor: 'rgba(46,160,90,0.9)' },
+  goalText: { color: '#fff', fontSize: 14 },
   layer: {
     position: 'absolute',
     top: 0,
@@ -125,22 +147,21 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(0,0,0,0.3)',
+    justifyContent: 'flex-end',
+    paddingBottom: '12%',
   },
-  card: {
-    backgroundColor: 'rgba(20,20,20,0.88)',
-    borderRadius: 16,
-    paddingHorizontal: 24,
-    paddingVertical: 20,
+  hint: { color: '#fff', fontSize: 14, backgroundColor: 'rgba(0,0,0,0.45)', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6, overflow: 'hidden' },
+  noteAt: { position: 'absolute', top: '62%', left: 0, right: 0, alignItems: 'center' },
+  note: {
+    backgroundColor: 'rgba(20,20,20,0.82)',
+    borderRadius: 14,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
     alignItems: 'center',
-    gap: 12,
-    maxWidth: 340,
+    gap: 2,
   },
-  result: { fontSize: 30 },
-  cleared: { color: '#ffd54a' },
-  failed: { color: '#ff8a65' },
-  sub: { color: '#fff', fontSize: 15, textAlign: 'center' },
+  noteText: { color: '#ffb36b', fontSize: 18 },
+  noteSub: { color: '#fff', fontSize: 12 },
   row: { flexDirection: 'row', gap: 10 },
   button: { backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 12, paddingHorizontal: 18, paddingVertical: 10 },
   primary: { backgroundColor: '#e0662f' },

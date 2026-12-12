@@ -1,8 +1,18 @@
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
+import { playEffect } from './src/audio/sound';
 import { useGameAudio } from './src/audio/useGameAudio';
 import { FONTS, Text } from './src/components/AppText';
 import { CharacterSelect } from './src/components/CharacterSelect';
@@ -28,6 +38,7 @@ import { kubbsToFell, leader } from './src/game/advantage';
 import { applauds } from './src/game/applause';
 import { CHARACTERS, CHARACTER_IDS, SQUAD_SIZE, Squad } from './src/game/characters';
 import {
+  Aim,
   INITIAL_AIM,
   PLAYER_BASELINE_Z,
   PLAYER_SPREAD,
@@ -41,7 +52,7 @@ import { Spot, Team, TEAM_NAME, other } from './src/game/rules';
 import { chooseWatchers } from './src/game/spectators';
 import { DEFAULT_STAGE, GROUNDS, STAGES, StageId, randomStage } from './src/game/stages';
 import { quickPlaySquads } from './src/game/quickPlay';
-import { LESSONS, progress as judge } from './src/game/tutorial';
+import { LESSONS, NEXT_MS, RETRY_MS, progress as judge, lessonSpread } from './src/game/tutorial';
 import { turnStart } from './src/game/turnStart';
 import { useCpuPlayer } from './src/hooks/useCpuPlayer';
 
@@ -204,9 +215,17 @@ function Game() {
   const placing = phase === 'placing' ? { at: placement?.at ?? null } : null;
   // What the side to throw must fell next glows red (issue #199); worked out once per change, not every frame.
   const targets = match.targets;
-  const live = useRef({ match, setup, canThrow, cpuPreview, standing, inkast, paused, placing, targets });
+  // A lesson throws with its own share of the spread (issue #241); a match with the full one.
+  const spreadFor = useCallback(
+    (aim: Aim) => {
+      const spread = match.throwSpread(aim, PLAYER_SPREAD);
+      return lesson ? lessonSpread(lesson, spread) : spread;
+    },
+    [match, lesson],
+  );
+  const live = useRef({ setup, canThrow, cpuPreview, standing, inkast, paused, placing, targets, spreadFor, match });
   useLayoutEffect(() => {
-    live.current = { match, setup, canThrow, cpuPreview, standing, inkast, paused, placing, targets };
+    live.current = { setup, canThrow, cpuPreview, standing, inkast, paused, placing, targets, spreadFor, match };
   });
   // Nothing is previewed until a pull starts; the arc appears once a pull chooses a power and
   // direction, and the camera narrows onto it. The arc is what the player aims for: batons stray
@@ -215,7 +234,7 @@ function Game() {
   // shown the same way: a baton's meant arc with its band and area, an inkast kubb's exact arc. Whether a
   // baton slips from the hand (issue #195) is only decided as it is let go, so no preview shows it.
   const view = useCallback((): SceneView => {
-    const { match, setup, canThrow, cpuPreview, standing, inkast, paused, placing, targets } = live.current;
+    const { match, setup, canThrow, cpuPreview, standing, inkast, paused, placing, targets, spreadFor } = live.current;
     const { slipped } = match;
     const still = { zoom: false, dragging: false, paused, placing, slipped, targets };
     if (cpuPreview) return { ...still, preview: cpuPreview, gripping: true };
@@ -223,7 +242,7 @@ function Game() {
     const held = gripping.current;
     if (pull.current === null) return { ...still, preview: null, gripping: held, dragging: standing };
     const aim = { ...setup, ...pull.current };
-    const spread = inkast ? null : match.throwSpread(aim, PLAYER_SPREAD);
+    const spread = inkast ? null : spreadFor(aim);
     return { ...still, preview: { aim, spread }, gripping: held, zoom: true };
   }, []);
 
@@ -267,7 +286,7 @@ function Game() {
   };
   const throwWith = (aim: PullAim) => {
     const meant = { ...setup, ...aim };
-    match.throw(inkast ? meant : scatter(meant, match.throwSpread(meant, PLAYER_SPREAD)));
+    match.throw(inkast ? meant : scatter(meant, spreadFor(meant)));
   };
 
   /** Sets the practice field up for lesson `step`, on the stage the game is played on. */
@@ -281,6 +300,23 @@ function Game() {
     if (practice && practice.step + 1 < LESSONS.length) practise(practice.step + 1);
     else setPractice(null);
   };
+  // Nothing in the practice waits on a card (issue #241): a failed lesson starts over by itself once its note is
+  // read, and a cleared one is cheered and goes on to the next, unless it was the last.
+  const outcome = practice && progress ? progress.kind : null;
+  const lastLesson = practice !== null && practice.step + 1 >= LESSONS.length;
+  const retryLesson = useEffectEvent(() => practice && practise(practice.step));
+  const goOn = useEffectEvent(() => nextLesson());
+  useEffect(() => {
+    if (outcome === 'failed') {
+      const timer = setTimeout(retryLesson, RETRY_MS);
+      return () => clearTimeout(timer);
+    }
+    if (outcome !== 'cleared') return;
+    playEffect(lastLesson ? 'win' : 'applause');
+    if (lastLesson) return;
+    const timer = setTimeout(goOn, NEXT_MS);
+    return () => clearTimeout(timer);
+  }, [outcome, lastLesson, practice?.step]);
 
   const choose = (next: Mode) => {
     game.restart();
@@ -395,7 +431,7 @@ function Game() {
     music: preGame ? 'menu' : result ? null : 'match',
   });
   // Baton throws only: a dotted line down each column of the opponent's baseline, where its kubbs started.
-  const columns = phase === 'aiming' && !inkast ? TARGET_BASELINE_SPOTS : NO_COLUMNS;
+  const columns = phase === 'aiming' && !inkast && (lesson?.columns ?? true) ? TARGET_BASELINE_SPOTS : NO_COLUMNS;
   const settle = useCallback(() => match.settle(), [match]);
   const kindShown = teams !== null && (phase === 'aiming' || phase === 'flying');
   // Praise is for the people playing (issue #235): the computer's own feats go by without a word.
@@ -457,6 +493,7 @@ function Game() {
           total={LESSONS.length}
           next={LESSONS[practice.step + 1] ?? null}
           progress={progress}
+          tally={lesson.tally(match)}
           onRetry={() => practise(practice.step)}
           onNext={nextLesson}
           onClose={() => setPractice(null)}
