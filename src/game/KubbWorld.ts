@@ -140,6 +140,13 @@ export class KubbWorld {
   private readonly kubbBodies: Set<CANNON.Body>;
   /** Kubbs off the field: felled at the end of a turn and waiting to be thrown in. */
   private readonly parked = new Set<string>();
+  /** The field kubbs, which leave the field the moment a baton fells them (issue #244); set by Match. */
+  private fieldKubbs: ReadonlySet<string> = new Set();
+  /**
+   * Field kubbs taken off the field as they went down (issue #244). They still count as down, as they would lying
+   * on the grass, until stood up again or put away to be thrown in.
+   */
+  private readonly felledOff = new Set<string>();
   /** The baton, or the kubb being thrown in. */
   private held: CANNON.Body;
   private throwState: ThrowState = 'holding';
@@ -259,6 +266,7 @@ export class KubbWorld {
       this.scaleInkastRoll();
       this.simTime += FIXED_STEP;
       this.recordFalls();
+      this.clearFelled();
       this.watchKing();
       this.hearThuds();
       this.reportDowns();
@@ -551,6 +559,7 @@ export class KubbWorld {
   /** Puts every piece back on its starting spot and the baton back in hand. */
   resetAll(): void {
     this.parked.clear();
+    this.felledOff.clear();
     for (const { spec, body } of this.pieces) {
       const size = spec.kind === 'king' ? KING_SIZE : KUBB_SIZE;
       this.setSolid(body, CANNON.Body.DYNAMIC);
@@ -724,11 +733,42 @@ export class KubbWorld {
     return this.pieces.filter((p) => !this.parked.has(p.spec.id));
   }
 
-  /** Ids of the kubbs on the field that are down. */
+  /** Ids of the kubbs that are down: lying on the field, or field kubbs taken off it as they went down. */
   knockedKubbs(): string[] {
-    return this.onField()
-      .filter((p) => p.spec.kind === 'kubb' && this.isKnocked(p))
+    return this.pieces
+      .filter((p) => p.spec.kind === 'kubb' && (this.felledOff.has(p.spec.id) || (!this.parked.has(p.spec.id) && this.isKnocked(p))))
       .map((p) => p.spec.id);
+  }
+
+  /** Names the field kubbs (issue #244): from now on each leaves the field as soon as a baton fells it. */
+  setFieldKubbs(ids: Iterable<string>): void {
+    this.fieldKubbs = new Set(ids);
+  }
+
+  /**
+   * Takes field kubb `id` off the field, out of sight under the grass and out of every collision, while it still
+   * counts as down (issue #244). Does nothing to a kubb already off the field.
+   */
+  clearFelledKubb(id: string): void {
+    if (this.parked.has(id)) return;
+    this.parked.add(id);
+    this.felledOff.add(id);
+    const { body } = this.piece(id);
+    setGhost(body);
+    placeAt(body, 0, PARK_Y, 0);
+  }
+
+  /**
+   * After each physics step of a baton throw: a field kubb that has just gone down leaves the field there and then
+   * (issue #244), so it neither rolls into another kubb nor stays lying on the court. It is heard going down.
+   */
+  private clearFelled(): void {
+    if (this.throwState !== 'flying' || this.held !== this.baton) return;
+    for (const p of this.onField()) {
+      if (!this.fieldKubbs.has(p.spec.id) || !this.isKnocked(p)) continue;
+      this.emit('fall', 0.4 + p.body.angularVelocity.length() / 10);
+      this.clearFelledKubb(p.spec.id);
+    }
   }
 
   /** Ids of the kubbs on the field that lean past ~20° but are not down. */
@@ -800,6 +840,7 @@ export class KubbWorld {
 
   /** Takes a kubb off the field. */
   park(id: string): void {
+    this.felledOff.delete(id);
     this.parked.add(id);
     const { body } = this.piece(id);
     setGhost(body);
@@ -809,6 +850,7 @@ export class KubbWorld {
   /** Stands a kubb upright at `at` and puts it (back) on the field. */
   standKubb(id: string, at: Spot): void {
     this.parked.delete(id);
+    this.felledOff.delete(id);
     const { body } = this.piece(id);
     this.setSolid(body, CANNON.Body.DYNAMIC);
     placeAt(body, at.x, KUBB_SIZE.h / 2, at.z);
