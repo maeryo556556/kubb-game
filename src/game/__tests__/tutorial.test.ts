@@ -111,7 +111,7 @@ describe('judging', () => {
       if (missed.phase === 'settled') missed.nextThrow();
       throwWith(missed);
     }
-    expect(progress(l, missed)).toEqual({ kind: 'failed', note: 'バトン切れ！もう一回' });
+    expect(progress(l, missed)).toEqual({ kind: 'failed', note: 'カストピンナ切れ！もう一回' });
   });
 
   test('felling the king with kubbs standing fails even a lesson whose goal it reached', () => {
