@@ -80,7 +80,7 @@ export const LESSONS: readonly Lesson[] = [
   },
   {
     title: 'インカスト',
-    line: '倒された自分のクッブは、センターラインの向こうへ投げ入れます。',
+    line: '倒されたクッブを相手陣へ投げ入れる',
     goal: '倒された2本を相手陣地に投げ入れる',
     // Two of the player's kubbs were felled last turn: they wait to be thrown into the opponent half.
     position: () => {
@@ -94,7 +94,7 @@ export const LESSONS: readonly Lesson[] = [
   },
   {
     title: 'フィールドクッブから倒す',
-    line: '投げ入れたクッブが残るうちは、奥のクッブを倒しても数えません。',
+    line: 'フィールドクッブが残る間、奥は数えない',
     goal: 'フィールドクッブを倒す',
     // One kubb the player threw in stands in the opponent half; one of theirs, left standing in the
     // player's half, moves the throwing line up.
@@ -109,7 +109,7 @@ export const LESSONS: readonly Lesson[] = [
   },
   {
     title: 'キングを倒して勝つ',
-    line: 'クッブを全部倒したらキングを狙えます。先に倒すと反則負けです。',
+    line: '全部倒したらキング。先に倒すと反則負け',
     goal: 'キングを倒す',
     // Every kubb in the opponent half is down already.
     position: () => {

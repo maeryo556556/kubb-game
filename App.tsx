@@ -574,10 +574,10 @@ function Game() {
             {pitchOpen
               ? '扇形を閉じると投げられます'
               : inkast
-                ? '上へ引っ張って相手陣地へ投げ入れる'
+                ? '相手陣へ投げ入れる'
                 : advanced
-                  ? '黄線から投げられます・上へ引っ張って投げる'
-                  : '上へ引っ張って投げる'}
+                  ? '黄線から投げられる'
+                  : ''}
           </Text>
         )}
         {canPlace && (
@@ -589,10 +589,10 @@ function Game() {
             </Text>
             <Text style={styles.hint}>
               {placement === null
-                ? '紫のエリア（赤い円の外）をタップ'
+                ? '置く場所をタップ'
                 : placement.clamped
                   ? '置けない場所のため近くに寄せました'
-                  : 'ドラッグで調整して確定'}
+                  : 'ドラッグで調整'}
             </Text>
             <Pressable
               style={[styles.button, { backgroundColor: TEAM_COLOR[placer] }, placement === null && styles.disabled]}
@@ -610,8 +610,7 @@ function Game() {
           <Text style={styles.hint}>{inkast ? 'CPUが投げ入れ中…' : 'CPUが狙っています…'}</Text>
         )}
         {cpuTurn && phase === 'turnOver' && <Text style={styles.hint}>CPUのターン終了</Text>}
-        {canPullNext && <Text style={styles.hint}>上へ引っ張ればそのまま次を投げられます</Text>}
-        {phase === 'settled' && !cpuTurn && progress?.kind !== 'cleared' && (
+                {phase === 'settled' && !cpuTurn && progress?.kind !== 'cleared' && (
           <Pressable style={[styles.button, styles.primary]} onPress={() => match.nextThrow()}>
             <Text style={styles.buttonText}>次の投擲へ</Text>
           </Pressable>
