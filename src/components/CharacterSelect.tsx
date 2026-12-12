@@ -8,6 +8,7 @@ import { CHARACTER_LIST, CHARACTERS, Character, CharacterId, SQUAD_SIZE, Squad, 
 import { dropSlot, moveMember, orderSlots, slotShift, toggleMember } from '../game/formation';
 import { Team } from '../game/rules';
 import { CELL, faceGrid, oneLineFontSize } from './faceGrid';
+import { faceBackdrop } from './faceBackdrop';
 import { THROW_KIND } from './ThrowKindBanner';
 import { NO_BROWSER_PAN } from './PullToThrow';
 import { StatsBars } from './StatsBars';
@@ -34,10 +35,10 @@ const CHROME_HEIGHT = 406;
 /** How far a slot moves before it is being dragged rather than tapped, pixels. */
 const TAP_SLOP = 6;
 /** The head fills this share of its icon's width; tall or wide headwear shrinks to fit inside FACE_FIT of it. */
-const FACE_SHARE = 0.55;
-const FACE_FIT = 0.92;
+const FACE_SHARE = 0.72;
+const FACE_FIT = 0.98;
 /** Turned a little aside, a face shows its features and its headwear's shape. */
-const FACE_TURN = Math.PI + 0.35;
+const FACE_TURN = Math.PI + 0.16;
 
 /** Where the slots and the faces go on a screen `screen` in size. */
 function layoutFor(screen: { width: number; height: number }) {
@@ -287,10 +288,10 @@ function Models({ focus, layout }: { focus: CharacterId | null; layout: Layout }
   return (
     <View style={styles.models}>
       <Canvas orthographic camera={{ position: [0, 0, 10], zoom }} onCreated={({ gl }) => capPixelRatio(gl)}>
-        <ambientLight intensity={0.9} />
-        <directionalLight position={[-2, 3, 4]} intensity={1.4} />
+        <ambientLight intensity={1.15} />
+        <directionalLight position={[-2, 3, 4]} intensity={1.6} />
         {CHARACTER_LIST.map((c, i) => (
-          <Fitted key={c.id} at={faceSpot(i, layout)} fit={[face, face]} active={c.id === focus} character={c}>
+          <Fitted key={c.id} at={faceSpot(i, layout)} fit={[face, face]} active={c.id === focus} character={c} backdrop>
             <ThrowerHead character={c} />
           </Fitted>
         ))}
@@ -396,6 +397,8 @@ interface FittedProps {
   /** The most room it may take, wide and tall, metres. */
   fit: [number, number];
   active: boolean;
+  /** Face icons sit on a coloured disc so dark silhouettes read at small size. */
+  backdrop?: boolean;
   children: ReactNode;
 }
 
@@ -403,7 +406,9 @@ interface FittedProps {
  * A model of `character` at `at`, centred on its headwear and all, shrunk only if wider or taller than `fit` (a chef's
  * hat, a witch's brim; a whole body). The active one turns from side to side.
  */
-function Fitted({ character, at, fit: [fitX, fitY], active, children }: FittedProps) {
+function Fitted({ character, at, fit: [fitX, fitY], active, backdrop, children }: FittedProps) {
+  const disc = backdrop ? faceBackdrop(character) : null;
+  const discR = Math.min(fitX, fitY) * 0.46;
   const frame = useRef<Group>(null);
   const spin = useRef<Group>(null);
   const model = useRef<Group>(null);
@@ -424,12 +429,24 @@ function Fitted({ character, at, fit: [fitX, fitY], active, children }: FittedPr
   const was = useRef(active);
   useFrame(({ clock }) => {
     if (!spin.current) return;
-    if (active) spin.current.rotation.y = FACE_TURN + Math.sin(clock.elapsedTime * 1.2) * 0.35;
+    if (active) spin.current.rotation.y = FACE_TURN + Math.sin(clock.elapsedTime * 1.2) * 0.22;
     else if (was.current) spin.current.rotation.y = FACE_TURN;
     was.current = active;
   });
   return (
     <group position={[at[0], at[1], 0]}>
+      {disc && (
+        <>
+          <mesh position={[0, 0, -0.45]}>
+            <circleGeometry args={[discR, 40]} />
+            <meshBasicMaterial color={disc.disc} />
+          </mesh>
+          <mesh position={[0, 0, -0.44]}>
+            <ringGeometry args={[discR, discR * 1.09, 40]} />
+            <meshBasicMaterial color={disc.ring} />
+          </mesh>
+        </>
+      )}
       <group ref={frame}>
         {/* Models face -Z; turned about, the face looks at the camera. */}
         <group ref={spin} rotation-y={FACE_TURN}>
