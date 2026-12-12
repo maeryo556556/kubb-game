@@ -147,6 +147,8 @@ export class KubbWorld {
    * on the grass, until stood up again or put away to be thrown in.
    */
   private readonly felledOff = new Set<string>();
+  /** Felled field kubbs still visible: they sink away once at rest (issue #249). */
+  private readonly clearing = new Map<string, { rest: number; age: number; sinking: boolean }>();
   /** The baton, or the kubb being thrown in. */
   private held: CANNON.Body;
   private throwState: ThrowState = 'holding';
@@ -560,6 +562,7 @@ export class KubbWorld {
   resetAll(): void {
     this.parked.clear();
     this.felledOff.clear();
+    this.clearing.clear();
     for (const { spec, body } of this.pieces) {
       const size = spec.kind === 'king' ? KING_SIZE : KUBB_SIZE;
       this.setSolid(body, CANNON.Body.DYNAMIC);
@@ -668,9 +671,10 @@ export class KubbWorld {
     if (this.throwState !== 'flying') return false;
 
     const simulated = this.simTime - before;
+    this.advanceClearing(simulated);
     this.flightTime += simulated;
     // A kubb hit, or left leaning, may still be toppling after the throw stops: wait for it to stand or lie.
-    const still = atRest(this.held) && this.onField().every((p) => atRest(p.body));
+    const still = atRest(this.held) && this.clearing.size === 0 && this.onField().every((p) => atRest(p.body));
     this.stillTime = still ? this.stillTime + simulated : 0;
     return this.settleIf(this.stillTime >= SETTLE_HOLD || this.flightTime >= FLIGHT_TIMEOUT);
   }
@@ -746,22 +750,46 @@ export class KubbWorld {
   }
 
   /**
-   * Takes field kubb `id` off the field, out of sight under the grass and out of every collision, while it still
+   * Starts taking field kubb `id` off the field: out of every collision but the ground at once, out of sight only once it has stopped and sunk away (issue #249), while it still
    * counts as down (issue #244). Does nothing to a kubb already off the field.
    */
   clearFelledKubb(id: string): void {
-    if (this.parked.has(id)) return;
-    this.parked.add(id);
+    if (this.felledOff.has(id)) return;
     this.felledOff.add(id);
     const { body } = this.piece(id);
-    setGhost(body);
-    placeAt(body, 0, PARK_Y, 0);
+    // Out of every collision except the ground, so it can topple and roll
+    // to a stop without anything being thrown onto it, then sink away.
+    body.collisionFilterMask = GROUP.ground;
+    this.clearing.set(id, { rest: 0, age: 0, sinking: false });
   }
 
   /**
-   * After each physics step of a baton throw: a field kubb that has just gone down leaves the field there and then
-   * (issue #244), so it neither rolls into another kubb nor stays lying on the court. It is heard going down.
+   * After each physics step of a baton throw: a field kubb that has just gone down stops counting there and then
+   * (issue #244), so it neither rolls into another kubb nor blocks a throw; it sinks away once it stops (issue #249). It is heard going down.
    */
+  /** Sink felled field kubbs away once they have come to rest. */
+  private advanceClearing(dt: number): void {
+    for (const [id, state] of this.clearing) {
+      const body = this.piece(id).body;
+      state.age += dt;
+      if (state.sinking) {
+        body.position.y -= dt * 0.45;
+        if (body.position.y < -0.25) {
+          this.clearing.delete(id);
+          this.park(id, true);
+        }
+        continue;
+      }
+      state.rest = atRest(body) ? state.rest + dt : 0;
+      // A short beat lying still, then sink; the age cap keeps the tempo
+      // if it keeps rolling.
+      if (state.rest >= 0.3 || state.age >= 3) {
+        state.sinking = true;
+        setGhost(body);
+      }
+    }
+  }
+
   private clearFelled(): void {
     if (this.throwState !== 'flying' || this.held !== this.baton) return;
     for (const p of this.onField()) {
@@ -839,8 +867,9 @@ export class KubbWorld {
   }
 
   /** Takes a kubb off the field. */
-  park(id: string): void {
-    this.felledOff.delete(id);
+  park(id: string, keepFelled = false): void {
+    if (!keepFelled) this.felledOff.delete(id);
+    this.clearing.delete(id);
     this.parked.add(id);
     const { body } = this.piece(id);
     setGhost(body);
@@ -851,6 +880,7 @@ export class KubbWorld {
   standKubb(id: string, at: Spot): void {
     this.parked.delete(id);
     this.felledOff.delete(id);
+    this.clearing.delete(id);
     const { body } = this.piece(id);
     this.setSolid(body, CANNON.Body.DYNAMIC);
     placeAt(body, at.x, KUBB_SIZE.h / 2, at.z);
