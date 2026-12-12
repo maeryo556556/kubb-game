@@ -176,6 +176,8 @@ export class Match {
       this.world.throwKubb(aim);
     } else {
       this.restandFallen();
+      // Field kubbs leave the field as soon as they go down (issue #244), in either half.
+      this.world.setFieldKubbs(Object.keys(this.rules.kubbs).filter((id) => this.rules.kubbs[id].role === 'field'));
       this.downBefore = new Set(this.world.knockedKubbs());
       // Every kubb is on the field during the baton throws; remember where the standing ones are.
       this.standingBefore = new Map(
@@ -280,6 +282,9 @@ export class Match {
       this.world.standKubb(id, this.standingBefore.get(id) ?? this.world.positionOf(id));
     }
     this.rules = result.state;
+    // A field kubb counted without the physics seeing it go down mid-flight (toppled by luck, pushed out of its
+    // half) leaves the field now, as the others did when they fell (issue #244).
+    for (const id of this.rules.down) if (this.rules.kubbs[id].role === 'field') this.world.clearFelledKubb(id);
     this.hit = result.hit;
     // A restand-only throw already says so in its hit effect; a throw that also counted something needs the note.
     if (result.restand.length > 0 && (result.hit?.kind === 'single' || result.hit?.kind === 'multi')) {
