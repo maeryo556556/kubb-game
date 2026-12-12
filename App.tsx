@@ -40,6 +40,7 @@ import { Match } from './src/game/Match';
 import { Spot, Team, TEAM_NAME, other } from './src/game/rules';
 import { chooseWatchers } from './src/game/spectators';
 import { DEFAULT_STAGE, GROUNDS, STAGES, StageId, randomStage } from './src/game/stages';
+import { quickPlaySquads } from './src/game/quickPlay';
 import { LESSONS, progress as judge } from './src/game/tutorial';
 import { turnStart } from './src/game/turnStart';
 import { useCpuPlayer } from './src/hooks/useCpuPlayer';
@@ -301,6 +302,20 @@ function Game() {
     setWatchers(chooseWatchers(SQUAD_SIZE));
     setCast(picked);
     setReviewing(false);
+  };
+  /**
+   * すぐ遊ぶ (issue #236): straight into a match against the computer, both teams by おまかせ, on the stage behind the
+   * title menu, so the scenery the player is looking at is where they play. もう一試合 then goes to the lineup as usual.
+   */
+  const quickPlay = () => {
+    const squads = quickPlaySquads();
+    choose('cpu');
+    pickStage(backdrop);
+    setStageChosen(true);
+    setPicked(squads);
+    setMatchNo((n) => n + 1);
+    setWatchers(chooseWatchers(SQUAD_SIZE));
+    setCast(squads);
   };
   const rematch = () => {
     game.restart();
@@ -660,8 +675,13 @@ function Game() {
               </>
             ) : (
               <>
+                <Pressable style={[styles.button, styles.menuButton, styles.quick]} onPress={quickPlay}>
+                  <Text style={styles.buttonText}>すぐ遊ぶ</Text>
+                  <Text style={styles.menuSub}>おまかせのチームでCPUとすぐ対戦</Text>
+                </Pressable>
                 <Pressable style={[styles.button, styles.menuButton, styles.primary]} onPress={() => choose('cpu')}>
                   <Text style={styles.buttonText}>CPU対戦</Text>
+                  <Text style={styles.menuSub}>ステージとチームを選んで対戦</Text>
                 </Pressable>
                 <Pressable
                   style={[styles.button, styles.menuButton, { backgroundColor: TEAM_COLOR[1] }]}
@@ -756,6 +776,7 @@ const styles = StyleSheet.create({
   primary: { backgroundColor: '#e0662f' },
   disabled: { opacity: 0.45 },
   resume: { backgroundColor: '#2f9e5a' },
+  quick: { backgroundColor: '#2f9e5a' },
   buttonText: { color: '#fff', fontSize: 16 },
   resultLayer: {
     position: 'absolute',
