@@ -38,3 +38,44 @@ export function swingAngle(held: number, sinceThrow: number | null): number {
 export function shownCrouch(crouch: number, sinceThrow: number | null): number {
   return crouch * (1 - followThrough(sinceThrow).relax);
 }
+
+/**
+ * The stance a thrower takes as a pull starts (issue #234), so the press is answered at once: the whole pose on the
+ * first frame, overshot by `pop` and settling back over `popS` seconds. A pull let go of without throwing eases out
+ * of it over `easeS` seconds; a throw carries it into the follow-through, which lets it go as the arm relaxes.
+ */
+export const STANCE = { pop: 0.3, popS: 0.14, easeS: 0.16 } as const;
+
+/**
+ * Follows how far into the stance the thrower is, frame by frame: 0 out of it, 1 in it, past 1 while it pops in.
+ * Looks only: the hand holds the baton where it always does.
+ */
+export class Stance {
+  private level = 0;
+  private gripAt: number | null = null;
+  /** The level as the throw left the hand, let go of through the follow-through. */
+  private thrownFrom: number | null = null;
+
+  /**
+   * The level at `now` (seconds): `gripping` while a pull is under way and the throw is still in hand, or
+   * `sinceThrow` seconds after letting go of it (null while holding).
+   */
+  update(now: number, gripping: boolean, sinceThrow: number | null, dt: number): number {
+    if (sinceThrow !== null) {
+      this.gripAt = null;
+      this.thrownFrom ??= Math.min(1, this.level);
+      this.level = this.thrownFrom * (1 - followThrough(sinceThrow).relax);
+      return this.level;
+    }
+    this.thrownFrom = null;
+    if (gripping) {
+      this.gripAt ??= now;
+      const t = Math.min(1, (now - this.gripAt) / STANCE.popS);
+      this.level = 1 + STANCE.pop * (1 - t) ** 2;
+    } else {
+      this.gripAt = null;
+      this.level = Math.max(0, Math.min(1, this.level) - dt / STANCE.easeS);
+    }
+    return this.level;
+  }
+}

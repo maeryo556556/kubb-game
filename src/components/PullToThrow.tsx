@@ -55,6 +55,8 @@ interface Props {
   onRelease: (aim: PullAim) => void;
   /** Called when a press starts at `x`, `y` on the layer: a drag if it landed on the thrower, else null. */
   grab: (x: number, y: number) => StandDrag | null;
+  /** Called with true as a pull starts, before it has gone anywhere, and with false as it ends (issue #234). */
+  onGrip: (gripping: boolean) => void;
 }
 
 /**
@@ -62,7 +64,7 @@ interface Props {
  * side the left/right aim. Letting go inside the dead zone, or below the start, cancels. Upward, because in-app browsers on phones take a downward swipe as the gesture
  * that closes the page. A press on the thrower instead drags them left or right along the line.
  */
-export function PullToThrow({ onPull, onRelease, grab }: Props) {
+export function PullToThrow({ onPull, onRelease, grab, onGrip }: Props) {
   const [pull, setPull] = useState<Pull | null>(null);
   const { width } = useWindowDimensions();
   const start = useRef({ pageX: 0, pageY: 0 });
@@ -79,6 +81,7 @@ export function PullToThrow({ onPull, onRelease, grab }: Props) {
     if (stand.current) return;
     setPull({ x: e.nativeEvent.locationX, y: e.nativeEvent.locationY, dx: 0, dy: 0 });
     onPull(null);
+    onGrip(true);
   };
   const move = (e: GestureResponderEvent) => {
     const { dx, dy } = travel(e);
@@ -92,6 +95,7 @@ export function PullToThrow({ onPull, onRelease, grab }: Props) {
     const aim = pullAim(dx, dy);
     setPull(null);
     onPull(null);
+    onGrip(false);
     if (aim !== null) onRelease(aim);
   };
   const cancel = () => {
@@ -99,6 +103,7 @@ export function PullToThrow({ onPull, onRelease, grab }: Props) {
     stand.current = null;
     setPull(null);
     onPull(null);
+    onGrip(false);
   };
 
   const aim = pull ? pullAim(pull.dx, pull.dy) : null;

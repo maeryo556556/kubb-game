@@ -6,8 +6,11 @@ import { Text } from './AppText';
 // The web build has no native animation driver and warns if asked for one.
 const useNativeDriver = Platform.OS !== 'web';
 
-/** How long the banner slides in, stays, and fades, ms: short, so play goes on under it (issue #190). */
-export const TURN_BANNER_MS = { in: 220, hold: 1100, out: 380 } as const;
+/**
+ * How long the banner slides in, stays, and fades, ms: short, so play goes on under it (issue #190), and gone by the
+ * time the computer's first throw leaves the hand (issue #234), so it never sits over the court a throw is aimed at.
+ */
+export const TURN_BANNER_MS = { in: 160, hold: 700, out: 240 } as const;
 
 interface Props {
   /** Whose turn it is, e.g. 「あなたのターン」. */
