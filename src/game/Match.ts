@@ -1,6 +1,7 @@
 import { Aim, PLAYER_BASELINE_Z, Team, ThrowSpread, slipAim, throwDistance } from './court';
 import { KubbWorld, Spot } from './KubbWorld';
 import { Pebble, scatterPebbles } from './pebbles';
+import { Praise, inkastPraise, kingDodged } from './praise';
 import {
   Falls,
   Hit,
@@ -57,10 +58,17 @@ export class Match {
   slipped = false;
   /** Kubbs this turn that went out twice in a row (penalty kubbs), to be or already placed by hand. */
   inkastPlacements = 0;
+  /** A small feat of the last throw worth a word of praise (issue #235); cleared as the next throw leaves the hand. */
+  praise: Praise | null = null;
+  /** Counts the praises given, so each new one is shown afresh even when it is the same as the last. */
+  praiseNo = 0;
   /** Bumped on every change, for useSyncExternalStore. */
   version = 0;
 
 
+  /** How many kubbs the team to move had to throw in at the start of its turn, and whether any of them went out. */
+  private inkastCount = 0;
+  private inkastMissed = false;
   private downBefore = new Set<string>();
   private standingBefore = new Map<string, Spot>();
   private readonly listeners = new Set<() => void>();
@@ -161,6 +169,7 @@ export class Match {
     if (this.phase !== 'aiming') return;
     this.hit = null;
     this.notice = null;
+    this.praise = null;
     this.slipped = this.throwing === 'baton' && this.teams !== null && this.slipRandom() < slipChance(this.throwerStats);
     if (this.slipped) aim = slipAim(aim, this.world.throwLine, this.king, this.slipRandom);
     if (this.throwing === 'inkast') {
@@ -191,6 +200,7 @@ export class Match {
     if (this.phase !== 'settled') return;
     this.hit = null;
     this.notice = null;
+    this.praise = null;
     this.slipped = false;
     this.world.setThrowLine(this.batonLine());
     this.world.returnBaton();
@@ -206,7 +216,9 @@ export class Match {
     this.world.flip();
     this.hit = null;
     this.notice = null;
+    this.praise = null;
     this.slipped = false;
+    this.startInkast();
     this.startThrowing();
     this.changed();
   }
@@ -229,9 +241,22 @@ export class Match {
     this.inkastPlacements = 0;
     this.hit = null;
     this.notice = null;
+    this.praise = null;
     this.slipped = false;
+    this.startInkast();
     this.startThrowing();
     this.changed();
+  }
+
+  /** Notes the kubbs the team to move starts its turn with to throw in, none of them out yet. */
+  private startInkast(): void {
+    this.inkastCount = this.rules.inkast.length;
+    this.inkastMissed = false;
+  }
+
+  private praiseWith(praise: Praise | null): void {
+    this.praise = praise;
+    if (praise) this.praiseNo += 1;
   }
 
   private settleBaton(): void {
@@ -248,7 +273,9 @@ export class Match {
     const order = this.world.fallOrder().map((group) => group.filter((id) => knocked.includes(id)));
     const timed = new Set(order.flat());
     const felled: Falls = [...order, knocked.filter((id) => !timed.has(id)), pushedOut].filter((g) => g.length > 0);
+    const kingAtRisk = standingIn(this.rules, other(this.rules.turn)).length > 0;
     const result = resolveBaton(this.rules, felled, this.world.kingKnocked());
+    if (kingDodged(kingAtRisk, this.world.kingKnocked(), this.world.kingNearMiss)) this.praiseWith({ kind: 'kingDodge' });
     for (const id of result.restand) {
       this.world.standKubb(id, this.standingBefore.get(id) ?? this.world.positionOf(id));
     }
@@ -278,17 +305,20 @@ export class Match {
     switch (verdict.kind) {
       case 'retry':
         this.inkastTry = 2;
+        this.inkastMissed = true;
         this.notice = '場外！ もう一度投げ直し';
         this.world.holdKubb(id);
         this.phase = 'aiming';
         return;
       case 'place':
+        this.inkastMissed = true;
         this.inkastPlacements += 1;
         this.notice = '2回続けて場外';
         this.world.park(id);
         this.phase = 'placing';
         return;
       case 'in':
+        this.praiseWith(inkastPraise(this.inkastTry, this.rules.inkast.length === 1, this.inkastMissed, this.inkastCount));
         this.landKubb(id, verdict.at);
     }
   }
