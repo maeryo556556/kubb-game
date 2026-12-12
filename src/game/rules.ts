@@ -144,6 +144,11 @@ export function resolveBaton(s: MatchState, felled: Falls, kingFelled: boolean):
   return { state: next, restand, hit };
 }
 
+/** The team to move has cleared every opposing kubb: only the king is left. */
+export function kingShot(s: MatchState): boolean {
+  return s.winner === null && standingIn(s, other(s.turn)).length === 0;
+}
+
 /** Turns the team to move still has, this one included; null when unlimited. */
 export function turnsLeft(s: MatchState): number | null {
   if (s.turnLimit === null) return null;
