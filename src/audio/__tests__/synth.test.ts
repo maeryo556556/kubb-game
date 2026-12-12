@@ -40,3 +40,13 @@ test('a WAV file is mono 16-bit PCM at the given rate, clamped', () => {
   expect(view.getUint32(40, true)).toBe(8);
   expect([0, 1, 2, 3].map((i) => view.getInt16(44 + 2 * i, true))).toEqual([0, 32767, -32767, 32767]);
 });
+
+// Issue #233: the impacts start hard and ring on only briefly, as loud as before in their first moments.
+test.each(['knock', 'fall', 'land'] as const)('%s hits at once and does not ring on', (name) => {
+  const s = rendered[name];
+  const peak = s.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+  const halfPeakAt = s.findIndex((v) => Math.abs(v) >= peak / 2) / RATE;
+  expect(halfPeakAt).toBeLessThan(0.001);
+  const quietFrom = s.length - [...s].reverse().findIndex((v) => Math.abs(v) > peak * 10 ** (-30 / 20));
+  expect(quietFrom / RATE).toBeLessThan(0.3);
+});
