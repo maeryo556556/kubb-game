@@ -62,30 +62,33 @@ describe('a felled field kubb leaves the field at once (issue #244)', () => {
     expect(cleared(m, 'a0')).toBe(false);
     tip(m, 'a0');
     m.world.step(STEP);
-    expect(cleared(m, 'a0')).toBe(true);
+    expect(cleared(m, 'a0')).toBe(false);
     // Still down, and noted as going down on that step.
     expect(m.world.knockedKubbs()).toContain('a0');
     expect(m.world.fallOrder()).toEqual([['a0']]);
+    for (let i = 0; i < 600; i++) m.world.step(STEP);
+    expect(cleared(m, 'a0')).toBe(true);
     // Off the field: nothing can be thrown in onto it, and the field still has its other kubbs.
     expect(m.world.occupiedSpots()).not.toContainEqual({ x: 1.2, z: -1.5 });
     expect(cleared(m, 'a1')).toBe(false);
   });
 
-  test('a field kubb a real baton fells never lies on the court', () => {
+  test('a field kubb a real baton fells lies until it stops, then sinks away', () => {
     const m = withFieldKubbs();
     const aim = aimAtKubb(m, 'a0');
     m.world.standAt(aim.x);
     m.throw(aim);
     let wentDown = false;
+    let sawLying = false;
     for (let i = 0; i < 4500 && m.phase === 'flying'; i++) {
       if (m.world.step(1 / 60)) m.settle();
       if (m.world.knockedKubbs().includes('a0')) {
         wentDown = true;
-        // Never seen lying: off the field from the frame it is down.
-        expect(cleared(m, 'a0')).toBe(true);
+        if (!cleared(m, 'a0')) sawLying = true;
       }
     }
     expect(wentDown).toBe(true);
+    expect(sawLying).toBe(true);
     expect(m.rules.down).toContain('a0');
     expect(cleared(m, 'a0')).toBe(true);
   });
@@ -112,7 +115,7 @@ describe('a felled field kubb leaves the field at once (issue #244)', () => {
     m.throw(SHORT);
     tip(m, 'b0');
     m.world.step(STEP);
-    expect(cleared(m, 'b0')).toBe(true);
+    expect(cleared(m, 'b0')).toBe(false);
     runToRest(m);
     // As before: it does not count for the thrower, and stands again on its spot.
     expect(m.rules.down).not.toContain('b0');
