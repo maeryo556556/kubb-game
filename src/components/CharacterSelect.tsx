@@ -123,7 +123,7 @@ export function CharacterSelect({ pickers, teamName, teamColor, initial, onDone,
       <Text style={styles.title}>
         <Text style={{ color }}>{teamName[team]}</Text>のチーム
       </Text>
-      <Text style={styles.sub}>最もインカスト精度が高いメンバーがインカスト担当になります</Text>
+      <Text style={styles.sub}>インカスト担当：精度最高のメンバー</Text>
       <Slots
         squad={squad}
         focus={shown}
