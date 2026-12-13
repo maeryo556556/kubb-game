@@ -10,7 +10,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import {  ScrollView,  StyleSheet,  useWindowDimensions,  View,} from 'react-native';
 
 import { playEffect } from './src/audio/sound';
 import { useGameAudio } from './src/audio/useGameAudio';
@@ -27,7 +27,7 @@ import { PlaceOnCourt } from './src/components/PlaceOnCourt';
 import { PullAim, PullToThrow, StandDrag } from './src/components/PullToThrow';
 import { GRAB_SLOP, grabSlop } from './src/components/stanceGrab';
 import { PracticeGuide } from './src/components/PracticeGuide';
-import { RoundButton } from './src/components/RoundButton';
+import { RoundButton } from './src/components/RoundButton';import { HUD_CORNER_GAP, hudLayout } from './src/components/hudLayout';
 import { SettingsPanel } from './src/components/SettingsPanel';
 import { StageSelect } from './src/components/StageSelect';
 import { loadStagePictures } from './src/components/stagePictures';
@@ -109,7 +109,7 @@ export default function App() {
   return <Game />;
 }
 
-function Game() {
+function Game() {  const windowSize = useWindowDimensions();  const hudBox = hudLayout(windowSize.width, windowSize.height);
   const [game] = useState(() => new Match());
   /** The guided practice, opened by the 「？」 button before a match; null while it is closed. */
   const [practice, setPractice] = useState<Practice | null>(null);
@@ -525,8 +525,8 @@ useEffect(() => {
       ) : backdropShown ? null : (
         // Only what the throw at hand needs (issue #125): whose turn, who throws, what is left to throw, and
         // the kubbs standing in each half. Not over the backdrop: there is no match to show yet (issue #186).
-        <View style={styles.topBar} pointerEvents="box-none">
-          <View style={styles.hudColumn} pointerEvents="box-none">
+        <View style={[styles.topBar, { top: hudBox.top, left: hudBox.inset, right: hudBox.inset + hudBox.cornerWidth + HUD_CORNER_GAP }]} pointerEvents="box-none">
+          <View style={[styles.hudColumn, { maxWidth: hudBox.hudMaxWidth }]} pointerEvents="box-none">
             <View style={styles.hud}>
               <View style={styles.hudHeader}>
                 <View style={[styles.teamDot, { backgroundColor: TEAM_COLOR[turn] }]} />
@@ -760,7 +760,7 @@ useEffect(() => {
 
       {/* The practice has its own panel up here; elsewhere ⚙ opens the settings (issues #126, #141). */}
       {!practice && (
-        <View style={styles.corner}>
+        <View style={[styles.corner, { top: hudBox.top, right: hudBox.inset }]}>
           {settingsShown && <RoundButton icon="settings" onPress={openSettings} />}
           {title && <RoundButton icon="help" onPress={() => practise(0)} />}
           {/* Before a match the menu is already up; in play or on the result ☰ opens it. */}
@@ -795,12 +795,12 @@ const styles = StyleSheet.create({
     left: HUD_INSET,
     right: HUD_INSET,
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    justifyContent: 'space-between', zIndex: 10,
     alignItems: 'flex-start',
   },
   // One translucent panel over the pitch: small type on a fixed scale, hairline dividers between groups.
   hud: {
-    backgroundColor: HUD_BG,
+    backgroundColor: HUD_BG, boxShadow: '0 2px 6px rgba(0,0,0,0.35)',
     borderRadius: 14,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: HUD_EDGE,
@@ -808,14 +808,14 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     gap: 6,
   },
-  hudColumn: { alignItems: 'flex-start', gap: 8 },
+  hudColumn: { alignItems: 'flex-start', gap: 8, flexShrink: 1, minWidth: 0 },
   hudHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   teamDot: { width: 10, height: 10, borderRadius: 5 },
   hudTitle: { color: '#fff', fontSize: 16, letterSpacing: 0.3 },
   hudSection: { gap: 4 },
   hudDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: HUD_EDGE, paddingTop: 6 },
   practicePanel: { position: 'absolute', top: HUD_TOP, left: HUD_INSET, right: HUD_INSET, alignItems: 'flex-start' },
-  corner: { position: 'absolute', top: HUD_TOP, right: HUD_INSET, flexDirection: 'row', gap: 10 },
+  corner: { position: 'absolute', top: HUD_TOP, right: HUD_INSET, flexDirection: 'row', gap: 10, zIndex: 10 },
   kindSlot: { position: 'absolute', bottom: BOTTOM_INSET, left: 16, right: 16, alignItems: 'center' },
   kingFrame: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderWidth: 6, borderColor: '#ffd54a', opacity: 0.85 },
   bottom: { position: 'absolute', bottom: BOTTOM_INSET, left: 16, right: 16, alignItems: 'center', gap: BOTTOM_GAP },
