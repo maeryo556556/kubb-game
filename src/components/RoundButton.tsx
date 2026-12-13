@@ -11,9 +11,9 @@ const SIZE = 40;
 export type RoundIcon = 'help' | 'menu' | 'settings';
 
 const LABEL: Record<RoundIcon, string> = { help: '遊び方', menu: 'メニュー', settings: '設定' };
-const COLOR: Record<RoundIcon, string> = { help: '#1f6feb', menu: '#2b3440', settings: '#2b3440' };
+// Same translucent dark panel as the HUD, so the corner buttons sit on the // same layer as the information instead of floating above it. Help keeps // its accent colour because it is the way into the rules. const COLOR: Record<RoundIcon, string> = {   help: 'rgba(31,111,235,0.85)',   menu: 'rgba(16,22,30,0.72)',   settings: 'rgba(16,22,30,0.72)', };
 
-interface Props {
+const COLOR: Record<RoundIcon, string> = { help: 'rgba(31,111,235,0.85)', menu: 'rgba(16,22,30,0.72)', settings: 'rgba(16,22,30,0.72)' };interface Props {
   icon: RoundIcon;
   onPress: () => void;
 }
@@ -57,8 +57,8 @@ const styles = StyleSheet.create({
     height: SIZE,
     borderRadius: SIZE / 2,
     // Opaque, ringed and lifted so it stays legible over the sky, the scenery and the dimmed menu.
-    borderWidth: 2,
-    borderColor: '#fff',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.35)',
     boxShadow: '0 2px 6px rgba(0,0,0,0.45)',
     alignItems: 'center',
     justifyContent: 'center',
