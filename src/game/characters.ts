@@ -63,7 +63,7 @@ export const CHARACTER_IDS = [
 ] as const;
 export type CharacterId = (typeof CHARACTER_IDS)[number];
 
-/** Ratings in the order of issue #87's table: accuracy, power, inkast, luck, spin, stability (36 in all). */
+/** Ratings in the order of issue #87's table: accuracy, power, inkast, luck, spin, stability (weighted: accuracy and stability count 1.5x, issue #268). */
 function stats(
   accuracy: Rating,
   power: Rating,
@@ -118,7 +118,7 @@ export const CHARACTERS: Record<CharacterId, Character> = {
     body: 'round',
     headwear: 'school',
     // Small and wild but lucky, with a lively spin; happiest in the sandpit.
-    stats: stats(4, 2, 3, 10, 9, 8, 'short', 'sand'),
+    stats: stats(4, 3, 3, 10, 9, 8, 'short', 'sand'),
     colors: {
       body: '#55b4e6',
       legs: '#f6d0a8',
@@ -134,7 +134,7 @@ export const CHARACTERS: Record<CharacterId, Character> = {
     name: 'ヴァイキング',
     body: 'barrel',
     headwear: 'horns',
-    stats: stats(5, 10, 2, 8, 4, 7, 'long', 'snow'),
+    stats: stats(5, 10, 2, 9, 4, 7, 'long', 'snow'),
     colors: {
       body: '#3f6fb5',
       legs: '#5a4632',
@@ -150,7 +150,7 @@ export const CHARACTERS: Record<CharacterId, Character> = {
     name: '木こり',
     body: 'block',
     headwear: 'beanie',
-    stats: stats(4, 10, 3, 7, 5, 7, 'allround', 'soil'),
+    stats: stats(4, 10, 3, 7, 6, 7, 'allround', 'soil'),
     colors: {
       body: '#c23b30',
       legs: '#2f4a6b',
@@ -166,7 +166,7 @@ export const CHARACTERS: Record<CharacterId, Character> = {
     name: 'ロボ',
     body: 'block',
     headwear: 'antenna',
-    stats: stats(10, 5, 2, 2, 7, 10, 'allround', null),
+    stats: stats(10, 3, 3, 1, 7, 10, 'allround', null),
     colors: {
       body: '#9aa6b2',
       legs: '#5d6873',
@@ -182,7 +182,7 @@ export const CHARACTERS: Record<CharacterId, Character> = {
     name: '魔女',
     body: 'slim',
     headwear: 'witch',
-    stats: stats(4, 3, 9, 10, 7, 3, 'short', 'snow'),
+    stats: stats(4, 5, 9, 10, 8, 3, 'short', 'snow'),
     colors: {
       body: '#6a3fb0',
       legs: '#2d2350',
@@ -198,7 +198,7 @@ export const CHARACTERS: Record<CharacterId, Character> = {
     name: 'コック',
     body: 'barrel',
     headwear: 'chef',
-    stats: stats(6, 6, 2, 9, 10, 3, 'short', 'sand'),
+    stats: stats(6, 8, 2, 9, 10, 3, 'short', 'sand'),
     colors: {
       body: '#f5f5f0',
       legs: '#333333',
@@ -214,7 +214,7 @@ export const CHARACTERS: Record<CharacterId, Character> = {
     name: '忍者',
     body: 'slim',
     headwear: 'hood',
-    stats: stats(9, 3, 8, 7, 7, 2, 'short', 'sand'),
+    stats: stats(9, 3, 8, 8, 7, 2, 'short', 'sand'),
     colors: {
       body: '#2b2b38',
       legs: '#1d1d26',
@@ -246,7 +246,7 @@ export const CHARACTERS: Record<CharacterId, Character> = {
     name: '野球選手',
     body: 'round',
     headwear: 'cap',
-    stats: stats(8, 10, 1, 9, 6, 2, 'long', 'grass'),
+    stats: stats(8, 10, 1, 10, 7, 2, 'long', 'grass'),
     // A white uniform with royal blue cap, piping, number, socks and belt (issue #161): the colours only, no team's marks.
     colors: {
       body: '#ffffff',
@@ -265,7 +265,7 @@ export const CHARACTERS: Record<CharacterId, Character> = {
     headwear: 'halo',
     // Blessed with the best of luck and a gentle, true hand that lays kubbs softly, but no strength; sees the whole
     // court from above, so the same at any distance; at home on snow as white as the clouds.
-    stats: stats(8, 2, 9, 10, 3, 4, 'allround', 'snow'),
+    stats: stats(8, 2, 9, 10, 4, 4, 'allround', 'snow'),
     colors: {
       body: '#fbfaf5',
       legs: '#f6dcc6',
@@ -319,7 +319,7 @@ export const CHARACTERS: Record<CharacterId, Character> = {
     headwear: 'antennae',
     // Throws like a flying saucer, with the strongest spin and uncanny luck, best close in; unsteady on this planet.
     // Leaves its crop circles in the fields' soil.
-    stats: stats(4, 6, 2, 10, 10, 4, 'short', 'soil'),
+    stats: stats(4, 8, 3, 10, 10, 4, 'short', 'soil'),
     colors: {
       body: '#6f4fc4',
       legs: '#4b3796',

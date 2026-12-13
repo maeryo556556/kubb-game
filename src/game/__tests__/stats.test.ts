@@ -52,24 +52,24 @@ function matchFor(stats: Stats, random?: () => number): Match {
 }
 
 describe('the roster', () => {
-  // accuracy / power / inkast / luck / spin / stability, range, favorite ground: issue #248's table (inkast polarised), with the papa,
+  // accuracy / power / inkast / luck / spin / stability, range, favorite ground: issue #268's weighted table (inkast polarised), with the papa,
   // mama, kid, angel, macho, doctor and alien of issue #179.
   const TABLE: Record<string, [number[], Stats['range'], GroundId | null]> = {
     papa: [[7, 9, 2, 5, 5, 8], 'allround', 'grass'],
     mama: [[8, 3, 10, 6, 3, 6], 'short', 'soil'],
-    kid: [[4, 2, 3, 10, 9, 8], 'short', 'sand'],
-    viking: [[5, 10, 2, 8, 4, 7], 'long', 'snow'],
-    lumberjack: [[4, 10, 3, 7, 5, 7], 'allround', 'soil'],
-    robot: [[10, 5, 2, 2, 7, 10], 'allround', null],
-    witch: [[4, 3, 9, 10, 7, 3], 'short', 'snow'],
-    chef: [[6, 6, 2, 9, 10, 3], 'short', 'sand'],
-    ninja: [[9, 3, 8, 7, 7, 2], 'short', 'sand'],
+    kid: [[4, 3, 3, 10, 9, 8], 'short', 'sand'],
+    viking: [[5, 10, 2, 9, 4, 7], 'long', 'snow'],
+    lumberjack: [[4, 10, 3, 7, 6, 7], 'allround', 'soil'],
+    robot: [[10, 3, 3, 1, 7, 10], 'allround', null],
+    witch: [[4, 5, 9, 10, 8, 3], 'short', 'snow'],
+    chef: [[6, 8, 2, 9, 10, 3], 'short', 'sand'],
+    ninja: [[9, 3, 8, 8, 7, 2], 'short', 'sand'],
     rabbit: [[6, 2, 3, 10, 6, 9], 'short', 'soil'],
-    slugger: [[8, 10, 1, 9, 6, 2], 'long', 'grass'],
-    angel: [[8, 2, 9, 10, 3, 4], 'allround', 'snow'],
+    slugger: [[8, 10, 1, 10, 7, 2], 'long', 'grass'],
+    angel: [[8, 2, 9, 10, 4, 4], 'allround', 'snow'],
     macho: [[4, 10, 2, 7, 3, 10], 'long', 'sand'],
     doctor: [[10, 2, 8, 6, 6, 4], 'long', 'grass'],
-    alien: [[4, 6, 2, 10, 10, 4], 'short', 'soil'],
+    alien: [[4, 8, 3, 10, 10, 4], 'short', 'soil'],
   };
 
   test.each(CHARACTER_IDS)('%s is rated as the issue’s table says', (id) => {
@@ -80,10 +80,12 @@ describe('the roster', () => {
     expect(stats.favorite).toBe(favorite);
   });
 
-  test('every character has 36 points, each rating between 1 and 10', () => {
+  test('weighted totals stay close (issue #268), each rating between 1 and 10', () => {
     for (const id of CHARACTER_IDS) {
       const { stats } = CHARACTERS[id];
-      expect(ratingTotal(stats)).toBe(36);
+      const weighted = ratingTotal(stats) + 0.5 * (stats.accuracy + stats.stability);
+      expect(weighted).toBeGreaterThanOrEqual(42.5);
+      expect(weighted).toBeLessThanOrEqual(44);
       for (const k of RATING_KEYS) {
         expect(stats[k]).toBeGreaterThanOrEqual(1);
         expect(stats[k]).toBeLessThanOrEqual(RATING_MAX);
