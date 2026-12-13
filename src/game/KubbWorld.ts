@@ -29,6 +29,19 @@ const SETTLE_SPIN = 0.6;
 const SETTLE_HOLD = 0.4;
 /** Simulated seconds after landing (at once for a baton) after which a throw is judged even if something still moves. */
 const FLIGHT_TIMEOUT = 6;
+/**
+ * Frame seconds after which a throw is judged however little of it has been simulated (issue #279). On a device too
+ * slow to keep up, cannon-es drops substeps and simulated time falls behind, so `FLIGHT_TIMEOUT` alone could keep the
+ * match waiting much longer than 6 s. Twice that, it only ever cuts in where the physics runs at under half speed.
+ */
+const FRAME_TIMEOUT = FLIGHT_TIMEOUT * 2;
+/**
+ * A baton standing on its end (issue #279): its up axis within ~30° of vertical. Its end grips the ground, which
+ * cannon-es leaves out, so the baton would twist in place about its own axis for seconds and hold up the judging.
+ */
+const STANDING_UP_Y = Math.cos((30 * Math.PI) / 180);
+/** Twist the ground takes out of a baton standing on its end, as a share of friction × g ÷ radius: a flat disc's 4/3. */
+const END_GRIP = 4 / 3;
 /** A piece counts as knocked down once its up axis tilts past ~60°. */
 const KNOCKED_UP_Y = 0.5;
 /** A kubb at rest that tilts past ~20° without going down is leaning: luck may tip it over (issue #87). */
@@ -158,6 +171,8 @@ export class KubbWorld {
    */
   private simTime = 0;
   private flightTime = 0;
+  /** Frame seconds since the throw left the hand, as `step` was given them. */
+  private frameTime = 0;
   private stillTime = 0;
   private standX = 0;
   /** How far the thrower crouches: as the pull calls for while holding, and as they let go after a throw. */
@@ -475,7 +490,8 @@ export class KubbWorld {
       v.scale(keep, v);
       held.angularVelocity.scale(keep, held.angularVelocity);
     }
-    if (held !== this.baton) {
+    if (held === this.baton) this.gripEnd();
+    else {
       // A block landing on a corner picks up far more spin than a real kubb keeps on grass or sand.
       const w = held.angularVelocity;
       const most = INKAST_SPIN_FLOOR + v.length() / INKAST_SPIN_RADIUS;
@@ -489,6 +505,22 @@ export class KubbWorld {
     const keep = Math.max(0, speed - this.groundKind.rolling * GRAVITY * this.world.dt) / speed;
     v.x *= keep;
     v.z *= keep;
+  }
+
+  /**
+   * The ground gripping the end of a baton that stands on it (issue #279): its twist about its own axis stops as
+   * friction on a flat disc stops it, at friction × g × `END_GRIP` ÷ radius. Its tumble is left to the physics.
+   */
+  private gripEnd(): void {
+    const axis = this.baton.quaternion.vmult(new CANNON.Vec3(0, 1, 0));
+    if (Math.abs(axis.y) < STANDING_UP_Y) return;
+    const w = this.baton.angularVelocity;
+    const twist = w.dot(axis);
+    const most = ((this.groundKind.friction * GRAVITY * END_GRIP) / BATON.radius) * this.world.dt;
+    const cut = Math.sign(twist) * Math.min(Math.abs(twist), most);
+    w.x -= axis.x * cut;
+    w.y -= axis.y * cut;
+    w.z -= axis.z * cut;
   }
 
   /**
@@ -661,6 +693,7 @@ export class KubbWorld {
     this.emit('swish', this.held === this.baton ? aim.power : aim.power * 0.6);
     this.throwState = 'flying';
     this.flightTime = 0;
+    this.frameTime = 0;
     this.stillTime = 0;
   }
 
@@ -673,10 +706,13 @@ export class KubbWorld {
     const simulated = this.simTime - before;
     this.advanceClearing(simulated);
     this.flightTime += simulated;
+    this.frameTime += dt;
     // A kubb hit, or left leaning, may still be toppling after the throw stops: wait for it to stand or lie.
     const still = atRest(this.held) && this.clearing.size === 0 && this.onField().every((p) => atRest(p.body));
     this.stillTime = still ? this.stillTime + simulated : 0;
-    return this.settleIf(this.stillTime >= SETTLE_HOLD || this.flightTime >= FLIGHT_TIMEOUT);
+    return this.settleIf(
+      this.stillTime >= SETTLE_HOLD || this.flightTime >= FLIGHT_TIMEOUT || this.frameTime >= FRAME_TIMEOUT,
+    );
   }
 
   /**
