@@ -5,6 +5,7 @@ import { Box3, Group, Vector3 } from 'three';
 
 import { Text } from './AppText';
 import { characterPicture } from './characterPictures';
+import { StatRanking } from './StatRanking';
 import { CHARACTER_LIST, CHARACTERS, Character, CharacterId, SQUAD_SIZE, Squad, fillSquad } from '../game/characters';
 import { dropSlot, moveMember, orderSlots, slotShift, toggleMember } from '../game/formation';
 import { Team } from '../game/rules';
@@ -80,6 +81,7 @@ export function CharacterSelect({ pickers, teamName, teamColor, initial, onDone,
   /** Squads of the teams that have finished picking, in `pickers` order. */
   const [done, setDone] = useState<Squad[]>(() => (initial ? pickers.slice(0, -1).map((t) => initial[t]) : []));
   const [squad, setSquad] = useState<CharacterId[]>(() => (initial ? [...initial[pickers[pickers.length - 1]]] : []));
+  const [ranking, setRanking] = useState(false);
   /** Shown in the ratings panel and turning its head in its icon: the character last tapped, or null for none. */
   const [shown, setShown] = useState<CharacterId | null>(null);
   const layout = layoutFor(useWindowDimensions());
@@ -123,6 +125,10 @@ export function CharacterSelect({ pickers, teamName, teamColor, initial, onDone,
         <Text style={{ color }}>{teamName[team]}</Text>のチーム
       </Text>
       <Text style={styles.sub}>インカスト担当：精度最高のメンバー</Text>
+      <Pressable onPress={() => setRanking(true)} style={styles.rankingButton}>
+        <Text style={styles.rankingButtonText}>性能ランキングを見る</Text>
+      </Pressable>
+      <StatRanking visible={ranking} onClose={() => setRanking(false)} />
       <Slots
         squad={squad}
         focus={shown}
@@ -460,6 +466,8 @@ const styles = StyleSheet.create({
   },
   title: { color: '#fff', fontSize: 20 },
   sub: { color: '#fff', fontSize: 11, textAlign: 'center' },
+  rankingButton: { position: 'absolute', top: 10, right: 12, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(255,255,255,0.4)', paddingHorizontal: 10, paddingVertical: 5 },
+  rankingButtonText: { color: '#fff', fontSize: 12 },
   slots: { flexDirection: 'row', gap: SLOT_GAP },
   slot: {
     alignItems: 'center',
