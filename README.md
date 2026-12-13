@@ -100,7 +100,7 @@ BGM には [OpenTracks](https://opentracks.com/)（旧 DOVA-SYNDROME）のフリ
 - `src/audio/` — 効果音・ジングルの合成（`synth.ts`）と、BGM・効果音の再生・サウンド設定
 - `src/hooks/` — CPU のターンを自動で進めるフックなど
 - `scripts/` — 効果音の書き出し、転がり予測のフィッティング、ステージ画像の撮影などの補助スクリプト
-- `assets/` — アイコン、BGM と効果音（`sounds/`）、ステージ選択用の画像（`stages/`）
+- `assets/` — アイコン、BGM と効果音（`sounds/`）、ステージ選択用の画像（`stages/`）、キャラクターのアイコンイラスト（`characters/`）
 
 ## 開発者向け
 
