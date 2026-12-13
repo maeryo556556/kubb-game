@@ -51,7 +51,7 @@ import { Scenery } from './Scenery';
 import { Stance } from './thrower/motion';
 import { HEAD } from './thrower/rig';
 import { ThrowerModel, ThrowerRig, handOffset, shownCrouch } from './ThrowerModel';
-import { AIM_OPACITY, setThrowerOpacity } from './aimOpacity';
+import { AIM_DITHER_COVERAGE, setThrowerDither } from './ditherFade';
 import { THROW_KIND } from './ThrowKindBanner';
 
 const WOOD = '#d8b27a';
@@ -260,7 +260,7 @@ const Simulation = memo(function Simulation({
   /** The camera and canvas size as of the last frame, for `groundAt`. */
   const screen = useRef<{ camera: Camera; size: { width: number; height: number } } | null>(null);
   const throwerBody = useRef<Group>(null);
-  const aimOpacity = useRef(1);
+  const ditherFade = useRef(1);
   const throwerRig = useRef<ThrowerRig>(null);
   const slipMark = useRef<Object3D>(null);
   /** Each piece's materials, in `world.pieces` order, lit red while it is a target (issue #199). */
@@ -402,10 +402,10 @@ const Simulation = memo(function Simulation({
 
     // Fade the thrower out while pulling back so ears / hats never hide
     // the target line; it fades back in once the throw is released.
-    const aimTarget = gripping ? AIM_OPACITY : 1;
-    aimOpacity.current += (aimTarget - aimOpacity.current) * Math.min(1, dt * 12);
-    if (Math.abs(aimTarget - aimOpacity.current) < 0.01) aimOpacity.current = aimTarget;
-    if (throwerBody.current) setThrowerOpacity(throwerBody.current, aimOpacity.current);
+    const aimTarget = gripping ? AIM_DITHER_COVERAGE : 1;
+    ditherFade.current += (aimTarget - ditherFade.current) * Math.min(1, dt * 12);
+    if (Math.abs(aimTarget - ditherFade.current) < 0.01) ditherFade.current = aimTarget;
+    if (throwerBody.current) setThrowerDither(throwerBody.current, ditherFade.current);
 
     // Stay behind the thrower while aiming; follow the baton or kubb once it is in the air.
     const following = world.state !== 'holding';
