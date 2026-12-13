@@ -158,7 +158,7 @@ interface Props {
   thrower: Character | null;
   stage: StageId;
   /** Only the stage's landscape (ground, trees, sky): no court, pebbles, pieces, guides or people (issue #186). */
-  landscapeOnly: boolean;
+  landscapeOnly: boolean; /** Open plaza: no court lines, but the pieces still play. */ courtless?: boolean;
   /** The opponent's standing baseline kubbs: a dotted line runs down each one's column. */
   columns: readonly Spot[];
   /** Filled every frame with where the thrower is on screen, or null while they cannot be moved. */
@@ -185,7 +185,7 @@ export function KubbScene(props: Props) {
       <color attach="background" args={[STAGES[props.stage].sky]} />
       <ambientLight intensity={0.6} />
       <directionalLight position={[4, 8, 5]} intensity={1.4} />
-      <Court stage={props.stage} lined={!props.landscapeOnly} />
+      <Court stage={props.stage} lined={!props.landscapeOnly && !props.courtless} />
       <Scenery stage={props.stage} />
       {/* Kept mounted while hidden: the simulation keeps moving the camera and settling the match. It never moves, so
           its transform is not worked out each frame: that would have every world transform under it, the baked

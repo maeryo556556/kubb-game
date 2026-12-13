@@ -457,7 +457,7 @@ useEffect(() => {
         onSettled={settle}
         thrower={thrower}
         stage={backdropShown ? backdrop : stage}
-        landscapeOnly={backdropShown}
+        landscapeOnly={backdropShown} courtless={lesson?.courtless}
         columns={columns}
         throwerOnScreen={throwerOnScreen}
         groundAt={groundAt}

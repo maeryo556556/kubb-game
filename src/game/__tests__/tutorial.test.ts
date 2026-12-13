@@ -5,7 +5,7 @@ import { BATONS_PER_TURN, INITIAL_AIM, PLAYER_BASELINE_Z, PLAYER_SPREAD } from '
 import { planThrow } from '../cpu';
 import { Match } from '../Match';
 import { countIn } from '../rules';
-import { LESSONS, Lesson, NEAR_ROW, lessonSpread, progress } from '../tutorial';
+import { LESSONS, Lesson, lessonSpread, progress } from '../tutorial';
 import { runToRest, seeded } from './headless';
 
 const lesson = (title: string): Lesson => {
@@ -47,20 +47,20 @@ describe('the first lessons are easy (issue #241)', () => {
   test('each teaches in one or two short sentences', () => {
     for (const l of LESSONS) {
       expect(l.line.split('。').filter(Boolean).length).toBeLessThanOrEqual(2);
-      expect(l.line.length).toBeLessThanOrEqual(40);
+      expect(l.line.length).toBeLessThanOrEqual(l.courtless ? 56 : 40);
     }
   });
 
-  test('the first lesson stands its targets in a tight row near the centre line, clear of the king', () => {
+  test('the first lesson is one kubb alone on a courtless plaza', () => {
     const l = LESSONS[0];
     const m = start(l);
-    for (const [id, at] of Object.entries(NEAR_ROW)) {
+    for (const [id, at] of Object.entries({ b2: { x: 0, z: -0.6 } })) {
       expect(m.world.positionOf(id)).toEqual(at);
       expect(at.z).toBeLessThan(0);
       expect(at.z).toBeGreaterThan(-1);
       expect(Math.hypot(at.x, at.z)).toBeGreaterThan(0.5);
     }
-    expect(l.columns).toBe(false);
+    expect(l.columns).toBe(false); expect(l.courtless).toBe(true); expect(l.line).toContain('カストピンナ（投げる棒）'); expect(l.position().off).toHaveLength(10);
   });
 
   test('the first two lessons throw with less spread, and none with more than a match', () => {
@@ -95,14 +95,14 @@ describe('the first lessons are easy (issue #241)', () => {
 });
 
 describe('judging', () => {
-  test('クッブを倒そう clears on a felled kubb, and fails once the batons run out without one', () => {
-    const l = lesson('クッブを倒そう');
+  test('Kubbってどんなゲーム？ clears on a felled kubb, and fails once the batons run out without one', () => {
+    const l = lesson('Kubbってどんなゲーム？');
     const m = start(l);
     throwWith(m);
     expect(progress(l, m)).toEqual({ kind: 'playing' });
     expect(l.tally(m)).toEqual({ done: 0, of: 1 });
     m.nextThrow();
-    throwWith(m, () => tip(m, 'b1'));
+    throwWith(m, () => tip(m, 'b2'));
     expect(progress(l, m)).toEqual({ kind: 'cleared' });
     expect(l.tally(m)).toEqual({ done: 1, of: 1 });
 

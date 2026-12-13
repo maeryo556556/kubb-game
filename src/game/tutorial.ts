@@ -24,7 +24,7 @@ export interface Lesson {
    */
   spread: number;
   /** Whether the dotted lines down the opponent's baseline columns are drawn: not when its kubbs stand elsewhere. */
-  columns: boolean;
+  columns: boolean; /** No court lines at all: the opening lesson is played on an open plaza. */ courtless?: boolean;
 }
 
 /**
@@ -59,14 +59,14 @@ const felled = (m: Match) => ({ done: Math.min(m.rules.down.length, 1), of: 1 })
 export const LESSONS: readonly Lesson[] = [
   {
     // The first throw already fells something (issue #241): the targets stand close and in a tight row.
-    title: 'クッブを倒そう',
-    line: '画面を上へ引っ張って離すと投げます。引く長さがパワー、左右で向きです。',
+    title: 'Kubbってどんなゲーム？',
+    line: 'Kubbは相手のクッブ（薪）をカストピンナ（投げる棒）で倒すゲームです。画面を上へ引っ張って投げよう。',
     goal: 'クッブを1本倒す',
-    position: () => ({ rules: practiceField(), moved: NEAR_ROW, off: [] }),
+        position: () => ({ rules: practiceField(), moved: { b2: { x: 0, z: -0.6 } }, off: ['a0', 'a1', 'a2', 'a3', 'a4', 'b0', 'b1', 'b3', 'b4', 'king'] }),
     reached: (m) => m.rules.down.length > 0,
     tally: felled,
     spread: 0.3,
-    columns: false,
+    columns: false, courtless: true,
   },
   {
     title: '奥の列を狙おう',
