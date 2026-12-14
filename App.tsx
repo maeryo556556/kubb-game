@@ -21,6 +21,7 @@ import { Lineup } from './src/components/Lineup';
 import { MatchRatings, ThrowerChip } from './src/components/MatchRatings';
 import { AdvantageBar, BatonIcons, InkastIcons, KubbIcons, kubbsIn } from './src/components/HudIcons';
 import { GroundAt, KubbScene, SceneView, Spectator, ThrowerOnScreen } from './src/components/KubbScene';
+import { OnlineLobby } from './src/components/OnlineLobby';
 import { PitchControl } from './src/components/PitchControl';
 import { PraiseEffect } from './src/components/PraiseEffect';
 import { PlaceOnCourt } from './src/components/PlaceOnCourt';
@@ -56,6 +57,7 @@ import { DEFAULT_STAGE, GROUNDS, STAGES, StageId, randomStage } from './src/game
 import { quickPlaySquads } from './src/game/quickPlay';
 import { LESSONS, NEXT_MS, RETRY_MS, progress as judge, lessonSpread } from './src/game/tutorial';
 import { turnStart } from './src/game/turnStart';
+import { launchRoomCode } from './src/online/link';
 import { useCpuPlayer } from './src/hooks/useCpuPlayer';
 
 /** No dotted guides: one empty list, so the scene sees no change from one render to the next. */
@@ -126,6 +128,10 @@ function Game() {  const windowSize = useWindowDimensions();  const hudBox = hud
    * ゲーム再開 can pick it up again; メニューに戻る throws it away for the title menu (issues #116, #126).
    */
   const [menuOpen, setMenuOpen] = useState(true);
+  /** The room code the page was opened with (a share URL, issue #283): the online lobby opens on it. */
+  const [launchCode] = useState(launchRoomCode);
+  /** Whether the online lobby is over the title menu (issue #283). */
+  const [online, setOnline] = useState(launchCode !== null);
   /** Whether the settings opened by the ⚙ button are over everything else (issue #126). */
   const [settingsOpen, setSettingsOpen] = useState(false);
   const lesson = practice && LESSONS[practice.step];
@@ -722,7 +728,15 @@ useEffect(() => {
         </View>
       )}
 
-      {menuOpen && !practice && (
+      {menuOpen && !practice && online && !resumable && (
+        <View style={styles.resultLayer}>
+          <ScrollView style={styles.scrollLayer} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+            <OnlineLobby initialCode={launchCode} onClose={() => setOnline(false)} />
+          </ScrollView>
+        </View>
+      )}
+
+      {menuOpen && !practice && !(online && !resumable) && (
         <View style={styles.resultLayer}>
           <View style={styles.resultCard}>
             <Text style={styles.resultTitle}>Kubb</Text>
@@ -753,6 +767,10 @@ useEffect(() => {
                   <Text style={styles.buttonText}>2人対戦</Text>
                   <Text style={styles.menuSub}>1台の端末を交互に渡して遊ぶ</Text>
                 </Pressable>
+                <Pressable style={[styles.button, styles.menuButton, styles.online]} onPress={() => setOnline(true)}>
+                  <Text style={styles.buttonText}>オンライン対戦</Text>
+                  <Text style={styles.menuSub}>部屋番号で別の端末と遊ぶ</Text>
+                </Pressable>
               </>
             )}
           </View>
@@ -763,7 +781,7 @@ useEffect(() => {
       {!practice && (
         <View style={[styles.corner, { top: hudBox.top, right: hudBox.inset }]}>
           {settingsShown && <RoundButton icon="settings" onPress={openSettings} />}
-          {title && <RoundButton icon="help" onPress={() => practise(0)} />}
+          {title && !online && <RoundButton icon="help" onPress={() => practise(0)} />}
           {/* Before a match the menu is already up; in play or on the result ☰ opens it. */}
           {!preGame && <RoundButton icon="menu" onPress={toMenu} />}
         </View>
@@ -841,6 +859,7 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.45 },
   resume: { backgroundColor: '#2f9e5a' },
   quick: { backgroundColor: '#2f9e5a' },
+  online: { backgroundColor: '#7a4fd0' },
   buttonText: { color: '#fff', fontSize: 16 },
   resultLayer: {
     position: 'absolute',

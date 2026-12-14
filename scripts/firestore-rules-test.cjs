@@ -1,0 +1,215 @@
+// Checks firestore.rules against the Firestore emulator (issue #283). Not part of `npm test`: it needs Java and the
+// emulator. To run it, install the tools outside the app and point NODE_PATH at them:
+//
+//   mkdir -p /tmp/rules-test && (cd /tmp/rules-test && npm init -y && npm i --legacy-peer-deps firebase-tools @firebase/rules-unit-testing firebase)
+//   NODE_PATH=/tmp/rules-test/node_modules /tmp/rules-test/node_modules/.bin/firebase emulators:exec --only firestore --project demo-kubb "node scripts/firestore-rules-test.cjs"
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { initializeTestEnvironment, assertFails, assertSucceeds } = require('@firebase/rules-unit-testing');
+// The Firestore SDK next to the test library, not the app's own: the test contexts only take that copy's references.
+const { Timestamp, doc, getDoc, setDoc, updateDoc, writeBatch, deleteDoc, collection, getDocs } = require(
+  require.resolve('firebase/firestore', { paths: [path.dirname(require.resolve('@firebase/rules-unit-testing'))] }),
+);
+
+const HOUR = 60 * 60 * 1000;
+
+function newRoom(code, hostUid) {
+  const now = Date.now();
+  return {
+    code,
+    status: 'waiting',
+    hostUid,
+    guestUid: null,
+    createdAt: Timestamp.fromMillis(now),
+    expiresAt: Timestamp.fromMillis(now + 24 * HOUR),
+    version: 1,
+    teams: { host: null, guest: null },
+    ready: { host: false, guest: false },
+    first: 'host',
+    turn: null,
+    board: null,
+    lastMoveSeq: 0,
+    lastSeen: { host: Timestamp.fromMillis(now), guest: null },
+    rematch: { host: false, guest: false },
+    result: null,
+  };
+}
+
+const tests = [];
+const test = (name, fn) => tests.push({ name, fn });
+
+async function main() {
+  const env = await initializeTestEnvironment({
+    projectId: 'demo-kubb',
+    firestore: { rules: fs.readFileSync(path.join(__dirname, '..', 'firestore.rules'), 'utf8') },
+  });
+  const as = (uid) => env.authenticatedContext(uid).firestore();
+  const anon = env.unauthenticatedContext().firestore();
+
+  /** A room ABC234 hosted by `host`, joined by `guest` when asked, in `status`. */
+  async function seed(extra = {}) {
+    await env.clearFirestore();
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'rooms', 'ABC234'), { ...newRoom('ABC234', 'host'), ...extra }));
+  }
+  const room = (db) => doc(db, 'rooms', 'ABC234');
+  const EXPIRES = Timestamp.fromMillis(Date.now() + 24 * HOUR);
+  const playing = { status: 'playing', guestUid: 'guest', turn: 'host', version: 5, expiresAt: EXPIRES };
+  const move = (seq, by) => ({ seq, by, params: { kind: 'baton' }, result: null, createdAt: Timestamp.now(), expiresAt: EXPIRES });
+
+  test('a signed-in user creates a room as host', async () => {
+    await env.clearFirestore();
+    await assertSucceeds(setDoc(room(as('host')), newRoom('ABC234', 'host')));
+  });
+  test('no room without signing in', async () => {
+    await env.clearFirestore();
+    await assertFails(setDoc(room(anon), newRoom('ABC234', 'host')));
+  });
+  test('no room for someone else', async () => {
+    await env.clearFirestore();
+    await assertFails(setDoc(room(as('host')), newRoom('ABC234', 'other')));
+  });
+  test('no room under a code with a look-alike', async () => {
+    await env.clearFirestore();
+    await assertFails(setDoc(doc(as('host'), 'rooms', 'ABC230'), newRoom('ABC230', 'host')));
+  });
+  test('no room over a room that exists', async () => {
+    await seed();
+    await assertFails(setDoc(room(as('x')), newRoom('ABC234', 'x')));
+  });
+  test('a missing room can be looked up (to claim its code)', async () => {
+    await env.clearFirestore();
+    await assertSucceeds(getDoc(room(as('host'))));
+  });
+  test('rooms cannot be listed', async () => {
+    await seed();
+    await assertFails(getDocs(collection(as('host'), 'rooms')));
+  });
+  test('a waiting room is readable by its code', async () => {
+    await seed();
+    await assertSucceeds(getDoc(room(as('stranger'))));
+  });
+  test('a guest joins a waiting room', async () => {
+    await seed();
+    await assertSucceeds(
+      updateDoc(room(as('guest')), { guestUid: 'guest', status: 'teamSelect', version: 2, 'lastSeen.guest': Timestamp.now() }),
+    );
+  });
+  test('joining must not skip the version', async () => {
+    await seed();
+    await assertFails(updateDoc(room(as('guest')), { guestUid: 'guest', status: 'teamSelect', version: 3 }));
+  });
+  test('a joining guest cannot touch the host side', async () => {
+    await seed();
+    await assertFails(
+      updateDoc(room(as('guest')), { guestUid: 'guest', status: 'teamSelect', version: 2, 'lastSeen.host': null }),
+    );
+  });
+  test('an expired room cannot be joined', async () => {
+    await seed({ expiresAt: Timestamp.fromMillis(Date.now() - 1000) });
+    await assertFails(updateDoc(room(as('guest')), { guestUid: 'guest', status: 'teamSelect', version: 2 }));
+  });
+  test('a full room is closed to a third user', async () => {
+    await seed({ status: 'teamSelect', guestUid: 'guest' });
+    await assertFails(getDoc(room(as('third'))));
+    await assertFails(updateDoc(room(as('third')), { guestUid: 'third', version: 2 }));
+    await assertSucceeds(getDoc(room(as('guest'))));
+  });
+  test('each side writes its own squad and ready flag only', async () => {
+    await seed({ status: 'teamSelect', guestUid: 'guest' });
+    await assertSucceeds(updateDoc(room(as('guest')), { 'teams.guest': ['a'], 'ready.guest': true, version: 2 }));
+    await assertFails(updateDoc(room(as('guest')), { 'teams.host': ['a'], version: 3 }));
+    await assertFails(updateDoc(room(as('host')), { 'ready.guest': false, version: 3 }));
+  });
+  test('the host starts once both are ready, the guest cannot', async () => {
+    await seed({ status: 'teamSelect', guestUid: 'guest', ready: { host: true, guest: true } });
+    await assertFails(updateDoc(room(as('guest')), { status: 'playing', turn: 'host', version: 2 }));
+    await assertSucceeds(updateDoc(room(as('host')), { status: 'playing', turn: 'host', version: 2 }));
+  });
+  test('the host cannot start before both are ready', async () => {
+    await seed({ status: 'teamSelect', guestUid: 'guest', ready: { host: true, guest: false } });
+    await assertFails(updateDoc(room(as('host')), { status: 'playing', turn: 'host', version: 2 }));
+  });
+  test('the side to act writes a move and the board together', async () => {
+    await seed(playing);
+    const db = as('host');
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'rooms/ABC234/moves/000001'), move(1, 'host'));
+    batch.update(room(db), { lastMoveSeq: 1, board: { phase: 'settled' }, version: 6 });
+    await assertSucceeds(batch.commit());
+    await assertSucceeds(updateDoc(doc(db, 'rooms/ABC234/moves/000001'), { result: { phase: 'settled' } }));
+    await assertFails(updateDoc(doc(db, 'rooms/ABC234/moves/000001'), { result: { phase: 'aiming' } }));
+    await assertSucceeds(getDoc(doc(as('guest'), 'rooms/ABC234/moves/000001')));
+    await assertFails(getDoc(doc(as('third'), 'rooms/ABC234/moves/000001')));
+  });
+  test('the side waiting cannot write a move or the board', async () => {
+    await seed(playing);
+    const db = as('guest');
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'rooms/ABC234/moves/000001'), move(1, 'guest'));
+    batch.update(room(db), { lastMoveSeq: 1, version: 6 });
+    await assertFails(batch.commit());
+    await assertFails(updateDoc(room(db), { board: { phase: 'settled' }, turn: 'guest', version: 6 }));
+  });
+  test('a move expires with its room', async () => {
+    await seed(playing);
+    const db = as('host');
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'rooms/ABC234/moves/000001'), { ...move(1, 'host'), expiresAt: Timestamp.fromMillis(Date.now() + 1000 * HOUR) });
+    batch.update(room(db), { lastMoveSeq: 1, version: 6 });
+    await assertFails(batch.commit());
+  });
+  test('a move must be numbered one past the last', async () => {
+    await seed(playing);
+    const db = as('host');
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'rooms/ABC234/moves/000002'), move(2, 'host'));
+    batch.update(room(db), { lastMoveSeq: 2, version: 6 });
+    await assertFails(batch.commit());
+  });
+  test('a move cannot be written without moving lastMoveSeq on', async () => {
+    await seed(playing);
+    await assertFails(
+      setDoc(doc(as('host'), 'rooms/ABC234/moves/000001'), move(1, 'host')),
+    );
+  });
+  test('lastMoveSeq cannot move on without its move', async () => {
+    await seed(playing);
+    await assertFails(updateDoc(room(as('host')), { lastMoveSeq: 1, version: 6 }));
+  });
+  test('the side to act passes the turn', async () => {
+    await seed(playing);
+    await assertSucceeds(updateDoc(room(as('host')), { turn: 'guest', version: 6 }));
+    await assertFails(updateDoc(room(as('host')), { turn: 'host', version: 7 }));
+  });
+  test('either player closes the room; no one deletes it', async () => {
+    await seed(playing);
+    await assertFails(deleteDoc(room(as('host'))));
+    await assertSucceeds(updateDoc(room(as('guest')), { status: 'abandoned', turn: null, version: 6 }));
+    await assertFails(updateDoc(room(as('host')), { status: 'playing', version: 7 }));
+  });
+  test('the status cannot jump back', async () => {
+    await seed(playing);
+    await assertFails(updateDoc(room(as('host')), { status: 'waiting', version: 6 }));
+  });
+
+  let failed = 0;
+  for (const { name, fn } of tests) {
+    try {
+      await fn();
+      console.log(`ok   ${name}`);
+    } catch (error) {
+      failed++;
+      console.log(`FAIL ${name}\n     ${error.message}`);
+    }
+  }
+  await env.cleanup();
+  assert.equal(failed, 0, `${failed} of ${tests.length} rules tests failed`);
+  console.log(`${tests.length} rules tests passed`);
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});
