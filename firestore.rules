@@ -5,7 +5,9 @@ rules_version = '2';
 //   - Only the two players read and write their room. A room still waiting for its guest can be read by any signed-in
 //     user who knows its code, so they can join; rooms are never listed, so codes cannot be found by browsing.
 //   - Every room write goes up `version` by one, so two writes from the same state cannot both land.
-//   - Each side writes only its own squad, ready flag, heartbeat and rematch wish.
+//   - Each side writes only its own squad, ready flag, heartbeat and rematch wish. A squad is a full one or null;
+//     ready needs a squad, and changing the squad clears ready (src/online/teamSelect.ts).
+//   - Either player starts the match once both are ready, in the write that makes the second ready or after it.
 //   - Only the side whose turn it is creates a move or writes the board and the turn; a move's seq is the room's
 //     lastMoveSeq + 1, and the two are written together in one batch.
 service cloud.firestore {
@@ -52,6 +54,14 @@ service cloud.firestore {
     function ownHalf(field, seat) {
       return request.resource.data[field][seat == 'host' ? 'guest' : 'host']
         == resource.data[field][seat == 'host' ? 'guest' : 'host'];
+    }
+
+    // A squad in src/online/teamSelect.ts' parseSquad: SQUAD_SIZE characters of the roster (CHARACTER_IDS in
+    // src/game/characters.ts), none twice. teamSelect.test.ts checks this list and size against the game's.
+    function validSquad(s) {
+      return s is list && s.size() == 6 && s.toSet().size() == 6
+        && s.hasOnly(['papa', 'mama', 'kid', 'viking', 'lumberjack', 'robot', 'witch', 'chef', 'rabbit', 'slugger',
+          'angel', 'macho', 'doctor', 'ninja', 'alien']);
     }
 
     function validNewRoom(d) {
@@ -107,7 +117,7 @@ service cloud.firestore {
       function playerUpdate(seat) {
         return seat != null
           && !changed().hasAny(['guestUid'])
-          && (leaving() || ownSide(seat) || hostControl(seat) || turnWrite(seat));
+          && (leaving() || ownSide(seat) || startMatch(seat) || hostControl(seat) || turnWrite(seat));
       }
 
       // Either player may close the room.
@@ -122,21 +132,42 @@ service cloud.firestore {
           && changed().hasOnly(['teams', 'ready', 'lastSeen', 'rematch', 'version'])
           && ownHalf('teams', seat) && ownHalf('ready', seat)
           && ownHalf('lastSeen', seat) && ownHalf('rematch', seat)
-          && (resource.data.status == 'teamSelect' || !changed().hasAny(['teams', 'ready']));
+          && (resource.data.status == 'teamSelect' || !changed().hasAny(['teams', 'ready']))
+          && ownPick(seat);
       }
 
-      // The host starts a match once both sides are ready, and starts a rematch once both want one.
+      // In team select a side's squad is a full one or null while it edits; it is ready only with a squad, and a
+      // changed squad is never ready, so the other side never sees ready on a squad it has not seen.
+      function ownPick(seat) {
+        let before = resource.data;
+        let after = request.resource.data;
+        return !changed().hasAny(['teams', 'ready'])
+          || (
+            (after.teams[seat] == null || validSquad(after.teams[seat]))
+            && after.ready[seat] is bool
+            && (after.ready[seat] == false || validSquad(after.teams[seat]))
+            && (after.teams[seat] == before.teams[seat] || after.ready[seat] == false)
+          );
+      }
+
+      // Either side starts the match once both are ready with full squads: in the write that makes it ready itself,
+      // or after both are. The squads stay as they are, and the first seat throws first.
+      function startMatch(seat) {
+        let after = request.resource.data;
+        return resource.data.status == 'teamSelect' && after.status == 'playing'
+          && changed().hasOnly(['status', 'turn', 'ready', 'version'])
+          && ownHalf('ready', seat)
+          && after.ready.host == true && after.ready.guest == true
+          && validSquad(after.teams.host) && validSquad(after.teams.guest)
+          && after.turn == after.first;
+      }
+
+      // The host starts a rematch once both want one.
       function hostControl(seat) {
         return seat == 'host'
-          && (
-            (resource.data.status == 'teamSelect' && request.resource.data.status == 'playing'
-              && resource.data.ready.host == true && resource.data.ready.guest == true
-              && isSeat(request.resource.data.turn)
-              && request.resource.data.turn == request.resource.data.first)
-            || (resource.data.status == 'finished' && request.resource.data.status == 'teamSelect'
-              && resource.data.rematch.host == true && resource.data.rematch.guest == true
-              && request.resource.data.turn == null)
-          )
+          && resource.data.status == 'finished' && request.resource.data.status == 'teamSelect'
+          && resource.data.rematch.host == true && resource.data.rematch.guest == true
+          && request.resource.data.turn == null
           && changed().hasOnly(['status', 'first', 'turn', 'board', 'ready', 'rematch', 'result', 'version']);
       }
 

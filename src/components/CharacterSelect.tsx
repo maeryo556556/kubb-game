@@ -90,6 +90,8 @@ interface Props {
   initial: Record<Team, Squad> | null;
   onDone: (squads: Record<Team, Squad>) => void;
   onBack: () => void;
+  /** What the last picker's confirm button says; the lineup comes next unless told otherwise. */
+  doneLabel?: string;
 }
 
 /**
@@ -99,7 +101,7 @@ interface Props {
  * the card at the bottom, their model on the left and their ratings on the right, and nobody while none is; filled
  * by おまかせ, the card shows the last member (issue #172).
  */
-export function CharacterSelect({ pickers, teamName, teamColor, initial, onDone, onBack }: Props) {
+export function CharacterSelect({ pickers, teamName, teamColor, initial, onDone, onBack, doneLabel = 'メンバー確認へ' }: Props) {
   /** Squads of the teams that have finished picking, in `pickers` order. */
   const [done, setDone] = useState<Squad[]>(() => (initial ? pickers.slice(0, -1).map((t) => initial[t]) : []));
   const [squad, setSquad] = useState<CharacterId[]>(() => (initial ? [...initial[pickers[pickers.length - 1]]] : []));
@@ -170,7 +172,7 @@ export function CharacterSelect({ pickers, teamName, teamColor, initial, onDone,
         </Pressable>
         {full ? (
           <Pressable style={[styles.button, { backgroundColor: color }]} onPress={confirm}>
-            <Text style={styles.buttonText}>{done.length + 1 < pickers.length ? '決定' : 'メンバー確認へ'}</Text>
+            <Text style={styles.buttonText}>{done.length + 1 < pickers.length ? '決定' : doneLabel}</Text>
           </Pressable>
         ) : (
           <Pressable style={styles.button} onPress={autoFill}>
