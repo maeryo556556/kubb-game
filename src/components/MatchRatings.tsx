@@ -1,6 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 
 import { Text } from './AppText';
+import { CharacterIcon } from './CharacterIcon';
 import { CHARACTERS, Character, Squad } from '../game/characters';
 import { Team } from '../game/court';
 import { MemberRef, lineup, sameMember } from '../game/formation';
@@ -10,25 +11,14 @@ import { Pressable } from './TapPressable';
 
 const TEAMS: readonly Team[] = [0, 1];
 const WOOD = '#d9b77a';
-/** Diameter of a member's icon on the card, pixels; the touch area reaches further through hitSlop. */
-const ICON = 22;
+/**
+ * Diameter of a member's face on the card, pixels; the touch area reaches further through hitSlop. The faces in the HUD
+ * chip and the card's header are as tall as the text beside them, so neither row grows (issue #281).
+ */
+const ICON = 26;
+const CHIP_ICON = 22;
+const HEADER_ICON = 22;
 const CARD_WIDTH = 248;
-
-/** A character as a round chip of their colors: their clothes, ringed in their headwear's color. */
-export function MemberSwatch({ character, size }: { character: Character; size: number }) {
-  return (
-    <View
-      style={{
-        width: size,
-        height: size,
-        borderRadius: size / 2,
-        borderWidth: Math.max(2, size / 5),
-        backgroundColor: character.colors.body,
-        borderColor: character.colors.headwear,
-      }}
-    />
-  );
-}
 
 /** Three rising bars: the sign on the thrower's HUD chip that it opens their ratings. */
 function RatingsGlyph() {
@@ -65,7 +55,7 @@ export function ThrowerChip({
       accessibilityState={{ expanded: open }}
       testID="thrower-chip"
     >
-      <MemberSwatch character={character} size={14} />
+      <CharacterIcon id={character.id} size={CHIP_ICON} />
       <Text style={styles.chipName} numberOfLines={1}>
         {character.name}
       </Text>
@@ -98,7 +88,7 @@ export function MatchRatings({ teams, teamName, teamColor, shown, thrower, onPic
   return (
     <View style={styles.card} testID="match-ratings">
       <View style={styles.header}>
-        <MemberSwatch character={character} size={16} />
+        <CharacterIcon id={character.id} size={HEADER_ICON} />
         <Text style={[styles.name, { color }]} numberOfLines={1}>
           {character.name}
         </Text>
@@ -132,7 +122,7 @@ export function MatchRatings({ teams, teamName, teamColor, shown, thrower, onPic
                   accessibilityLabel={`${teamName[team]} ${order}番手 ${c.name}`}
                   accessibilityState={{ selected }}
                 >
-                  <MemberSwatch character={c} size={ICON - 8} />
+                  <CharacterIcon id={c.id} size={ICON} />
                   {inkaster && <InkastMark style={styles.inkast} />}
                   {sameMember(at, thrower) && <View style={styles.baton} />}
                 </Pressable>
@@ -150,10 +140,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    paddingLeft: 5,
+    paddingLeft: 0,
     paddingRight: 6,
-    paddingVertical: 2,
-    borderRadius: 10,
+    borderRadius: CHIP_ICON / 2,
     backgroundColor: 'rgba(255,255,255,0.12)',
     cursor: 'pointer',
   },
@@ -168,18 +157,18 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(255,255,255,0.18)',
     paddingHorizontal: 10,
-    paddingVertical: 8,
-    gap: 6,
+    paddingVertical: 6,
+    gap: 4,
   },
   header: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   name: { fontSize: 14, flex: 1 },
   close: { width: 18, height: 18, alignItems: 'center', justifyContent: 'center' },
   cross: { position: 'absolute', width: 14, height: 2, borderRadius: 1, backgroundColor: 'rgba(255,255,255,0.8)' },
   rosters: {
-    gap: 4,
+    gap: 2,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: 'rgba(255,255,255,0.18)',
-    paddingTop: 6,
+    paddingTop: 4,
   },
   roster: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   teamDot: { width: 8, height: 8, borderRadius: 4, marginRight: 2 },
@@ -189,8 +178,6 @@ const styles = StyleSheet.create({
     borderRadius: (ICON + 4) / 2,
     borderWidth: 2,
     borderColor: 'transparent',
-    // A faint disc behind each icon, so members dressed in dark colors still show on the dark card.
-    backgroundColor: 'rgba(255,255,255,0.22)',
     alignItems: 'center',
     justifyContent: 'center',
   },

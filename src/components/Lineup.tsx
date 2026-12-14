@@ -1,7 +1,7 @@
-import { Image, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { Text } from './AppText';
-import { characterPicture } from './characterPictures';
+import { CharacterIcon } from './CharacterIcon';
 import { CHARACTERS, Squad } from '../game/characters';
 import { lineup } from '../game/formation';
 import { Team } from '../game/rules';
@@ -11,6 +11,8 @@ import { InkastMark } from './HudIcons';
 import { Pressable } from './TapPressable';
 
 const TEAMS: readonly Team[] = [0, 1];
+/** Diameter of a member's face, ring included, pixels (issue #281). */
+const MEMBER_ICON = 30;
 /** Team 0 always throws first. */
 const ORDER_NAME: Record<Team, string> = { 0: '先手', 1: '後手' };
 
@@ -57,7 +59,7 @@ export function Lineup({ squads, teamName, teamColor, stage, onStart, onBack }: 
                   accessibilityLabel={`${teamName[team]} ${order}番手 ${c.name}${inkaster ? ' インカスト担当' : ''}`}
                 >
                   <Text style={[styles.number, { backgroundColor: teamColor[team] }]}>{order}</Text>
-                  <Image source={characterPicture(c.id)} style={[styles.swatch, { borderColor: c.colors.headwear }]} resizeMode="cover" />
+                  <CharacterIcon id={c.id} size={MEMBER_ICON} ring={{ color: c.colors.headwear, width: 2 }} />
                   <Text style={styles.name} numberOfLines={1}>
                     {c.name}
                   </Text>
@@ -89,9 +91,9 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(20,20,20,0.85)',
     borderRadius: 16,
     paddingHorizontal: 16,
-    paddingVertical: 18,
+    paddingVertical: 12,
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
     maxWidth: 380,
   },
   title: { color: '#fff', fontSize: 22 },
@@ -99,19 +101,18 @@ const styles = StyleSheet.create({
   place: { flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '100%' },
   placeName: { flexShrink: 1 },
   teams: { flexDirection: 'row', gap: 10, alignSelf: 'stretch' },
-  team: { flex: 1, gap: 4, padding: 8, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.06)' },
+  team: { flex: 1, gap: 2, padding: 8, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.06)' },
   header: {
     flexDirection: 'row',
     alignItems: 'baseline',
     justifyContent: 'space-between',
     gap: 4,
-    paddingBottom: 4,
-    marginBottom: 2,
+    paddingBottom: 2,
     borderBottomWidth: 2,
   },
   teamName: { fontSize: 15, flexShrink: 1 },
   orderName: { color: 'rgba(255,255,255,0.72)', fontSize: 11 },
-  member: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 24 },
+  member: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: MEMBER_ICON },
   number: {
     color: '#fff',
     fontSize: 11,
@@ -122,7 +123,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     textAlign: 'center',
   },
-  swatch: { width: 16, height: 16, borderRadius: 8, borderWidth: 3 },
   name: { color: '#fff', fontSize: 12, flexShrink: 1 },
   mark: { marginLeft: 'auto' },
   legend: { flexDirection: 'row', alignItems: 'center', gap: 6 },

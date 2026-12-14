@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { Image, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { rankCharacters, type RankingKey } from '../game/ranking';
 import { RATING_KEYS, RATING_NAME } from '../game/stats';
 import { Text } from './AppText';
-import { characterPicture } from './characterPictures';
+import { CharacterIcon } from './CharacterIcon';
 
 const TABS: { key: RankingKey; label: string }[] = [
   { key: 'total', label: '合計' },
@@ -37,7 +37,7 @@ export function StatRanking({ visible, onClose }: { visible: boolean; onClose: (
             {ranked.map(({ character, value, rank }) => (
               <View key={character.id} style={styles.row}>
                 <Text style={styles.rank}>{rank}</Text>
-                <Image source={characterPicture(character.id)} style={styles.icon} resizeMode="cover" />
+                <CharacterIcon id={character.id} size={40} />
                 <Text style={styles.name}>{character.name}</Text>
                 <View style={styles.barTrack}>
                   <View style={[styles.bar, { width: `${(value / max) * 100}%` }]} />
@@ -67,7 +67,6 @@ const styles = StyleSheet.create({
   list: { flexGrow: 0 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
   rank: { color: '#f5c542', fontSize: 15, width: 24, textAlign: 'right' },
-  icon: { width: 34, height: 34, borderRadius: 17 },
   name: { color: '#fff', fontSize: 14, width: 86 },
   barTrack: { flex: 1, height: 8, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.15)', overflow: 'hidden' },
   bar: { height: '100%', borderRadius: 4, backgroundColor: '#7ec8e3' },
