@@ -16,16 +16,13 @@ export function seeded(seed: number): () => number {
 }
 
 const DT = 1 / 60;
-/**
- * Longer than any throw can take to settle. KubbWorld gives up 6 s of simulated time after the throw
- * lands; a slow device that manages one 1/450 s substep per frame needs 450 frames per simulated second.
- */
+/** Longer than any throw can take to settle: KubbWorld judges it after 12 s of frames at the latest. */
 const MAX_STEPS_PER_THROW = 450 * 10;
 
-/** Steps the physics until the throw in flight comes to rest, as the UI's frame loop does. */
-export function runToRest(match: Match): void {
+/** Steps the physics in `dt` s frames until the throw in flight comes to rest, as the UI's frame loop does. */
+export function runToRest(match: Match, dt = DT): void {
   for (let i = 0; i < MAX_STEPS_PER_THROW; i++) {
-    if (match.world.step(DT)) {
+    if (match.world.step(dt)) {
       match.settle();
       return;
     }
@@ -41,13 +38,14 @@ export interface MatchLog {
 }
 
 /**
- * Plays a whole match with the CPU on both sides, driving `Match` exactly as the UI does.
+ * Plays a whole match with the CPU on both sides, driving `Match` exactly as the UI does, in `dt` s frames.
  * `onSettle` sees the match after every throw comes to rest, with what was thrown.
  */
 export function playCpuMatch(
   seed: number,
   onSettle: (match: Match, thrown: { kind: 'inkast' | 'baton'; id: string | undefined }) => void = () => {},
   maxTurns = 80,
+  dt = DT,
 ): { match: Match; log: MatchLog } {
   const random = seeded(seed);
   const match = new Match();
@@ -61,7 +59,7 @@ export function playCpuMatch(
         match.world.standAt(aim.x);
         match.throw(aim);
         log.throws += 1;
-        runToRest(match);
+        runToRest(match, dt);
         onSettle(match, thrown);
         if (match.inkastTry === 2 && match.phase === 'aiming') log.inkastRetries += 1;
         if (match.notice) log.notices.push(match.notice);

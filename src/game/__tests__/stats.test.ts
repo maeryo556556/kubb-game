@@ -1,6 +1,6 @@
 // Issue #87: every character's ratings, and what each rating does to a throw. Unit tests pin the factors;
 // physics tests throw real batons and kubbs to show each rating changes what happens on the court.
-import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { describe, expect, test } from '@jest/globals';
 import * as CANNON from 'cannon-es';
 
 import { CHARACTERS, CHARACTER_IDS } from '../characters';
@@ -28,15 +28,6 @@ import {
   throwSpread,
 } from '../stats';
 import { baseKubbHitRate, everyone, runToRest, seeded } from './headless';
-
-/** Freezes cannon-es's clock so it never drops substeps: the same throw plays out the same on any machine. */
-beforeEach(() => {
-  jest.spyOn(performance, 'now').mockReturnValue(0);
-});
-
-afterEach(() => {
-  jest.restoreAllMocks();
-});
 
 const DEG = Math.PI / 180;
 const rated = (changes: Partial<Stats>): Stats => ({ ...STANDARD_STATS, ...changes });

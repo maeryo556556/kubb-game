@@ -1,5 +1,5 @@
 // Issue #99: the physics reports what should be heard, and the app plays a sound for each.
-import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
+import { expect, test } from '@jest/globals';
 
 import { INITIAL_AIM } from '../court';
 import { aimAtKubb } from '../cpu';
@@ -7,15 +7,6 @@ import { SoundEvent } from '../KubbWorld';
 import { Match } from '../Match';
 import { batonsForTurn, endTurn, newMatch, resolveBaton } from '../rules';
 import { runToRest } from './headless';
-
-/** Freezes cannon-es's clock so it never drops substeps: the same throw plays out the same on any machine. */
-beforeEach(() => {
-  jest.spyOn(performance, 'now').mockReturnValue(0);
-});
-
-afterEach(() => {
-  jest.restoreAllMocks();
-});
 
 /** Plays one throw by `throwIt` to rest and returns the sounds it made, in order. */
 function heard(match: Match, throwIt: () => void): SoundEvent[] {

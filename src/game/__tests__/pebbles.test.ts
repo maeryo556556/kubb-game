@@ -1,5 +1,5 @@
 // Issue #103: 0 to 2 pebbles strewn on the court for each match, fixed in place, that turn a baton or kubb aside.
-import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { describe, expect, test } from '@jest/globals';
 import * as CANNON from 'cannon-es';
 
 import { Aim, COURT, PIECES } from '../court';
@@ -43,13 +43,6 @@ describe('scatterPebbles', () => {
 });
 
 describe('pebbles in the physics', () => {
-  // A frozen clock: cannon-es then never drops a substep, so the same throw plays the same on any machine.
-  beforeEach(() => {
-    jest.spyOn(performance, 'now').mockReturnValue(0);
-  });
-  afterEach(() => {
-    jest.restoreAllMocks();
-  });
 
   const DT = 1 / 60;
 

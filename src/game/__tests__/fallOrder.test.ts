@@ -1,6 +1,6 @@
 // Issue #80: a baseline kubb felled by the same baton just after the last field kubb stays down. The
 // order comes from the physics: KubbWorld notes the step each kubb goes down on.
-import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { describe, expect, test } from '@jest/globals';
 import * as CANNON from 'cannon-es';
 
 import { INITIAL_AIM, PIECES } from '../court';
@@ -8,15 +8,6 @@ import { aimAtKubb } from '../cpu';
 import { Match } from '../Match';
 import { countIn, newMatch } from '../rules';
 import { runToRest } from './headless';
-
-/** Freezes cannon-es's clock so it never drops substeps: the same throw plays out the same on any machine. */
-beforeEach(() => {
-  jest.spyOn(performance, 'now').mockReturnValue(0);
-});
-
-afterEach(() => {
-  jest.restoreAllMocks();
-});
 
 const tip = (m: Match, id: string) =>
   m.world.piece(id).body.quaternion.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), Math.PI / 2);

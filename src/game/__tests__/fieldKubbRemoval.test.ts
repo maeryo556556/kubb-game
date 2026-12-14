@@ -1,6 +1,6 @@
 // Issue #244: a field kubb leaves the field the moment it goes down, out of the physics and out of sight, and still
 // counts as felled exactly as one lying on the grass did. Base kubbs and the king stay where they fall.
-import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { describe, expect, test } from '@jest/globals';
 import * as CANNON from 'cannon-es';
 
 import { INITIAL_AIM } from '../court';
@@ -8,15 +8,6 @@ import { aimAtKubb } from '../cpu';
 import { Match } from '../Match';
 import { countIn, newMatch } from '../rules';
 import { runToRest } from './headless';
-
-/** Freezes cannon-es's clock so it never drops substeps: the same throw plays out the same on any machine. */
-beforeEach(() => {
-  jest.spyOn(performance, 'now').mockReturnValue(0);
-});
-
-afterEach(() => {
-  jest.restoreAllMocks();
-});
 
 /** A baton that drops just past the throwing line, far from every kubb and the king. */
 const SHORT = { ...INITIAL_AIM, power: 0.05 };
@@ -90,6 +81,9 @@ describe('a felled field kubb leaves the field at once (issue #244)', () => {
     expect(wentDown).toBe(true);
     expect(sawLying).toBe(true);
     expect(m.rules.down).toContain('a0');
+    // Judging does not wait for it to sink (issue #282): it goes on sinking while the next throw is aimed.
+    m.nextThrow();
+    for (let i = 0; i < 180; i++) m.world.step(1 / 60);
     expect(cleared(m, 'a0')).toBe(true);
   });
 

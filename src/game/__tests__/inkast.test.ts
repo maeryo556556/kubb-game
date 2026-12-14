@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { describe, expect, test } from '@jest/globals';
 import * as CANNON from 'cannon-es';
 
 import { Aim, HOLD, KUBB_SIZE } from '../court';
@@ -9,19 +9,6 @@ import { GROUNDS, GroundId } from '../stages';
 const DT = 1 / 60;
 const DEG = Math.PI / 180;
 const UP = new CANNON.Vec3(0, 1, 0);
-
-/**
- * Freezes cannon-es's clock. `World.step` stops catching up on substeps once one takes longer than a substep by
- * `performance.now()`, which moves the frames this file samples landings and rests at, so on a busy CI runner the same
- * throw could land and roll differently (issue #119). Frozen, it plays out the same on any machine.
- */
-beforeEach(() => {
-  jest.spyOn(performance, 'now').mockReturnValue(0);
-});
-
-afterEach(() => {
-  jest.restoreAllMocks();
-});
 
 /** Team 0 fells b0 with its first baton and misses with the rest: team 1 has b0 to throw in. */
 function inkastMatch(ground: GroundId = 'grass'): Match {
