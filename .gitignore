@@ -45,3 +45,7 @@ scripts/out/
 
 # Python bytecode (tools/blender)
 __pycache__/
+
+# Firebase emulator logs (scripts/firestore-rules-test.cjs)
+firestore-debug.log
+firebase-debug.log

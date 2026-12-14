@@ -1,0 +1,195 @@
+rules_version = '2';
+
+// Online play (issue #283). The shape of the documents is src/online/room.ts; docs/online-setup.md says how to
+// deploy this file. In short:
+//   - Only the two players read and write their room. A room still waiting for its guest can be read by any signed-in
+//     user who knows its code, so they can join; rooms are never listed, so codes cannot be found by browsing.
+//   - Every room write goes up `version` by one, so two writes from the same state cannot both land.
+//   - Each side writes only its own squad, ready flag, heartbeat and rematch wish.
+//   - Only the side whose turn it is creates a move or writes the board and the turn; a move's seq is the room's
+//     lastMoveSeq + 1, and the two are written together in one batch.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function seatIn(room) {
+      return !signedIn() ? null
+        : request.auth.uid == room.hostUid ? 'host'
+        : request.auth.uid == room.guestUid ? 'guest'
+        : null;
+    }
+
+    function isSeat(v) {
+      return v == 'host' || v == 'guest';
+    }
+
+    function bySeat(m) {
+      return m is map && m.keys().hasOnly(['host', 'guest']) && m.keys().hasAll(['host', 'guest']);
+    }
+
+    function changed() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    function nextVersion() {
+      return request.resource.data.version == resource.data.version + 1;
+    }
+
+    // The status may only move along waiting → teamSelect → playing → finished → teamSelect …, or to abandoned.
+    function statusStep(from, to) {
+      return from == to
+        || to == 'abandoned'
+        || (from == 'waiting' && to == 'teamSelect')
+        || (from == 'teamSelect' && to == 'playing')
+        || (from == 'playing' && to == 'finished')
+        || (from == 'finished' && to == 'teamSelect');
+    }
+
+    // Only `seat`'s half of a per-seat map changed.
+    function ownHalf(field, seat) {
+      return request.resource.data[field][seat == 'host' ? 'guest' : 'host']
+        == resource.data[field][seat == 'host' ? 'guest' : 'host'];
+    }
+
+    function validNewRoom(d) {
+      return d.keys().hasOnly(['code', 'status', 'hostUid', 'guestUid', 'createdAt', 'expiresAt', 'version',
+          'teams', 'ready', 'first', 'turn', 'board', 'lastMoveSeq', 'lastSeen', 'rematch', 'result'])
+        && d.code is string && d.code.matches('^[2-9A-HJKMNP-Z]{6}$')
+        && d.status == 'waiting'
+        && d.hostUid == request.auth.uid
+        && d.guestUid == null
+        && d.createdAt is timestamp
+        && d.expiresAt is timestamp
+        && d.expiresAt > request.time
+        && d.expiresAt <= request.time + duration.value(25, 'h')
+        && d.version == 1
+        && bySeat(d.teams) && bySeat(d.ready) && bySeat(d.lastSeen) && bySeat(d.rematch)
+        && isSeat(d.first)
+        && d.turn == null
+        && d.board == null
+        && d.lastMoveSeq == 0
+        && d.result == null;
+    }
+
+    match /rooms/{code} {
+      allow get: if signedIn() && (
+        resource == null
+        || seatIn(resource.data) != null
+        || (resource.data.status == 'waiting' && resource.data.guestUid == null)
+      );
+      allow list: if false;
+
+      allow create: if signedIn() && code == request.resource.data.code && validNewRoom(request.resource.data);
+
+      // Anyone may only ever change the room by one version, along a legal status step, and never touch who
+      // sits where (bar the guest taking the empty seat) or when the room was made and dies.
+      allow update: if signedIn() && nextVersion()
+        && statusStep(resource.data.status, request.resource.data.status)
+        && !changed().hasAny(['code', 'hostUid', 'createdAt', 'expiresAt'])
+        && (joining() || playerUpdate(seatIn(resource.data)));
+
+      allow delete: if false;
+
+      // The guest takes the empty seat of a waiting room, and nothing else.
+      function joining() {
+        return resource.data.status == 'waiting'
+          && resource.data.guestUid == null
+          && request.resource.data.guestUid == request.auth.uid
+          && request.resource.data.status == 'teamSelect'
+          && request.time < resource.data.expiresAt
+          && changed().hasOnly(['guestUid', 'status', 'version', 'lastSeen'])
+          && ownHalf('lastSeen', 'guest');
+      }
+
+      function playerUpdate(seat) {
+        return seat != null
+          && !changed().hasAny(['guestUid'])
+          && (leaving() || ownSide(seat) || hostControl(seat) || turnWrite(seat));
+      }
+
+      // Either player may close the room.
+      function leaving() {
+        return request.resource.data.status == 'abandoned'
+          && changed().hasOnly(['status', 'turn', 'version']);
+      }
+
+      // Squad, ready flag, heartbeat and rematch wish: each side its own half only.
+      function ownSide(seat) {
+        return resource.data.status != 'abandoned'
+          && changed().hasOnly(['teams', 'ready', 'lastSeen', 'rematch', 'version'])
+          && ownHalf('teams', seat) && ownHalf('ready', seat)
+          && ownHalf('lastSeen', seat) && ownHalf('rematch', seat)
+          && (resource.data.status == 'teamSelect' || !changed().hasAny(['teams', 'ready']));
+      }
+
+      // The host starts a match once both sides are ready, and starts a rematch once both want one.
+      function hostControl(seat) {
+        return seat == 'host'
+          && (
+            (resource.data.status == 'teamSelect' && request.resource.data.status == 'playing'
+              && resource.data.ready.host == true && resource.data.ready.guest == true
+              && isSeat(request.resource.data.turn)
+              && request.resource.data.turn == request.resource.data.first)
+            || (resource.data.status == 'finished' && request.resource.data.status == 'teamSelect'
+              && resource.data.rematch.host == true && resource.data.rematch.guest == true
+              && request.resource.data.turn == null)
+          )
+          && changed().hasOnly(['status', 'first', 'turn', 'board', 'ready', 'rematch', 'result', 'version']);
+      }
+
+      // The side to act writes the board, passes the turn, finishes the match, and moves lastMoveSeq on by one
+      // only together with the move it numbers.
+      function turnWrite(seat) {
+        return resource.data.status == 'playing'
+          && resource.data.turn == seat
+          && changed().hasOnly(['board', 'turn', 'lastMoveSeq', 'status', 'result', 'version'])
+          && (request.resource.data.status == 'playing' || request.resource.data.status == 'finished')
+          && (request.resource.data.status == 'finished' || isSeat(request.resource.data.turn))
+          && (
+            request.resource.data.lastMoveSeq == resource.data.lastMoveSeq
+            || (request.resource.data.lastMoveSeq == resource.data.lastMoveSeq + 1
+              && existsAfter(/databases/$(database)/documents/rooms/$(code)/moves/$(movePath(request.resource.data.lastMoveSeq))))
+          );
+      }
+
+      // moveId in room.ts: the seq zero-padded to six digits.
+      function movePath(seq) {
+        return ('000000' + string(seq))[string(seq).size():];
+      }
+
+      match /moves/{moveId} {
+        function room() {
+          return get(/databases/$(database)/documents/rooms/$(code)).data;
+        }
+        function roomAfter() {
+          return getAfter(/databases/$(database)/documents/rooms/$(code)).data;
+        }
+
+        allow read: if seatIn(room()) != null;
+
+        // The side to act numbers its move one past the last, in the same batch that moves lastMoveSeq on.
+        allow create: if room().status == 'playing'
+          && seatIn(room()) == room().turn
+          && request.resource.data.by == room().turn
+          && request.resource.data.seq == room().lastMoveSeq + 1
+          && moveId == movePath(request.resource.data.seq)
+          && roomAfter().lastMoveSeq == request.resource.data.seq
+          && request.resource.data.keys().hasOnly(['seq', 'by', 'params', 'result', 'createdAt', 'expiresAt'])
+          && request.resource.data.params is map
+          && request.resource.data.createdAt is timestamp
+          && request.resource.data.expiresAt == room().expiresAt;
+
+        // Its author fills in the settled board, once.
+        allow update: if seatIn(room()) == resource.data.by
+          && resource.data.result == null
+          && request.resource.data.result is map
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['result']);
+
+        allow delete: if false;
+      }
+    }
+  }
+}
