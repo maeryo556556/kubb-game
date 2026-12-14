@@ -21,6 +21,11 @@ import { DEFAULT_STAGE, GROUNDS, Ground, RollModel, STAGES } from './stages';
 import { STANDARD_STATS, Stats, deflectionFactor, hitFactor, inkastBite, inkastRollFactor } from './stats';
 
 const FIXED_STEP = 1 / 450; // Small step so a 22 m/s baton (THROW.maxSpeed) cannot tunnel through a 7 cm kubb.
+/**
+ * The most substeps one frame runs; time beyond them is dropped. `step` counts its substeps itself (issue #282):
+ * cannon-es's own catch-up also gives up once a frame's substeps take longer than one substep lasts, 2.2 ms of wall
+ * time, which a phone spends on one or two of them, so the physics ran at a fraction of real time there.
+ */
 const MAX_SUBSTEPS = 20;
 /** Below these speeds (m/s, rad/s) a body counts as at rest. */
 const SETTLE_SPEED = 0.15;
@@ -31,7 +36,7 @@ const SETTLE_HOLD = 0.4;
 const FLIGHT_TIMEOUT = 6;
 /**
  * Frame seconds after which a throw is judged however little of it has been simulated (issue #279). On a device too
- * slow to keep up, cannon-es drops substeps and simulated time falls behind, so `FLIGHT_TIMEOUT` alone could keep the
+ * slow to keep up, MAX_SUBSTEPS drops substeps and simulated time falls behind, so `FLIGHT_TIMEOUT` alone could keep the
  * match waiting much longer than 6 s. Twice that, it only ever cuts in where the physics runs at under half speed.
  */
 const FRAME_TIMEOUT = FLIGHT_TIMEOUT * 2;
@@ -166,10 +171,12 @@ export class KubbWorld {
   private held: CANNON.Body;
   private throwState: ThrowState = 'holding';
   /**
-   * Simulated seconds, not frame seconds: on a slow device cannon-es drops substeps, so the physics
+   * Simulated seconds, not frame seconds: on a device too slow for MAX_SUBSTEPS to keep up, the physics
    * runs slower than the frames. Timing the throw in frames would judge it before the pieces stop.
    */
   private simTime = 0;
+  /** Frame seconds handed to `step` not simulated yet: less than one substep, unless MAX_SUBSTEPS cut a frame short. */
+  private unsimulated = 0;
   private flightTime = 0;
   /** Frame seconds since the throw left the hand, as `step` was given them. */
   private frameTime = 0;
@@ -300,7 +307,7 @@ export class KubbWorld {
 
   private emit(sound: WorldSound, strength: number): void {
     const e = { sound, strength: Math.min(1, Math.max(0, strength)) };
-    for (const l of this.soundListeners) l(e);
+    for (const l of this.soundListeners) tell(l, e);
   }
 
   /** Calls `listener` with every impact of a baton throw from now on; returns a function that stops it. */
@@ -310,7 +317,7 @@ export class KubbWorld {
   }
 
   private emitImpact(e: Impact): void {
-    for (const l of this.impactListeners) l(e);
+    for (const l of this.impactListeners) tell(l, e);
   }
 
   /** The baton in flight touching a piece for the first time this throw, where the two met. */
@@ -700,19 +707,35 @@ export class KubbWorld {
   /** Advances the simulation. Returns true on the frame the thrown baton or kubb comes to rest. */
   step(dt: number): boolean {
     const before = this.simTime;
-    this.world.step(FIXED_STEP, dt, MAX_SUBSTEPS);
+    this.simulate(dt);
+    const simulated = this.simTime - before;
+    // Felled field kubbs sink away whether or not a throw is in the air: judging never waits for them (issue #282).
+    this.advanceClearing(simulated);
     if (this.throwState !== 'flying') return false;
 
-    const simulated = this.simTime - before;
-    this.advanceClearing(simulated);
     this.flightTime += simulated;
     this.frameTime += dt;
-    // A kubb hit, or left leaning, may still be toppling after the throw stops: wait for it to stand or lie.
-    const still = atRest(this.held) && this.clearing.size === 0 && this.onField().every((p) => atRest(p.body));
+    // A kubb hit, or left leaning, may still be toppling after the throw stops: wait for it to stand or lie. A felled
+    // field kubb already counts as down however it lies, and touches nothing but the ground: it is not waited for.
+    const still =
+      atRest(this.held) && this.onField().every((p) => this.felledOff.has(p.spec.id) || atRest(p.body));
     this.stillTime = still ? this.stillTime + simulated : 0;
     return this.settleIf(
       this.stillTime >= SETTLE_HOLD || this.flightTime >= FLIGHT_TIMEOUT || this.frameTime >= FRAME_TIMEOUT,
     );
+  }
+
+  /** Runs as many fixed substeps as `dt` frame seconds hold, up to MAX_SUBSTEPS, carrying the remainder over. */
+  private simulate(dt: number): void {
+    this.unsimulated += dt;
+    let substeps = 0;
+    while (this.unsimulated >= FIXED_STEP && substeps < MAX_SUBSTEPS) {
+      this.world.step(FIXED_STEP);
+      this.unsimulated -= FIXED_STEP;
+      substeps += 1;
+    }
+    // A frame too long to catch up on is let go, so a slow frame never makes the next ones slower still.
+    if (substeps === MAX_SUBSTEPS) this.unsimulated %= FIXED_STEP;
   }
 
   /**
@@ -952,6 +975,19 @@ export class KubbWorld {
       body.material = this.wood;
       body.angularDamping = PIECE_ANGULAR_DAMPING;
     }
+  }
+}
+
+/**
+ * Hands `event` to `listener`. A listener that fails is reported and passed over (issue #282): what only shows or
+ * sounds the physics must never stop it. Thrown out of a physics step, the step would stop short every frame, and
+ * the throw would never be judged.
+ */
+function tell<E>(listener: (event: E) => void, event: E): void {
+  try {
+    listener(event);
+  } catch (error) {
+    console.error(error);
   }
 }
 

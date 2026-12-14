@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, jest, test } from '@jest/globals';
+import { describe, expect, test } from '@jest/globals';
 import * as CANNON from 'cannon-es';
 
 import { BATONS_PER_TURN, INITIAL_AIM, PLAYER_BASELINE_Z, PLAYER_SPREAD } from '../court';
@@ -29,10 +29,6 @@ function throwWith(m: Match, effect: () => void = () => {}): void {
   effect();
   m.settle();
 }
-
-afterEach(() => {
-  jest.restoreAllMocks();
-});
 
 describe('each lesson', () => {
   test.each(LESSONS.map((l) => [l.title, l] as const))('%s starts with the player to aim, not yet cleared', (_, l) => {
@@ -76,7 +72,6 @@ describe('the first lessons are easy (issue #241)', () => {
 
   // A throw aimed at a kubb, scattered with the lesson's spread, fells one at the first try nearly every time.
   test('the first throw of the first lesson almost always fells a kubb', () => {
-    jest.spyOn(performance, 'now').mockReturnValue(0);
     const l = LESSONS[0];
     const random = seeded(3);
     const m = new Match();
@@ -189,7 +184,6 @@ describe('judging', () => {
 // Every lesson can be cleared on the real physics: the CPU's throws, with its usual spread, get
 // through each within a few tries.
 test.each(LESSONS.map((l) => [l.title, l] as const))('%s can be cleared on the real physics', (_, l) => {
-  jest.spyOn(performance, 'now').mockReturnValue(0);
   const random = seeded(7);
   const m = new Match();
   for (let tries = 0; tries < 5; tries++) {

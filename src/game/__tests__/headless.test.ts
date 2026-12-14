@@ -1,6 +1,6 @@
 // Whole matches between two CPUs on the real cannon-es physics, driven through `Match` the way the
 // UI drives it. Ported from the headless runs done by hand for PRs #21, #22 and #38.
-import { afterEach, describe, expect, jest, test } from '@jest/globals';
+import { describe, expect, test } from '@jest/globals';
 
 import { Match } from '../Match';
 import { OUT_MARGIN, Team, inTargetHalf, other, standingIn } from '../rules';
@@ -9,23 +9,10 @@ import { playCpuMatch } from './headless';
 const SEEDS = [1, 2, 3, 4, 5, 6];
 
 /**
- * cannon-es's `World.step` stops catching up on substeps once a frame has taken longer than one
- * substep by `performance.now()`, so the physics depends on how fast the machine is. A frozen clock
- * is a device fast enough to never drop one: the same seed then plays the same match on any machine.
+ * Frames of a device drawing only 10 a second: one frame's 20 physics substeps cover 0.044 s of its 0.1 s, so the
+ * physics runs at under half speed.
  */
-function fastDevice(): void {
-  jest.spyOn(performance, 'now').mockReturnValue(0);
-}
-
-/** A device that manages one physics substep per frame: the physics runs at a quarter speed. */
-function slowDevice(): void {
-  let t = 0;
-  jest.spyOn(performance, 'now').mockImplementation(() => (t += 10));
-}
-
-afterEach(() => {
-  jest.restoreAllMocks();
-});
+const SLOW_FRAME = 0.1;
 
 /** What must hold after every throw comes to rest; returns the first thing that does not. */
 function violation(match: Match, thrown: { kind: 'inkast' | 'baton'; id: string | undefined }): string | null {
@@ -51,18 +38,22 @@ function violation(match: Match, thrown: { kind: 'inkast' | 'baton'; id: string 
   return null;
 }
 
-function playChecked(seed: number): { match: Match; problems: string[] } {
+function playChecked(seed: number, frame?: number): { match: Match; problems: string[] } {
   const problems: string[] = [];
-  const { match } = playCpuMatch(seed, (m, thrown) => {
-    const v = violation(m, thrown);
-    if (v) problems.push(`turn ${m.rules.turnNumber}: ${v}`);
-  });
+  const { match } = playCpuMatch(
+    seed,
+    (m, thrown) => {
+      const v = violation(m, thrown);
+      if (v) problems.push(`turn ${m.rules.turnNumber}: ${v}`);
+    },
+    undefined,
+    frame,
+  );
   return { match, problems };
 }
 
 describe.each(SEEDS)('CPU vs CPU, seed %i', (seed) => {
   test('ends in a legal king win, with the rules holding after every throw', () => {
-    fastDevice();
     const { match, problems } = playChecked(seed);
     expect(problems).toEqual([]);
     expect(match.phase).toBe('over');
@@ -78,6 +69,5 @@ describe.each(SEEDS)('CPU vs CPU, seed %i', (seed) => {
 // in frames, so the baton "came to rest" while a kubb it hit was still falling and the turn was judged
 // with that kubb standing. Settling now waits, in simulated time, for every piece to stop.
 test('on a slow device, a kubb still falling when the baton settles is not counted as standing (seed 3)', () => {
-  slowDevice();
-  expect(playChecked(3).problems).toEqual([]);
+  expect(playChecked(3, SLOW_FRAME).problems).toEqual([]);
 }, 120_000);

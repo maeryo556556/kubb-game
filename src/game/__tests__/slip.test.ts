@@ -1,21 +1,13 @@
 // Issues #195 and #209: a baton can slip from the thrower's hand, by their stability, and go off toward the king
 // by a direction and a distance of its own, where it can fell whatever it comes down on, the king included.
 
-import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { describe, expect, test } from '@jest/globals';
 
 import { Aim, INITIAL_AIM, PLAYER_BASELINE_Z, SLIP, flightArc, handSpot, slipAim } from '../court';
 import { Match } from '../Match';
 import { other } from '../rules';
 import { Rating, STANDARD_STATS, Stats, slipChance } from '../stats';
 import { everyone, runToRest, seeded } from './headless';
-
-beforeEach(() => {
-  jest.spyOn(performance, 'now').mockReturnValue(0);
-});
-
-afterEach(() => {
-  jest.restoreAllMocks();
-});
 
 const withStability = (stability: Rating): Stats => ({
   ...STANDARD_STATS,

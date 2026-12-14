@@ -1,5 +1,5 @@
 // Issue #233: the physics reports the moments of a baton throw worth feeling, and reporting them changes nothing.
-import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
+import { expect, test } from '@jest/globals';
 
 import { Aim, INITIAL_AIM, KUBB_SIZE } from '../court';
 import { aimAtKubb } from '../cpu';
@@ -7,15 +7,6 @@ import { Impact } from '../KubbWorld';
 import { Match } from '../Match';
 import { batonsForTurn, endTurn, newMatch, resolveBaton } from '../rules';
 import { runToRest } from './headless';
-
-/** Freezes cannon-es's clock so it never drops substeps: the same throw plays out the same on any machine. */
-beforeEach(() => {
-  jest.spyOn(performance, 'now').mockReturnValue(0);
-});
-
-afterEach(() => {
-  jest.restoreAllMocks();
-});
 
 /** Throws `aimFor(match)` in a fresh match to rest; returns the impacts reported and how the pieces ended up. */
 function play(aimFor: (match: Match) => Aim, listen: boolean) {
