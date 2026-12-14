@@ -4,6 +4,7 @@ import { Image, GestureResponderEvent, StyleSheet, View, useWindowDimensions } f
 import { Box3, Group, Vector3 } from 'three';
 
 import { Text } from './AppText';
+import { CharacterIcon } from './CharacterIcon';
 import { characterPicture } from './characterPictures';
 import { StatRanking } from './StatRanking';
 import { CHARACTER_LIST, CHARACTERS, Character, CharacterId, SQUAD_SIZE, Squad, fillSquad } from '../game/characters';
@@ -26,6 +27,9 @@ const MAX_WIDTH = 360;
 const SIDE_ROOM = 44;
 const SLOT_GAP = 4;
 const SLOT_HEIGHT = 66;
+/** The largest a slot's face gets, ring included, and the room it leaves at the slot's sides, pixels (issue #281). */
+const SLOT_ICON = 40;
+const SLOT_ICON_SIDE = 4;
 /** Height of the ratings card, and the width of the model on its left, pixels (issue #172). */
 const PANEL_HEIGHT = 132;
 const MODEL_WIDTH = 92;
@@ -49,6 +53,7 @@ function layoutFor(screen: { width: number; height: number }) {
     width,
     slot,
     slotPitch: slot + SLOT_GAP,
+    slotIcon: Math.min(SLOT_ICON, slot - SLOT_ICON_SIDE * 2),
     grid,
     /** Height of the canvas under the faces and the ratings card together. */
     stage: grid.height + CARD_GAP + PANEL_HEIGHT,
@@ -250,7 +255,7 @@ function Slots({ squad, focus, color, layout, onFocus, onMove }: SlotsProps) {
             </Text>
             {c ? (
               <>
-                <Image source={characterPicture(c.id)} style={[styles.swatch, { borderColor: c.colors.headwear }]} resizeMode="cover" />
+                <CharacterIcon id={c.id} size={layout.slotIcon} ring={{ color: c.colors.headwear, width: 2 }} />
                 <Text
                   style={[styles.slotName, { fontSize: oneLineFontSize(c.name, layout.slot - 6, 10) }]}
                   numberOfLines={1}
@@ -471,9 +476,9 @@ const styles = StyleSheet.create({
   slots: { flexDirection: 'row', gap: SLOT_GAP },
   slot: {
     alignItems: 'center',
-    gap: 3,
+    gap: 2,
     height: SLOT_HEIGHT,
-    paddingTop: 4,
+    paddingTop: 3,
     borderRadius: 8,
     borderWidth: 2,
     borderStyle: 'dashed',
@@ -487,7 +492,12 @@ const styles = StyleSheet.create({
     ...NO_BROWSER_PAN,
   },
   heldSlot: { zIndex: 1, backgroundColor: 'rgba(255,255,255,0.28)' },
+  // On the face's top left corner, so the face takes the slot's height.
   slotNumber: {
+    position: 'absolute',
+    top: 1,
+    left: 1,
+    zIndex: 1,
     color: '#fff',
     fontSize: 11,
     width: 18,
@@ -498,7 +508,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   slotName: { color: '#fff', textAlign: 'center', alignSelf: 'stretch', userSelect: 'none' },
-  empty: { color: 'rgba(255,255,255,0.5)', fontSize: 12, marginTop: 6, userSelect: 'none' },
+  empty: { color: 'rgba(255,255,255,0.5)', fontSize: 12, marginTop: 20, userSelect: 'none' },
   inkastTag: {
     position: 'absolute',
     bottom: -10,
@@ -511,7 +521,6 @@ const styles = StyleSheet.create({
     backgroundColor: THROW_KIND.inkast.color,
     userSelect: 'none',
   },
-  swatch: { width: 18, height: 18, borderRadius: 9, borderWidth: 3 },
   models: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, pointerEvents: 'none' },
   faces: { flexDirection: 'row', flexWrap: 'wrap', gap: CELL.gap },
   icon: {
