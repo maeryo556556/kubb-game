@@ -5,12 +5,13 @@ import { Box3, Group, Vector3 } from 'three';
 
 import { Text } from './AppText';
 import { CharacterIcon } from './CharacterIcon';
+import { CharacterName } from './CharacterName';
 import { characterPicture } from './characterPictures';
 import { StatRanking } from './StatRanking';
 import { CHARACTER_LIST, CHARACTERS, Character, CharacterId, SQUAD_SIZE, Squad, fillSquad } from '../game/characters';
 import { dropSlot, moveMember, orderSlots, slotShift, toggleMember } from '../game/formation';
 import { Team } from '../game/rules';
-import { CELL, faceGrid, oneLineFontSize } from './faceGrid';
+import { CELL, faceGrid } from './faceGrid';
 import { THROW_KIND } from './ThrowKindBanner';
 import { NO_BROWSER_PAN } from './PullToThrow';
 import { StatsBars } from './StatsBars';
@@ -26,17 +27,23 @@ const LONG_PRESS_MS = 400;
 const MAX_WIDTH = 360;
 const SIDE_ROOM = 44;
 const SLOT_GAP = 4;
-const SLOT_HEIGHT = 66;
+const SLOT_HEIGHT = 70;
 /** The largest a slot's face gets, ring included, and the room it leaves at the slot's sides, pixels (issue #281). */
 const SLOT_ICON = 40;
 const SLOT_ICON_SIDE = 4;
+/** A slot's border, the room above its face, and the gap between the face and the name, pixels. */
+const SLOT_BORDER = 2;
+const SLOT_TOP = 3;
+const SLOT_NAME_GAP = 2;
+/** Room either side of a name in a slot, pixels. */
+const SLOT_NAME_SIDE = 3;
 /** Height of the ratings card, and the width of the model on its left, pixels (issue #172). */
 const PANEL_HEIGHT = 132;
 const MODEL_WIDTH = 92;
 /** The gap between the card's items, and so between the faces and the ratings card under them. */
 const CARD_GAP = 8;
 /** Height of everything on the screen but the faces (margins, title, slots, ratings, buttons, gaps), measured on web. */
-const CHROME_HEIGHT = 406;
+const CHROME_HEIGHT = 410;
 /** How far a slot moves before it is being dragged rather than tapped, pixels. */
 const TAP_SLOP = 6;
 /** The canvas zoom is set from the face icon width, as it was when the icons were 3D heads. */
@@ -48,12 +55,22 @@ const FACE_TURN = Math.PI + 0.16;
 function layoutFor(screen: { width: number; height: number }) {
   const width = Math.min(MAX_WIDTH, screen.width - SIDE_ROOM);
   const slot = (width - SLOT_GAP * (SQUAD_SIZE - 1)) / SQUAD_SIZE;
-  const grid = faceGrid(CHARACTER_LIST.length, width, screen.height - CHROME_HEIGHT);
+  const grid = faceGrid(
+    CHARACTER_LIST.map((c) => c.name),
+    width,
+    screen.height - CHROME_HEIGHT,
+  );
+  const slotIcon = Math.min(SLOT_ICON, slot - SLOT_ICON_SIDE * 2);
   return {
     width,
     slot,
     slotPitch: slot + SLOT_GAP,
-    slotIcon: Math.min(SLOT_ICON, slot - SLOT_ICON_SIDE * 2),
+    slotIcon,
+    /** The width and height a slot leaves for the name under its face (issue #286). */
+    slotName: {
+      width: slot - SLOT_BORDER * 2 - SLOT_NAME_SIDE * 2,
+      height: SLOT_HEIGHT - SLOT_BORDER * 2 - SLOT_TOP - slotIcon - SLOT_NAME_GAP,
+    },
     grid,
     /** Height of the canvas under the faces and the ratings card together. */
     stage: grid.height + CARD_GAP + PANEL_HEIGHT,
@@ -256,12 +273,13 @@ function Slots({ squad, focus, color, layout, onFocus, onMove }: SlotsProps) {
             {c ? (
               <>
                 <CharacterIcon id={c.id} size={layout.slotIcon} ring={{ color: c.colors.headwear, width: 2 }} />
-                <Text
-                  style={[styles.slotName, { fontSize: oneLineFontSize(c.name, layout.slot - 6, 10) }]}
-                  numberOfLines={1}
-                >
-                  {c.name}
-                </Text>
+                <CharacterName
+                  name={c.name}
+                  width={layout.slotName.width}
+                  height={layout.slotName.height}
+                  max={10}
+                  style={styles.slotName}
+                />
                 {member.inkaster && (
                   <Text style={styles.inkastTag} numberOfLines={1}>
                     インカスト
@@ -359,16 +377,13 @@ function Faces({ squad, focus, color, layout, onTap, onFocus }: FacesProps) {
               {at < 0 && full && <View style={[StyleSheet.absoluteFill, styles.unavailable]} />}
               {at >= 0 && <Text style={[styles.badge, { backgroundColor: color }]}>{at + 1}</Text>}
               </View>
-              <Text
-                style={[
-                  styles.faceName,
-                  { fontSize: oneLineFontSize(c.name, grid.icon, 11) },
-                  at < 0 && full && styles.unavailableText,
-                ]}
-                numberOfLines={1}
-              >
-                {c.name}
-              </Text>
+              <CharacterName
+                name={c.name}
+                width={grid.icon}
+                height={grid.label}
+                max={11}
+                style={[styles.faceName, at < 0 && full && styles.unavailableText]}
+              />
             </Pressable>
           );
         })}
@@ -476,11 +491,11 @@ const styles = StyleSheet.create({
   slots: { flexDirection: 'row', gap: SLOT_GAP },
   slot: {
     alignItems: 'center',
-    gap: 2,
+    gap: SLOT_NAME_GAP,
     height: SLOT_HEIGHT,
-    paddingTop: 3,
+    paddingTop: SLOT_TOP,
     borderRadius: 8,
-    borderWidth: 2,
+    borderWidth: SLOT_BORDER,
     borderStyle: 'dashed',
     borderColor: 'rgba(255,255,255,0.25)',
   },
@@ -532,7 +547,7 @@ const styles = StyleSheet.create({
   // The illustration fills the rounded frame; the badge sits on top of it.
   facePicture: { width: '100%', height: '100%' },
   focusedIcon: { backgroundColor: 'rgba(255,255,255,0.07)', borderColor: 'rgba(255,255,255,0.85)' },
-  faceName: { color: '#fff', height: CELL.label, lineHeight: CELL.label, textAlign: 'center', userSelect: 'none' },
+  faceName: { color: '#fff', textAlign: 'center', userSelect: 'none' },
   // The face shows through the icon from the canvas under it, so a shade over it dims both.
   unavailable: { backgroundColor: 'rgba(20,20,20,0.6)' },
   unavailableText: { opacity: 0.5 },
