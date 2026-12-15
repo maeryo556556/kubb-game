@@ -52,7 +52,11 @@ export function hitEffectMs(hit: Hit): number {
   return FADE_IN_MS + lookOf(hit).holdMs + FADE_OUT_MS;
 }
 
-function lookOf(hit: Hit): Look {
+/**
+ * How the effect for `hit` looks. A foul king only says that it was one (issue #315): why, and who loses by it, is said
+ * once, on the result card (`resultReason`), or in the practice by the lesson's note as it starts over.
+ */
+export function lookOf(hit: Hit): Look {
   switch (hit.kind) {
     case 'single':
       return { title: 'TRÄFF!', sub: 'ヒット！', color: '#fff3c4', size: 30, top: '42%', holdMs: 700, shake: false };
@@ -73,7 +77,7 @@ function lookOf(hit: Hit): Look {
         ? { title: 'SEGER!', sub: 'キング撃破！', color: '#7dffb0', size: 52, top: '30%', holdMs: 2200, shake: false }
         : {
             title: 'KUNGEN FALLER!',
-            sub: 'キングを先に倒してしまった…反則負け',
+            sub: '反則！',
             color: '#ff4d4d',
             size: 44,
             top: '30%',
