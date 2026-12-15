@@ -45,8 +45,12 @@ export function TurnBanner({ title, sub, color }: Props) {
   return (
     <Animated.View pointerEvents="none" style={[styles.wrap, { opacity, transform: [{ translateX }] }]}>
       <View style={[styles.band, { backgroundColor: color }]}>
-        <Text style={styles.title}>{title}</Text>
-        <Text style={styles.sub}>{sub}</Text>
+        <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+          {title}
+        </Text>
+        <Text style={styles.sub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+          {sub}
+        </Text>
       </View>
     </Animated.View>
   );
@@ -58,6 +62,7 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch',
     alignItems: 'center',
     paddingVertical: 10,
+    paddingHorizontal: 12,
     borderTopWidth: 2,
     borderBottomWidth: 2,
     borderColor: 'rgba(255,255,255,0.85)',
