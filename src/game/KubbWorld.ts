@@ -19,6 +19,7 @@ import {
 import { KnockSounds } from './knockSound';
 import { LandSounds } from './landSound';
 import { PEBBLE, Pebble } from './pebbles';
+import type { Obstacle } from './rules';
 import { DEFAULT_STAGE, GROUNDS, Ground, RollModel, STAGES } from './stages';
 import { STANDARD_STATS, Stats, deflectionFactor, hitFactor, inkastBite, inkastRollFactor } from './stats';
 
@@ -967,13 +968,16 @@ export class KubbWorld {
     return { x, z };
   }
 
-  /** Where every piece on the field is, standing or not, except `except`, and every pebble: no kubb is stood on one. */
-  occupiedSpots(except?: string): Spot[] {
+  /**
+   * Where every piece on the field is, standing or not, except `except`, and every pebble, each with the room it takes
+   * on the ground (issue #331): no kubb is stood on one, nor any further from where it fell than they make it.
+   */
+  occupiedSpots(except?: string): Obstacle[] {
     return [
       ...this.onField()
         .filter((p) => p.spec.id !== except)
-        .map((p) => this.positionOf(p.spec.id)),
-      ...this.stones.map(({ body: { position: p } }) => ({ x: p.x, z: p.z })),
+        .map((p) => ({ ...this.positionOf(p.spec.id), r: footprintRadius(p.spec.kind === 'king' ? KING_SIZE : KUBB_SIZE, this.isKnocked(p)) })),
+      ...this.stones.map(({ pebble, body: { position: p } }) => ({ x: p.x, z: p.z, r: pebble.radius })),
     ];
   }
 
@@ -1120,6 +1124,14 @@ function tell<E>(listener: (event: E) => void, event: E): void {
 function setGhost(body: CANNON.Body): void {
   body.type = CANNON.Body.KINEMATIC;
   body.collisionResponse = false;
+}
+
+/**
+ * The radius of the circle a piece `size` takes on the ground: its square foot standing, its long side lying down
+ * (a lying piece may lie any way round, so the circle is around its whole length).
+ */
+function footprintRadius(size: { w: number; h: number; d: number }, lying: boolean): number {
+  return lying ? Math.hypot(size.h, size.w) / 2 : Math.hypot(size.w, size.d) / 2;
 }
 
 function placeAt(body: CANNON.Body, x: number, y: number, z: number): void {

@@ -6,7 +6,9 @@ import { Match } from '../Match';
 import { OUT_MARGIN, Team, inTargetHalf, other, standingIn } from '../rules';
 import { playCpuMatch } from './headless';
 
-const SEEDS = [1, 2, 3, 4, 5, 6];
+// Matches that end with the king felled. Seed 3 did until issue #331 stood inkast kubbs where they fall: its match now
+// runs to the turn limit, a legal end of its own, so seed 7 stands in for it.
+const SEEDS = [1, 2, 4, 5, 6, 7];
 
 /**
  * Frames of a device drawing only 10 a second: one frame's 20 physics substeps cover 0.044 s of its 0.1 s, so the

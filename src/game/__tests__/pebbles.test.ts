@@ -116,7 +116,7 @@ describe('pebbles in the physics', () => {
   test('no kubb is stood on a pebble: pebbles count as occupied spots', () => {
     const world = new KubbWorld();
     world.setPebbles([{ x: 1.2, z: -2, radius: 0.04, seed: 0.3 }]);
-    expect(world.occupiedSpots()).toContainEqual({ x: 1.2, z: -2 });
+    expect(world.occupiedSpots()).toContainEqual({ x: 1.2, z: -2, r: 0.04 });
   });
 
   test('laying pebbles again replaces the ones before', () => {
