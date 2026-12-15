@@ -55,12 +55,12 @@ import {
 } from './src/game/court';
 import { MemberRef, RatingsCard, cardMember, toggleThrowerCard } from './src/game/formation';
 import { Match } from './src/game/Match';
-import { Spot, Team, TEAM_NAME, newMatch, other, turnsLeft, kingShot } from './src/game/rules';
+import { Spot, Team, TEAM_NAME, newMatch, other, turnsLeft } from './src/game/rules';
 import { chooseWatchers } from './src/game/spectators';
 import { DEFAULT_STAGE, GROUNDS, STAGES, StageId, randomStage } from './src/game/stages';
 import { quickPlaySquads } from './src/game/quickPlay';
 import { LESSONS, NEXT_MS, RETRY_MS, progress as judge, lessonSpread, practiceMatch } from './src/game/tutorial';
-import { turnStart } from './src/game/turnStart';
+import { kingCue, turnStart } from './src/game/turnStart';
 import { launchRoomCode, showRoomInAddress } from './src/online/link';
 import { OnlineGame } from './src/online/OnlineGame';
 import { openingOf, squadsOf } from './src/online/play';
@@ -496,7 +496,7 @@ function Game() {  const windowSize = useWindowDimensions();  const hudBox = hud
 
   const turn = rules.turn;
 const left = turnsLeft(rules);
-const king = kingShot(rules);
+const king = kingCue(rules, practice !== null);
 const kingSeen = useRef(false);
 useEffect(() => {
   if (king && !kingSeen.current) playEffect('applause');

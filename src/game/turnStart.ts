@@ -1,4 +1,4 @@
-import { MatchState, Team } from './rules';
+import { MatchState, Team, kingShot } from './rules';
 
 /** The chime for a turn starting: the player's (or, between two people, whoever holds the device) or the computer's. */
 export type TurnCue = 'turn' | 'cpuTurn';
@@ -25,3 +25,11 @@ export function turnStart(rules: MatchState, matchNo: number, cpu: Team | null):
     cue: rules.turn === cpu ? 'cpuTurn' : 'turn',
   };
 }
+
+/**
+ * Whether the king moment is signalled: a match's team to move has felled every kubb, and only the king is left to
+ * throw at, so the screen is framed in gold under 「キングを狙え！」 and the watchers applaud. A match's alone: the
+ * practice's last lesson starts with every kubb down already, and its panel says what to do (issue #312).
+ */
+export const kingCue = (rules: MatchState, inPractice: boolean): boolean => !inPractice && kingShot(rules);
+
