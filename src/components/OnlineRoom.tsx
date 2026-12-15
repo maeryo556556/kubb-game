@@ -101,7 +101,7 @@ export function OnlineRoom({ room, seat, seen, onLeave, onClose }: Props) {
     const colors = { [myTeam]: SEAT_COLOR[seat], [1 - myTeam]: SEAT_COLOR[otherSeat(seat)] } as Record<Team, string>;
     return (
       <CharacterSelect
-        pickers={[myTeam]}
+        team={myTeam}
         teamName={names}
         teamColor={colors}
         initial={kept && ({ 0: kept, 1: kept } as Record<Team, Squad>)}

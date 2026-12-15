@@ -18,9 +18,9 @@ export const menuScreen = (resumable: boolean, lobbyOpen: boolean): MenuScreen =
 
 /**
  * What 「メニューに戻る」 on the pause menu does with the match under it (issue #332): a match still going against the
- * computer or between two people on this device is kept, out of sight, for ▶ on the title menu to pick up again; an
+ * computer is kept, out of sight, for ▶ on the title menu to pick up again; an
  * online one leaves its room, as ever; one played to its end has nothing to go back to and is cleared (issue #296).
  */
 export type LeaveMatch = 'keep' | 'leave';
-export const leaveMatch = (mode: 'cpu' | 'versus' | 'online', phase: Phase): LeaveMatch =>
+export const leaveMatch = (mode: 'cpu' | 'online', phase: Phase): LeaveMatch =>
   mode !== 'online' && phase !== 'over' ? 'keep' : 'leave';

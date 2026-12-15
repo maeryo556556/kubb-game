@@ -24,7 +24,6 @@ import { GroundAt, KubbScene, SceneView, Spectator, ThrowerOnScreen, ToScreen } 
 import { LessonCallouts } from './src/components/LessonCallouts';
 import { OnlineLobby } from './src/components/OnlineLobby';
 import { PitchControl } from './src/components/PitchControl';
-import { ResumeButton } from './src/components/ResumeButton';
 import { SkipButton } from './src/components/SkipButton';
 import { PraiseEffect } from './src/components/PraiseEffect';
 import { PlaceOnCourt } from './src/components/PlaceOnCourt';
@@ -37,6 +36,7 @@ import { StageSelect } from './src/components/StageSelect';
 import { loadCharacterPictures } from './src/components/characterPictures';
 import { loadStagePictures } from './src/components/stagePictures';
 import { Pressable } from './src/components/TapPressable';
+import { TitleMenu } from './src/components/TitleMenu';
 import { THROW_KIND_BANNER_HEIGHT, ThrowKindBanner } from './src/components/ThrowKindBanner';
 import { TurnBanner } from './src/components/TurnBanner';
 import { TurnHeader } from './src/components/TurnHeader';
@@ -58,7 +58,7 @@ import {
 } from './src/game/court';
 import { MemberRef, RatingsCard, cardMember, toggleThrowerCard } from './src/game/formation';
 import { Match } from './src/game/Match';
-import { Spot, Team, TEAM_NAME, newMatch, other, turnsLeft } from './src/game/rules';
+import { Spot, Team, newMatch, other, turnsLeft } from './src/game/rules';
 import { chooseWatchers } from './src/game/spectators';
 import { DEFAULT_STAGE, GROUNDS, STAGES, StageId, randomStage } from './src/game/stages';
 import { quickPlaySquads } from './src/game/quickPlay';
@@ -88,10 +88,10 @@ interface Setup {
 /** Extra pixels around the thrower that still grab them. */
 
 /**
- * cpu: the player throws first and the computer plays 後手. versus: two people pass one device. online: two devices
+ * cpu: the player throws first and the computer plays 後手. online: two devices
  * in a room (issue #283), each playing its own team; the squads and the stage come from the room.
  */
-type Mode = 'cpu' | 'versus' | 'online';
+type Mode = 'cpu' | 'online';
 
 /** A match left for the title menu to go back to (issue #332): what it was played with; the match itself is `game`. */
 interface Kept {
@@ -102,8 +102,8 @@ interface Kept {
   watchers: ReturnType<typeof chooseWatchers>;
 }
 const CPU_TEAM: Team = 1;
-/** Who picks a team in each mode; the computer's is picked for it. Online, each picks in the room. */
-const PICKERS: Record<Mode, readonly Team[]> = { cpu: [0], versus: [0, 1], online: [] };
+/** The team the player picks for; the computer's is picked for it. Online, each picks in the room. */
+const PLAYER_TEAM: Team = 0;
 
 interface Labels {
   team: Record<Team, string>;
@@ -123,7 +123,6 @@ interface Practice {
 }
 
 const LABELS: Record<Mode, Labels> = {
-  versus: { team: TEAM_NAME, half: { 0: `${TEAM_NAME[0]}陣`, 1: `${TEAM_NAME[1]}陣` } },
   cpu: { team: { 0: 'あなた', 1: 'CPU' }, half: { 0: '自陣', 1: 'CPU陣' } },
   online: { team: { 0: 'あなた', 1: '相手' }, half: { 0: '自陣', 1: '相手陣' } },
 };
@@ -209,7 +208,7 @@ function Game() {  const windowSize = useWindowDimensions();  const hudBox = hud
   const mine = onlineOn ? onlineGame.team : null;
   /** Online, the other device has the move: nothing here takes input, and its throws are shown as they come. */
   const othersMove = onlineOn && !onlineGame.myTurn;
-  const label = mine !== null ? onlineLabels(mine) : LABELS[mode ?? 'versus'];
+  const label = mine !== null ? onlineLabels(mine) : LABELS[mode ?? 'cpu'];
   /** Both asked for a rematch: the room is back in team select, and so is this device (issue #283, stage 4). */
   const rematchCode = onlineOn && onlineGame.room.status === 'teamSelect' ? onlineGame.room.code : null;
   const toRematch = useEffectEvent((code: RoomCode) => reenter(code));
@@ -652,11 +651,9 @@ useEffect(() => {
           key={turnUnderWay.key}
           title={`${label.team[turnUnderWay.team]}のターン`}
           sub={
-            mode === 'versus'
-              ? `ターン ${turnUnderWay.turnNumber}・端末を持ったら投げよう`
-              : turnUnderWay.cue === 'cpuTurn'
-                ? `ターン ${turnUnderWay.turnNumber}・${mode === 'online' ? '相手' : 'CPU'}が投げます`
-                : `ターン ${turnUnderWay.turnNumber}・あなたが投げる番です`
+            turnUnderWay.cue === 'cpuTurn'
+              ? `ターン ${turnUnderWay.turnNumber}・${mode === 'online' ? '相手' : 'CPU'}が投げます`
+              : `ターン ${turnUnderWay.turnNumber}・あなたが投げる番です`
           }
           color={TEAM_COLOR[turnUnderWay.team]}
         />
@@ -780,11 +777,7 @@ useEffect(() => {
         {canPlace && (
           <>
             <Text style={[styles.hint, styles.placer]}>
-              {mode === 'cpu'
-                ? 'CPUのペナルティクッブを自陣に置く'
-                : mode === 'online'
-                  ? '相手のペナルティクッブを自陣に置く'
-                  : `ペナルティクッブ：端末を${label.team[placer]}に渡す`}
+              {mode === 'online' ? '相手のペナルティクッブを自陣に置く' : 'CPUのペナルティクッブを自陣に置く'}
             </Text>
             <Text style={styles.hint}>
               {placement === null
@@ -823,7 +816,6 @@ useEffect(() => {
         )}
         {phase === 'turnOver' && !cpuTurn && !practice && mode !== 'online' && (
           <>
-            {mode === 'versus' && <Text style={styles.hint} numberOfLines={1}>端末を{label.team[other(turn)]}に渡す</Text>}
             <Pressable
               style={[styles.button, { backgroundColor: TEAM_COLOR[other(turn)] }]}
               onPress={() => match.nextTurn()}
@@ -897,7 +889,7 @@ useEffect(() => {
           {/* Scrolls when the screen is too short for the whole select. */}
           <ScrollView style={styles.scrollLayer} contentContainerStyle={styles.scrollContent}>
             <CharacterSelect
-              pickers={PICKERS[mode]}
+              team={PLAYER_TEAM}
               teamName={label.team}
               teamColor={TEAM_COLOR}
               initial={picked}
@@ -954,28 +946,12 @@ useEffect(() => {
                 </Pressable>
               </>
             ) : (
-              <>
-                {kept && <ResumeButton onPress={resume} />}
-                <Pressable style={[styles.button, styles.menuButton, styles.quick]} onPress={quickPlay}>
-                  <Text style={styles.buttonText}>ランダム対戦</Text>
-                  <Text style={styles.menuSub}>おまかせのチームでCPUとすぐ対戦</Text>
-                </Pressable>
-                <Pressable style={[styles.button, styles.menuButton, styles.primary]} onPress={() => choose('cpu')}>
-                  <Text style={styles.buttonText}>CPU対戦</Text>
-                  <Text style={styles.menuSub}>ステージとチームを選んで対戦</Text>
-                </Pressable>
-                <Pressable
-                  style={[styles.button, styles.menuButton, { backgroundColor: TEAM_COLOR[1] }]}
-                  onPress={() => choose('versus')}
-                >
-                  <Text style={styles.buttonText}>2人対戦</Text>
-                  <Text style={styles.menuSub}>1台の端末を交互に渡して遊ぶ</Text>
-                </Pressable>
-                <Pressable style={[styles.button, styles.menuButton, styles.online]} onPress={() => setOnline(true)}>
-                  <Text style={styles.buttonText}>オンライン対戦</Text>
-                  <Text style={styles.menuSub}>部屋番号で別の端末と遊ぶ</Text>
-                </Pressable>
-              </>
+              <TitleMenu
+                onResume={kept ? resume : null}
+                onQuick={quickPlay}
+                onCpu={() => choose('cpu')}
+                onOnline={() => setOnline(true)}
+              />
             )}
           </View>
         </View>
@@ -1059,8 +1035,6 @@ const styles = StyleSheet.create({
   primary: { backgroundColor: '#e0662f' },
   disabled: { opacity: 0.45 },
   resume: { backgroundColor: '#2f9e5a' },
-  quick: { backgroundColor: '#2f9e5a' },
-  online: { backgroundColor: '#7a4fd0' },
   awayBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1097,6 +1071,5 @@ const styles = StyleSheet.create({
   resultTitle: { color: '#fff', fontSize: 32 },
   row: { flexDirection: 'row', gap: 10 },
   menuButton: { alignSelf: 'stretch', alignItems: 'center' },
-  menuSub: { color: '#fff', fontSize: 12, marginTop: 2 },
   resultSub: { color: '#fff', fontSize: 15, textAlign: 'center' },
 });

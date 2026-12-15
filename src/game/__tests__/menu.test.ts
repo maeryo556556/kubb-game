@@ -44,16 +44,14 @@ describe('メニューに出る画面 (issue #307)', () => {
 });
 
 describe('メニューに戻った試合の再開 (issue #332)', () => {
-  it('CPU戦・2人対戦の続いている試合は、メニューに戻っても残しておく', () => {
+  it('CPU戦の続いている試合は、メニューに戻っても残しておく', () => {
     for (const phase of ['aiming', 'flying', 'settled', 'turnOver', 'placing'] as const) {
       expect(leaveMatch('cpu', phase)).toBe('keep');
-      expect(leaveMatch('versus', phase)).toBe('keep');
     }
   });
 
   it('終わった試合は再開の対象にしない（#296 のとおり片付ける）', () => {
     expect(leaveMatch('cpu', 'over')).toBe('leave');
-    expect(leaveMatch('versus', 'over')).toBe('leave');
   });
 
   it('オンライン対戦はこれまでどおり部屋を出る', () => {

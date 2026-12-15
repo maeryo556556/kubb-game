@@ -44,7 +44,7 @@ describe('cpuHint (issue #310)', () => {
     }
   });
 
-  it('CPUが関わらなければ何も出さない（オンライン・2人対戦・練習）', () => {
+  it('CPUが関わらなければ何も出さない（オンライン・練習）', () => {
     for (const phase of PHASES) expect(cpuHint({ cpuPlaces: false, cpuTurn: false, phase })).toBeNull();
   });
 });

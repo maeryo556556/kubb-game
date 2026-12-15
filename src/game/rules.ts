@@ -5,7 +5,6 @@ import { BATON, BATONS_PER_TURN, COURT, KUBB_SIZE, PIECES, PLAYER_BASELINE_Z, ST
 
 export type { Team };
 export const other = (t: Team): Team => (t === 0 ? 1 : 0);
-export const TEAM_NAME: Record<Team, string> = { 0: '先手', 1: '後手' };
 
 export interface Kubb {
   /** The team whose half the kubb stands in, i.e. the team defending it. */

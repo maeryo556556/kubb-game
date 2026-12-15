@@ -83,8 +83,8 @@ function layoutFor(screen: { width: number; height: number }) {
 type Layout = ReturnType<typeof layoutFor>;
 
 interface Props {
-  /** Teams that people pick for, in order; any other team gets a squad picked for it. */
-  pickers: readonly Team[];
+  /** The team picked for here; the other team gets a squad picked for it. */
+  team: Team;
   /** What to call each team. */
   teamName: Record<Team, string>;
   teamColor: Record<Team, string>;
@@ -92,26 +92,23 @@ interface Props {
   initial: Record<Team, Squad> | null;
   onDone: (squads: Record<Team, Squad>) => void;
   onBack: () => void;
-  /** What the last picker's confirm button says; the lineup comes next unless told otherwise. */
+  /** What the confirm button says; the lineup comes next unless told otherwise. */
   doneLabel?: string;
 }
 
 /**
- * Each person in turn picks SQUAD_SIZE characters for their team (issues #159, #163). The throwing order is the row
+ * The player picks SQUAD_SIZE characters for their team (issues #159, #163). The throwing order is the row
  * of slots at the top: a tapped face takes the first empty slot, a picked face tapped again drops its member, and a
  * slot dragged sideways changes the order; a tapped slot only shows its member. The character last tapped shows in
  * the card at the bottom, their model on the left and their ratings on the right, and nobody while none is; filled
  * by おまかせ, the card shows the last member (issue #172).
  */
-export function CharacterSelect({ pickers, teamName, teamColor, initial, onDone, onBack, doneLabel = 'メンバー確認へ' }: Props) {
-  /** Squads of the teams that have finished picking, in `pickers` order. */
-  const [done, setDone] = useState<Squad[]>(() => (initial ? pickers.slice(0, -1).map((t) => initial[t]) : []));
-  const [squad, setSquad] = useState<CharacterId[]>(() => (initial ? [...initial[pickers[pickers.length - 1]]] : []));
+export function CharacterSelect({ team, teamName, teamColor, initial, onDone, onBack, doneLabel = 'メンバー確認へ' }: Props) {
+  const [squad, setSquad] = useState<CharacterId[]>(() => (initial ? [...initial[team]] : []));
   const [ranking, setRanking] = useState(false);
   /** Shown in the ratings panel and turning its head in its icon: the character last tapped, or null for none. */
   const [shown, setShown] = useState<CharacterId | null>(null);
   const layout = layoutFor(useWindowDimensions());
-  const team = pickers[done.length];
   const color = teamColor[team];
   const full = squad.length === SQUAD_SIZE;
   /** The one favorite team kept on the device (issue #328), read once as the screen opens. */
@@ -138,23 +135,8 @@ export function CharacterSelect({ pickers, teamName, teamColor, initial, onDone,
     setShown(filled[filled.length - 1]);
   };
   const confirm = () => {
-    const next = [...done, squad];
-    if (next.length < pickers.length) {
-      setDone(next);
-      setSquad([]);
-      setShown(null);
-      return;
-    }
-    const squads = {} as Record<Team, Squad>;
-    pickers.forEach((t, i) => (squads[t] = next[i]));
-    for (const t of [0, 1] as const) squads[t] ??= fillSquad([], squad);
-    onDone(squads);
-  };
-  const back = () => {
-    if (done.length === 0) return onBack();
-    setSquad([...done[done.length - 1]]);
-    setDone(done.slice(0, -1));
-    setShown(null);
+    const other = fillSquad([], squad);
+    onDone((team === 0 ? { 0: squad, 1: other } : { 0: other, 1: squad }) as Record<Team, Squad>);
   };
 
   return (
@@ -182,12 +164,12 @@ export function CharacterSelect({ pickers, teamName, teamColor, initial, onDone,
         <StatsPanel character={shown && CHARACTERS[shown]} picked={!!shown && squad.includes(shown)} color={color} />
       </View>
       <View style={styles.row}>
-        <Pressable style={styles.button} onPress={back}>
+        <Pressable style={styles.button} onPress={onBack}>
           <Text style={styles.buttonText}>戻る</Text>
         </Pressable>
         {full ? (
           <Pressable style={[styles.button, { backgroundColor: color }]} onPress={confirm}>
-            <Text style={styles.buttonText}>{done.length + 1 < pickers.length ? '決定' : doneLabel}</Text>
+            <Text style={styles.buttonText}>{doneLabel}</Text>
           </Pressable>
         ) : (
           <Pressable style={styles.button} onPress={autoFill}>
