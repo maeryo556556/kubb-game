@@ -202,8 +202,23 @@ export type InkastVerdict =
 
 const HALF_W = COURT.width / 2;
 const HALF_L = COURT.length / 2;
-/** Closest two pieces' centres may be when a kubb is stood up, so they never start overlapping. */
-const MIN_GAP = 0.15;
+/**
+ * Something on the field a kubb stood up must keep clear of (issue #331): its centre, and `r`, the radius of the circle
+ * its footprint fits in. A standing kubb takes far less room than one lying on its side, or the king.
+ */
+export interface Obstacle extends Spot {
+  r: number;
+}
+
+/** The radius of the circle a standing kubb's 7 by 7 cm footprint fits in. */
+export const STANDING_KUBB_R = Math.hypot(KUBB_SIZE.w, KUBB_SIZE.d) / 2;
+/** Room left between a kubb stood up and anything beside it, m: never touching, yet as close as it fell. */
+const STAND_GAP = 0.01;
+/** How far apart the rings are that are searched outward for a clear spot, m, and how many directions each tries. */
+const RING_STEP = 0.01;
+const RING_DIRECTIONS = 32;
+/** The furthest from where it came to rest a kubb is looked for room, m: past that it stands where it fell. */
+const MOST_NUDGE = 1;
 /**
  * How far past the lines of its half a kubb pushed by a baton may end up and still be in play: one
  * baton length. Baseline kubbs start on the line, so a nudge back must not put them out.
@@ -222,7 +237,7 @@ export function inTargetHalf(spot: Spot, margin = 0): boolean {
  * Judges where an inkast kubb came to rest. It is in when its centre lies inside the opponent half
  * (-Z, every line included, no margin); it is then stood up there, nudged sideways off any piece it landed on.
  */
-export function judgeInkast(rest: Spot, attempt: 1 | 2, occupied: readonly Spot[]): InkastVerdict {
+export function judgeInkast(rest: Spot, attempt: 1 | 2, occupied: readonly Obstacle[]): InkastVerdict {
   if (inTargetHalf(rest)) return { kind: 'in', at: clearOf(rest, occupied) };
   return attempt === 1 ? { kind: 'retry' } : { kind: 'place' };
 }
@@ -253,7 +268,7 @@ export function penaltyAllowed(spot: Spot, king: Spot): boolean {
  * the king at `king`, nudged sideways off any piece in `occupied` without leaving the allowed area.
  * `clamped` says `spot` itself was not allowed and was moved.
  */
-export function placePenaltyKubb(spot: Spot, occupied: readonly Spot[], king: Spot): { at: Spot; clamped: boolean } {
+export function placePenaltyKubb(spot: Spot, occupied: readonly Obstacle[], king: Spot): { at: Spot; clamped: boolean } {
   const allowed = (s: Spot) => penaltyAllowed(s, king);
   return { at: clearOf(nearestAllowed(spot, king), occupied, allowed), clamped: !allowed(spot) };
 }
@@ -295,18 +310,29 @@ function unit(x: number, z: number): [number, number] {
 }
 
 /**
- * Keeps the kubb's footprint on the court, then steps sideways until nothing is within MIN_GAP, skipping
- * any step that is not `allowed`.
+ * Where a kubb that came to rest at `spot` is stood up (issue #331): right there if it can be, its footprint kept on
+ * the court, else the nearest spot clear of everything in `occupied` by its own size, searched outward ring by ring in
+ * every direction, skipping any spot that is not `allowed`. It used to keep 15 cm from every centre whatever was there
+ * and step only sideways, 15 cm at a time, so a kubb that fell beside another stood 15 to 30 cm off.
  */
-function clearOf(spot: Spot, occupied: readonly Spot[], allowed: (s: Spot) => boolean = () => true): Spot {
-  const { x: base, z } = toFootprint(spot);
-  for (let i = 0; i < 40; i++) {
-    const step = Math.ceil(i / 2) * MIN_GAP * (i % 2 === 0 ? 1 : -1);
-    const x = base + step;
-    if (Math.abs(x) > MAX_X || !allowed({ x, z })) continue;
-    if (occupied.every((o) => Math.hypot(o.x - x, o.z - z) >= MIN_GAP)) return { x, z };
+function clearOf(spot: Spot, occupied: readonly Obstacle[], allowed: (s: Spot) => boolean = () => true): Spot {
+  const base = toFootprint(spot);
+  const clear = (at: Spot) =>
+    Math.abs(at.x) <= MAX_X + 1e-9 &&
+    at.z <= MAX_Z + 1e-9 &&
+    at.z >= MIN_Z - 1e-9 &&
+    allowed(at) &&
+    occupied.every((o) => Math.hypot(o.x - at.x, o.z - at.z) >= o.r + STANDING_KUBB_R + STAND_GAP - 1e-9);
+  if (clear(base)) return base;
+  for (let ring = 1; ring * RING_STEP <= MOST_NUDGE + 1e-9; ring++) {
+    const d = ring * RING_STEP;
+    for (let i = 0; i < RING_DIRECTIONS; i++) {
+      const a = (i / RING_DIRECTIONS) * 2 * Math.PI;
+      const at = { x: base.x + d * Math.cos(a), z: base.z + d * Math.sin(a) };
+      if (clear(at)) return at;
+    }
   }
-  return { x: base, z };
+  return base;
 }
 
 /**

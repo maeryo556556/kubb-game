@@ -10,6 +10,7 @@ import {
   endTurn,
   inTargetHalf,
   judgeInkast,
+  STANDING_KUBB_R,
   landInkast,
   newMatch,
   nextTargets,
@@ -312,20 +313,55 @@ describe('judgeInkast', () => {
     expect(back).toEqual({ kind: 'in', at: { x: 0, z: -COURT.length / 2 + KUBB_SIZE.d / 2 } });
   });
 
-  test('in on top of another piece: nudged sideways until clear', () => {
-    const occupied = [{ x: 1, z: -1.5 }];
-    const v = judgeInkast({ x: 1, z: -1.5 }, 1, occupied);
-    expect(v.kind).toBe('in');
-    if (v.kind !== 'in') return;
-    expect(v.at.z).toBe(-1.5);
-    expect(Math.hypot(v.at.x - 1, v.at.z + 1.5)).toBeGreaterThanOrEqual(0.15 - 1e-9);
+  // Issue #331: stood where it fell unless that would overlap something, and then moved no further than needed.
+  const STANDING = { r: STANDING_KUBB_R };
+  const LYING = { r: Math.hypot(KUBB_SIZE.h, KUBB_SIZE.w) / 2 };
+  const room = (o: { r: number }) => o.r + STANDING_KUBB_R;
+
+  test('in beside another piece it does not touch: stood right where it fell', () => {
+    // 12 cm from a standing kubb: the old rule (15 cm from every centre, sideways only) moved it 15 cm.
+    const occupied = [{ x: 1.12, z: -1.5, ...STANDING }];
+    expect(judgeInkast({ x: 1, z: -1.5 }, 1, occupied)).toEqual({ kind: 'in', at: { x: 1, z: -1.5 } });
   });
 
-  test('nudged clear of several pieces in a row', () => {
-    const occupied = [-0.15, 0, 0.15].map((x) => ({ x: 1 + x, z: -2 }));
+  test('in on top of another piece: moved just clear of it, a few centimetres, not 15', () => {
+    const occupied = [{ x: 1, z: -1.5, ...STANDING }];
+    const v = judgeInkast({ x: 1, z: -1.5 }, 1, occupied);
+    if (v.kind !== 'in') throw new Error(v.kind);
+    const moved = Math.hypot(v.at.x - 1, v.at.z + 1.5);
+    expect(moved).toBeGreaterThanOrEqual(room(STANDING) - 1e-9);
+    expect(moved).toBeLessThanOrEqual(room(STANDING) + 0.02);
+  });
+
+  test('half over another piece: moved the short way off it, not across it', () => {
+    const occupied = [{ x: 1, z: -1.5, ...STANDING }];
+    const v = judgeInkast({ x: 1.06, z: -1.5 }, 1, occupied);
+    if (v.kind !== 'in') throw new Error(v.kind);
+    expect(v.at.x).toBeGreaterThan(1.06);
+    expect(Math.hypot(v.at.x - 1.06, v.at.z + 1.5)).toBeLessThan(0.06);
+  });
+
+  test('a lying kubb takes more room than a standing one', () => {
+    const v = judgeInkast({ x: 1.12, z: -1.5 }, 1, [{ x: 1, z: -1.5, ...LYING }]);
+    if (v.kind !== 'in') throw new Error(v.kind);
+    expect(Math.hypot(v.at.x - 1, v.at.z + 1.5)).toBeGreaterThanOrEqual(room(LYING) - 1e-9);
+  });
+
+  test('nudged clear of several pieces in a row, by the least it can', () => {
+    const occupied = [-0.1, 0, 0.1].map((x) => ({ x: 1 + x, z: -2, ...STANDING }));
     const v = judgeInkast({ x: 1, z: -2 }, 1, occupied);
     if (v.kind !== 'in') throw new Error(v.kind);
-    for (const o of occupied) expect(Math.hypot(o.x - v.at.x, o.z - v.at.z)).toBeGreaterThanOrEqual(0.15 - 1e-9);
+    for (const o of occupied) expect(Math.hypot(o.x - v.at.x, o.z - v.at.z)).toBeGreaterThanOrEqual(room(o) - 1e-9);
+    // In front of or behind the row, not round its end 15 cm or more away.
+    expect(Math.hypot(v.at.x - 1, v.at.z + 2)).toBeLessThan(0.13);
+  });
+
+  test('never moved off the court to clear a piece on the line', () => {
+    const occupied = [{ x: 0, z: -COURT.length / 2 + KUBB_SIZE.d / 2, ...STANDING }];
+    const v = judgeInkast({ x: 0, z: -COURT.length / 2 }, 1, occupied);
+    if (v.kind !== 'in') throw new Error(v.kind);
+    expect(v.at.z).toBeGreaterThanOrEqual(-COURT.length / 2 + KUBB_SIZE.d / 2 - 1e-9);
+    expect(Math.hypot(v.at.x, v.at.z - occupied[0].z)).toBeGreaterThanOrEqual(room(STANDING) - 1e-9);
   });
 
   test.each([
@@ -403,17 +439,18 @@ describe('placePenaltyKubb (issue #114)', () => {
   });
 
   test('a spot on top of another piece: nudged sideways until clear', () => {
-    const { at } = placePenaltyKubb({ x: 0.5, z: -1 }, [{ x: 0.5, z: -1 }], KING);
-    expect(at.z).toBe(-1);
-    expect(Math.abs(at.x - 0.5)).toBeGreaterThanOrEqual(0.15 - 1e-9);
+    const { at } = placePenaltyKubb({ x: 0.5, z: -1 }, [{ x: 0.5, z: -1, r: STANDING_KUBB_R }], KING);
+    const moved = dist(at, { x: 0.5, z: -1 });
+    expect(moved).toBeGreaterThanOrEqual(2 * STANDING_KUBB_R - 1e-9);
+    expect(moved).toBeLessThanOrEqual(2 * STANDING_KUBB_R + 0.02);
   });
 
   test('nudged off another piece, it never steps into the king’s circle', () => {
     // Just clear of the king, with a kubb on it: the sideways step toward the king is not allowed.
     const spot = { x: 0.31, z: -0.05 };
-    const { at } = placePenaltyKubb(spot, [spot], KING);
+    const { at } = placePenaltyKubb(spot, [{ ...spot, r: STANDING_KUBB_R }], KING);
     expect(penaltyAllowed(at, KING)).toBe(true);
-    expect(dist(at, spot)).toBeGreaterThanOrEqual(0.15 - 1e-9);
+    expect(dist(at, spot)).toBeGreaterThanOrEqual(2 * STANDING_KUBB_R - 1e-9);
   });
 
   test('any spot at all ends up allowed', () => {
