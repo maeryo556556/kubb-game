@@ -18,27 +18,20 @@ export const THROW_KIND_BANNER_HEIGHT = 56;
 
 interface Props {
   kind: ThrowKind;
-  /** How many kubbs are still to throw in; shown on the inkast banner only. */
-  inkastLeft: number;
 }
 
 /**
- * A large coloured label naming the throw that is up: a baton at the kubbs, or a kubb thrown in. The baton banner gives
- * no count (issue #295): the HUD's baton icons already show how many are left.
+ * A large coloured label naming the throw that is up: a baton at the kubbs, or a kubb thrown in. No count (issues #295,
+ * #309): the HUD's icons already show how many are left.
  */
-export function ThrowKindBanner({ kind, inkastLeft }: Props) {
+export function ThrowKindBanner({ kind }: Props) {
   const { title, color } = THROW_KIND[kind];
   return (
     <View style={[styles.banner, { backgroundColor: color }]} pointerEvents="none">
       <View style={styles.iconBox}>
         <View style={kind === 'baton' ? styles.baton : styles.kubb} />
       </View>
-      <View>
-        <Text style={styles.title}>
-          {title}
-          {kind === 'inkast' && <Text style={styles.count}>{`  残り ${inkastLeft}個`}</Text>}
-        </Text>
-      </View>
+      <Text style={styles.title}>{title}</Text>
     </View>
   );
 }
@@ -66,5 +59,4 @@ const styles = StyleSheet.create({
   baton: { width: 7, height: 28, borderRadius: 3.5, backgroundColor: '#8a5a2b', transform: [{ rotate: '35deg' }] },
   kubb: { width: 14, height: 24, borderRadius: 2, backgroundColor: '#d8b27a', borderWidth: 1.5, borderColor: '#6b4a1f' },
   title: { color: '#fff', fontSize: 20 },
-  count: { fontSize: 15 },
 });

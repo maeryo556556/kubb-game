@@ -10,14 +10,9 @@ jest.mock('react-native', () => jest.requireActual('react-native-web'));
 const textOf = (html: string) => html.replace(/<!-- -->/g, '').replace(/<[^>]+>/g, '');
 
 describe('ThrowKindBanner', () => {
-  it.each([0, 1, 6])('カストピンナ投擲は本数を出さない（残り%i個のインカストがあっても）(issue #295)', (inkastLeft) => {
-    const text = textOf(renderToStaticMarkup(<ThrowKindBanner kind="baton" inkastLeft={inkastLeft} />));
-    expect(text).toBe(THROW_KIND.baton.title);
-    expect(text).not.toMatch(/\d|本/);
-  });
-
-  it('インカストは残りの個数を出す', () => {
-    const text = textOf(renderToStaticMarkup(<ThrowKindBanner kind="inkast" inkastLeft={3} />));
-    expect(text).toBe(`${THROW_KIND.inkast.title}  残り 3個`);
+  it.each(['baton', 'inkast'] as const)('%s の帯は投擲の名前だけで、本数・個数を出さない (issues #295, #309)', (kind) => {
+    const text = textOf(renderToStaticMarkup(<ThrowKindBanner kind={kind} />));
+    expect(text).toBe(THROW_KIND[kind].title);
+    expect(text).not.toMatch(/\d|本|個/);
   });
 });

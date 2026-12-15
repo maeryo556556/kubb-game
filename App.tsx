@@ -699,10 +699,7 @@ useEffect(() => {
           never move it (issue #208); they stack above it instead. */}
       {kindShown && (
         <View style={styles.kindSlot} pointerEvents="none">
-          <ThrowKindBanner
-            kind={match.throwing}
-            inkastLeft={rules.inkast.length}
-          />
+          <ThrowKindBanner kind={match.throwing} />
         </View>
       )}
       <View style={[styles.bottom, kindShown && styles.aboveKind]} pointerEvents="box-none">
