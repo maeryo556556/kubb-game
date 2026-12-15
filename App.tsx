@@ -24,6 +24,7 @@ import { GroundAt, KubbScene, SceneView, Spectator, ThrowerOnScreen, ToScreen } 
 import { LessonCallouts } from './src/components/LessonCallouts';
 import { OnlineLobby } from './src/components/OnlineLobby';
 import { PitchControl } from './src/components/PitchControl';
+import { ResumeButton } from './src/components/ResumeButton';
 import { SkipButton } from './src/components/SkipButton';
 import { PraiseEffect } from './src/components/PraiseEffect';
 import { PlaceOnCourt } from './src/components/PlaceOnCourt';
@@ -40,7 +41,7 @@ import { THROW_KIND_BANNER_HEIGHT, ThrowKindBanner } from './src/components/Thro
 import { TurnBanner } from './src/components/TurnBanner';
 import { TurnHeader } from './src/components/TurnHeader';
 import { aimHint, cpuHint } from './src/components/aimHint';
-import { menuLeavesMatch, menuScreen } from './src/game/menu';
+import { leaveMatch, menuLeavesMatch, menuScreen } from './src/game/menu';
 import { resultReason } from './src/game/resultReason';
 import { loadModels } from './src/components/thrower/loadModels';
 import { kubbsToFell, leader } from './src/game/advantage';
@@ -91,6 +92,15 @@ interface Setup {
  * in a room (issue #283), each playing its own team; the squads and the stage come from the room.
  */
 type Mode = 'cpu' | 'versus' | 'online';
+
+/** A match left for the title menu to go back to (issue #332): what it was played with; the match itself is `game`. */
+interface Kept {
+  mode: Exclude<Mode, 'online'>;
+  stage: StageId;
+  cast: Record<Team, Squad>;
+  picked: Record<Team, Squad>;
+  watchers: ReturnType<typeof chooseWatchers>;
+}
 const CPU_TEAM: Team = 1;
 /** Who picks a team in each mode; the computer's is picked for it. Online, each picks in the room. */
 const PICKERS: Record<Mode, readonly Team[]> = { cpu: [0], versus: [0, 1], online: [] };
@@ -186,6 +196,11 @@ function Game() {  const windowSize = useWindowDimensions();  const hudBox = hud
   const [matchNo, setMatchNo] = useState(0);
   /** Which few of the team not throwing watch, and where they stand: drawn anew for each match (issue #113). */
   const [watchers, setWatchers] = useState(() => chooseWatchers(SQUAD_SIZE));
+  /**
+   * A match left for the title menu while still going (issue #332): `game` is kept as it stood, and this is what it was
+   * played with, to pick it up again with ▶. Any new game started throws it away. Null when there is none.
+   */
+  const [kept, setKept] = useState<Kept | null>(null);
   /** The online match being played, with the room it is played in; null outside one. */
   const [onlineGame, setOnlineGame] = useState<OnlineGame | null>(null);
   const onlineView = useOnlineMatch(practice ? null : onlineGame);
@@ -364,6 +379,7 @@ function Game() {  const windowSize = useWindowDimensions();  const hudBox = hud
       const { stage: onStage, pebbles } = openingOf(room);
       pickStage(onStage);
       game.load({ rules: newMatch(), moved: {}, off: [] }, pebbles);
+      setKept(null);
       setOnlineGame(new OnlineGame(game, seat, room, moveChannel(room.code, seat)));
       setMode('online');
       setStageChosen(true);
@@ -406,6 +422,8 @@ function Game() {  const windowSize = useWindowDimensions();  const hudBox = hud
   }, [outcome, lastLesson, practice?.step]);
 
   const choose = (next: Mode) => {
+    // A new game: the match kept for ▶ goes (issue #332).
+    setKept(null);
     game.restart();
     setMode(next);
     setStageChosen(false);
@@ -474,8 +492,35 @@ function Game() {  const windowSize = useWindowDimensions();  const hudBox = hud
     setRoomToOpen(code);
     setOnline(true);
   };
+  /**
+   * 「メニューに戻る」 over a match still going (issue #332): kept as it stands, out of sight, for ▶ on the title menu; online,
+   * or over, it is thrown away as before.
+   */
+  const backToTitle = () => {
+    if (mode === null || mode === 'online' || cast === null || leaveMatch(mode, phase) === 'leave') return abandon();
+    setKept({ mode, stage, cast, picked: picked ?? cast, watchers });
+    toTitle();
+  };
+  /** Picks the kept match up again where it was left, on its stage, with its squads and spectators. */
+  const resume = () => {
+    if (!kept) return;
+    setKept(null);
+    setMode(kept.mode);
+    setStage(kept.stage);
+    setStageChosen(true);
+    setPicked(kept.picked);
+    setReviewing(false);
+    setWatchers(kept.watchers);
+    setCast(kept.cast);
+    setMenuOpen(false);
+  };
   const clearMatch = () => {
+    setKept(null);
     game.restart();
+    toTitle();
+  };
+  /** The title menu, as before any mode was chosen; the match itself is left as it is. */
+  const toTitle = () => {
     setBackdrop(randomStage());
     setMode(null);
     setStageChosen(false);
@@ -904,12 +949,13 @@ useEffect(() => {
                 <Pressable style={[styles.button, styles.menuButton, styles.resume]} onPress={() => setMenuOpen(false)}>
                   <Text style={styles.buttonText}>ゲーム再開</Text>
                 </Pressable>
-                <Pressable style={[styles.button, styles.menuButton]} onPress={abandon}>
+                <Pressable style={[styles.button, styles.menuButton]} onPress={backToTitle}>
                   <Text style={styles.buttonText}>メニューに戻る</Text>
                 </Pressable>
               </>
             ) : (
               <>
+                {kept && <ResumeButton onPress={resume} />}
                 <Pressable style={[styles.button, styles.menuButton, styles.quick]} onPress={quickPlay}>
                   <Text style={styles.buttonText}>ランダム対戦</Text>
                   <Text style={styles.menuSub}>おまかせのチームでCPUとすぐ対戦</Text>
