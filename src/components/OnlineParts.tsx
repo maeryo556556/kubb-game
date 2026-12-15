@@ -146,6 +146,20 @@ export const AwayIcon = ({ size = 24 }: { size?: number }) => (
     <Path d="M4 4l16 16" {...STROKE} stroke="#ff8a65" strokeWidth={2.6} />
   </Icon>
 );
+/** Another match in the same room. */
+export const RematchIcon = ({ size = 24 }: { size?: number }) => (
+  <Icon size={size}>
+    <Path d="M20 11a8 8 0 0 0-14.5-4.5M4 13a8 8 0 0 0 14.5 4.5" {...STROKE} />
+    <Path d="M5 3v4h4M19 21v-4h-4" {...STROKE} />
+  </Icon>
+);
+/** Getting back in step with the room. */
+export const SyncIcon = ({ size = 24 }: { size?: number }) => (
+  <Icon size={size}>
+    <Path d="M20 12a8 8 0 0 1-14 5.3M4 12a8 8 0 0 1 14-5.3" {...STROKE} strokeWidth={2} />
+    <Path d="M18 3v4h-4M6 21v-4h4" {...STROKE} strokeWidth={2} />
+  </Icon>
+);
 
 export function SeatIcon({ color, filled, you, size = 56 }: { color: string; filled: boolean; you: boolean; size?: number }) {
   return (

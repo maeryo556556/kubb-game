@@ -1,9 +1,12 @@
-// Online match screens end to end (issue #283, stage 3): two browsers against the Auth + Firestore emulators. Both go
+// Online match screens end to end (issue #283, stages 3–4): two browsers against the Auth + Firestore emulators. Both go
 // ready and land in the match; the host throws while the guest's input stays shut, the guest is shown the host's
 // throw flying, and both stand on the board the host's device wrote; the turn passes and the guest throws while the
 // host watches. Then the guest's page closes, the host shows it away, the guest reloads back into the match on the
-// same board, and leaves, which closes the room for the host. The whole match to a result is played by
-// scripts/online-match-e2e.ts. Not part of `npm test`.
+// same board. The guest then throws and reloads with the throw in the air: back in, the throw is undone and the turn
+// is the guest's again on both screens. The match is then ended through the emulator (a whole match by hand would
+// take long; scripts/online-match-e2e.ts plays whole ones), both reload onto the result, both ask for a rematch and
+// land in team select with their squads, go ready, and the rematch starts with the guest first. The guest then
+// leaves, which closes the room for the host. Not part of `npm test`.
 //
 //   EXPO_PUBLIC_FIREBASE_API_KEY=demo-key EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN=demo-kubb.firebaseapp.com \
 //     EXPO_PUBLIC_FIREBASE_PROJECT_ID=demo-kubb EXPO_PUBLIC_FIREBASE_APP_ID=demo-app \
@@ -38,14 +41,33 @@ async function doc(code) {
     turn: f.turn.stringValue ?? null,
     lastMoveSeq: Number(f.lastMoveSeq.integerValue),
     boardSeq: f.board.mapValue ? Number(f.board.mapValue.fields.seq.integerValue) : null,
+    /** The rules of the board's match, to compare (left out of the printed doc). */
+    rules: f.board.mapValue ? JSON.stringify(f.board.mapValue.fields.match.mapValue.fields.rules) : null,
   };
+}
+/** Writes `fields` (dotted paths → Firestore REST values) into the room past the rules, as the emulator's owner. */
+async function patch(code, fields) {
+  const mask = Object.keys(fields).map((k) => `updateMask.fieldPaths=${encodeURIComponent(k)}`).join('&');
+  const nest = {};
+  for (const [path, value] of Object.entries(fields)) {
+    const keys = path.split('.');
+    let at = nest;
+    for (const k of keys.slice(0, -1)) at = (at[k] ??= { mapValue: { fields: {} } }).mapValue.fields;
+    at[keys.at(-1)] = value;
+  }
+  const r = await fetch(`http://127.0.0.1:8080/v1/projects/demo-kubb/databases/(default)/documents/rooms/${code}?${mask}`, {
+    method: 'PATCH',
+    headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fields: nest }),
+  });
+  if (!r.ok) throw new Error(`patch: ${r.status} ${await r.text()}`);
 }
 async function waitDoc(code, ok, what) {
   const until = Date.now() + T;
   for (;;) {
     const d = await doc(code);
     if (ok(d)) return d;
-    if (Date.now() > until) throw new Error(`${what}: ${JSON.stringify(d)}`);
+    if (Date.now() > until) throw new Error(`${what}: ${JSON.stringify({ ...d, rules: undefined })}`);
     await new Promise((r) => setTimeout(r, 300));
   }
 }
@@ -95,7 +117,7 @@ await shot(guest, '2-guest-sees-host-throw');
 step("the host's throw is shown flying on the guest's screen");
 d = await waitDoc(code, (x) => x.boardSeq === 1, 'the host never wrote its board');
 await theirMove(guest).filter({ hasText: /^相手の番$/ }).waitFor({ timeout: T });
-step(`the host's board is in (${JSON.stringify(d)}); the guest's replay landed and took it`);
+step(`the host's board is in (${JSON.stringify({ ...d, rules: undefined })}); the guest's replay landed and took it`);
 await shot(host, '3-host-after-throw');
 
 // The opening turn is 2 batons: the second hands the turn over.
@@ -105,7 +127,7 @@ await guest.getByText('相手の投擲…', { exact: true }).waitFor({ timeout: 
 d = await waitDoc(code, (x) => x.boardSeq === 2 && x.turn === 'guest', 'the turn never passed');
 await guest.getByText('あなたの番', { exact: true }).waitFor({ timeout: T });
 await host.getByText('相手の番', { exact: true }).first().waitFor({ timeout: T });
-step(`turn passed to the guest on both screens (${JSON.stringify(d)})`);
+step(`turn passed to the guest on both screens (${JSON.stringify({ ...d, rules: undefined })})`);
 
 await guest.waitForTimeout(3500);
 await shot(guest, '4-guest-turn');
@@ -113,12 +135,13 @@ await pullAndThrow(guest);
 await host.getByText('相手の投擲…', { exact: true }).waitFor({ timeout: T });
 await shot(host, '5-host-sees-guest-throw');
 d = await waitDoc(code, (x) => x.boardSeq === 3, 'the guest never wrote its board');
-step(`the guest threw; the host was shown it; doc ${JSON.stringify(d)}`);
+step(`the guest threw; the host was shown it; doc ${JSON.stringify({ ...d, rules: undefined })}`);
 
 await guest.close();
 const t0 = Date.now();
 await host.getByTestId('online-away').waitFor({ timeout: 90_000 });
-step(`guest gone without leaving; host shows away after ${Math.round((Date.now() - t0) / 1000)}s`);
+await host.getByTestId('online-waiting').waitFor({ timeout: T });
+step(`guest gone without leaving; host shows away and waits after ${Math.round((Date.now() - t0) / 1000)}s`);
 await shot(host, '6-host-sees-away');
 
 const back = await guestCtx.newPage();
@@ -130,10 +153,60 @@ step('guest reloaded back into the match on its turn; host sees it back');
 await back.waitForTimeout(3000);
 await shot(back, '7-guest-back');
 
+// The guest throws and its page goes with the throw in the air.
+await back.waitForTimeout(1500);
+const before = await doc(code);
+const seqBefore = before.lastMoveSeq;
+await pullAndThrow(back);
+await waitDoc(code, (x) => x.lastMoveSeq === seqBefore + 1, 'the guest\'s throw never went out');
+await back.reload();
+d = await waitDoc(code, (x) => x.boardSeq === seqBefore + 1, 'the lost throw was never settled');
+if (d.rules !== before.rules) throw new Error('the lost throw was not undone: the board moved on');
+await back.getByText('あなたの番', { exact: true }).waitFor({ timeout: T });
+await host.getByText('相手の番', { exact: true }).first().waitFor({ timeout: T });
+step(`guest reloaded mid-throw: its throw was undone (board ${d.boardSeq} = board ${before.boardSeq}) and it is the guest's turn again on both`);
+await back.waitForTimeout(3000);
+await shot(back, '8-guest-back-after-lost-throw');
+
+// The match ends (written past the rules: the host's king throw), and both come back onto the result.
+await patch(code, {
+  status: { stringValue: 'finished' },
+  turn: { nullValue: null },
+  'result.winner': { stringValue: 'host' },
+  'board.match.phase': { stringValue: 'over' },
+  'board.match.rules.winner': { mapValue: { fields: { team: { integerValue: 0 }, by: { stringValue: 'king' } } } },
+});
+await host.reload();
+await back.reload();
+const rematchButton = (p) => p.getByRole('button', { name: '再戦', exact: true });
+await rematchButton(host).waitFor({ timeout: T });
+await rematchButton(back).waitFor({ timeout: T });
+step('both reloaded onto the result, with 再戦 and メニュー');
+await rematchButton(back).click();
+await host.getByTestId('rematch-them-yes').waitFor({ timeout: T });
+await shot(host, '9-host-sees-rematch-wish');
+step('the guest asked for a rematch; the host sees it');
+await rematchButton(host).click();
+await host.getByRole('button', { name: 'READY', exact: true }).waitFor({ timeout: T });
+await back.getByRole('button', { name: 'READY', exact: true }).waitFor({ timeout: T });
+d = await doc(code);
+step(`both asked: both are back in team select with their squads (doc ${JSON.stringify({ ...d, rules: undefined })})`);
+await shot(back, '10-guest-rematch-team-select');
+await host.getByRole('button', { name: 'READY', exact: true }).click();
+await back.getByRole('button', { name: 'READY', exact: true }).click();
+await back.getByText('あなたの番', { exact: true }).waitFor({ timeout: T });
+await host.getByText('相手の番', { exact: true }).first().waitFor({ timeout: T });
+step('the rematch started: the guest throws first this time');
+await back.waitForTimeout(3000);
+await shot(back, '11-rematch-guest-first');
+await pullAndThrow(back);
+d = await waitDoc(code, (x) => x.boardSeq === seqBefore + 2, 'the rematch\'s first throw never settled');
+step(`the rematch's first throw is numbered on from the last match (doc ${JSON.stringify({ ...d, rules: undefined })})`);
+
 await back.getByLabel('メニュー', { exact: true }).click();
 await back.getByText('メニューに戻る', { exact: true }).click();
 await host.getByTestId('online-closed').waitFor({ timeout: T });
 d = await doc(code);
 step('guest left from the menu; host is told the room closed; doc status ' + d.status);
-await shot(host, '8-host-closed');
+await shot(host, '12-host-closed');
 await browser.close();

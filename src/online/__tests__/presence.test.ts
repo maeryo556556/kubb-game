@@ -1,6 +1,6 @@
 import { describe, expect, test } from '@jest/globals';
 
-import { AWAY_MS, HEARTBEAT_MS, isAway, startTrack, trackSeen } from '../presence';
+import { AWAY_MS, HEARTBEAT_MS, isAway, peerOf, startTrack, trackSeen } from '../presence';
 
 const T0 = 1_000_000;
 
@@ -35,5 +35,24 @@ describe('the other player', () => {
 
   test('misses three beats before showing as away', () => {
     expect(AWAY_MS).toBeGreaterThan(3 * HEARTBEAT_MS);
+  });
+});
+
+describe('the other player as the match shows them', () => {
+  const track = startTrack(5, T0);
+
+  test('is here, then away once their heartbeat stops, then here again once it moves', () => {
+    expect(peerOf('playing', track, T0 + HEARTBEAT_MS)).toBe('here');
+    expect(peerOf('playing', track, T0 + AWAY_MS + 1)).toBe('away');
+    expect(peerOf('playing', trackSeen(track, 6, T0 + AWAY_MS + 2), T0 + AWAY_MS + 2)).toBe('here');
+  });
+
+  test('has left once the room is closed, whatever their heartbeat', () => {
+    expect(peerOf('abandoned', track, T0)).toBe('left');
+    expect(peerOf('abandoned', null, T0)).toBe('left');
+  });
+
+  test('is here until their heartbeat has been read at all', () => {
+    expect(peerOf('finished', null, T0 + 10 * AWAY_MS)).toBe('here');
   });
 });

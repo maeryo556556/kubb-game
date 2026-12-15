@@ -150,6 +150,12 @@ describe('reading a room back', () => {
     }
   });
 
+  test('a room made before rematches (no since) reads as its first match', () => {
+    const { since: _, ...old } = playing();
+    expect(parseRoom(JSON.parse(JSON.stringify(old)))).toEqual(playing());
+    expect(parseRoom({ ...playing(), since: 'ten' })).toBeNull();
+  });
+
   test('anything else is not a room', () => {
     expect(parseRoom(null)).toBeNull();
     expect(parseRoom('room')).toBeNull();

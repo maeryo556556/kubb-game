@@ -9,8 +9,9 @@
 //                          … the side to throw writes a move with its throw parameters, the other side replays the
 //                            throw from them, then the thrower writes the settled board, which is authoritative
 //                            (stage 3: board.ts, play.ts)
-//   lastSeen               … heartbeat presence
-//   rematch / result       … the end of a match and another one
+//   lastSeen               … heartbeat presence (presence.ts)
+//   rematch / result / since
+//                          … the end of a match and another one in the same room (rematch.ts)
 
 import { Team } from '../game/rules';
 import { Squad } from '../game/characters';
@@ -57,8 +58,10 @@ export interface Room {
   turn: Seat | null;
   /** The match as it stood after the last move that settled; null before the first (board.ts). */
   board: Board | null;
-  /** The seq of the last move written; 0 before the first. */
+  /** The seq of the last move written; 0 before the first. Moves are numbered on across rematches. */
   lastMoveSeq: number;
+  /** The lastMoveSeq the current match started from: 0 for the room's first, the last match's last move after a rematch. */
+  since: number;
   lastSeen: Record<Seat, number | null>;
   rematch: Record<Seat, boolean>;
   result: { winner: Seat | null } | null;
@@ -79,6 +82,7 @@ export function newRoom(code: RoomCode, hostUid: string, now: number): Room {
     turn: null,
     board: null,
     lastMoveSeq: 0,
+    since: 0,
     lastSeen: { host: now, guest: null },
     rematch: { host: false, guest: false },
     result: null,
@@ -182,6 +186,7 @@ export function parseRoom(data: unknown): Room | null {
     !isSeat(data.first) ||
     !(data.turn === null || isSeat(data.turn)) ||
     !isNum(data.lastMoveSeq) ||
+    !(data.since === undefined || isNum(data.since)) ||
     !lastSeen ||
     !rematch ||
     !(data.result === null || (isRecord(data.result) && (data.result.winner === null || isSeat(data.result.winner))))
@@ -202,6 +207,8 @@ export function parseRoom(data: unknown): Room | null {
     turn: data.turn,
     board: parseBoard(data.board),
     lastMoveSeq: data.lastMoveSeq,
+    // A room made before rematches has no `since`: its one match started from the first move.
+    since: typeof data.since === 'number' ? data.since : 0,
     lastSeen,
     rematch,
     result: data.result === null ? null : { winner: (data.result as { winner: Seat | null }).winner },
