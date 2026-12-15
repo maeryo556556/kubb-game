@@ -8,18 +8,16 @@ import { THROW_KIND } from './ThrowKindBanner';
 const WOOD = '#d9b77a';
 
 // The icons take plain numbers and are memoised, so the HUD re-rendering as a throw settles redraws only the ones
-// that change (issue #142).
+// that change (issue #142). The icons are the count: no number beside them (issue #309); a screen reader reads it
+// from the row's label.
 
 /** One rod per baton of the turn; the ones already thrown are faded. */
 export const BatonIcons = memo(function BatonIcons({ left, total }: { left: number; total: number }) {
   return (
-    <View style={styles.row}>
+    <View style={styles.row} accessible accessibilityLabel={`カストピンナ 残り${left}本`}>
       {Array.from({ length: total }, (_, i) => (
         <View key={i} style={[styles.baton, i >= left && styles.spent]} />
       ))}
-      <Text style={styles.count}>
-        {left}/{total}
-      </Text>
     </View>
   );
 });
@@ -27,11 +25,10 @@ export const BatonIcons = memo(function BatonIcons({ left, total }: { left: numb
 /** One block per kubb still to be thrown in. */
 export const InkastIcons = memo(function InkastIcons({ count, color }: { count: number; color: string }) {
   return (
-    <View style={styles.row}>
+    <View style={styles.row} accessible accessibilityLabel={`インカスト 残り${count}個`}>
       {Array.from({ length: count }, (_, i) => (
         <View key={i} style={[styles.kubb, { backgroundColor: color }]} />
       ))}
-      <Text style={styles.count}>{count}</Text>
     </View>
   );
 });
@@ -56,7 +53,7 @@ export const KubbIcons = memo(function KubbIcons({
 }: ReturnType<typeof kubbsIn> & { label: string; color: string }) {
   const standing = base + field;
   return (
-    <View style={styles.row}>
+    <View style={styles.row} accessible accessibilityLabel={`${label} ${standing}個`}>
       <Text style={styles.half}>{label}</Text>
       {Array.from({ length: standing + down }, (_, i) => (
         <View
@@ -64,7 +61,6 @@ export const KubbIcons = memo(function KubbIcons({
           style={[styles.kubb, { backgroundColor: color }, i < base && styles.base, i >= standing && styles.spent]}
         />
       ))}
-      <Text style={styles.count}>{standing}</Text>
     </View>
   );
 });
@@ -146,7 +142,4 @@ const styles = StyleSheet.create({
   },
   lead: { fontSize: 12, marginLeft: 6 },
   half: { color: 'rgba(255,255,255,0.72)', fontSize: 12, width: 44 },
-  // Yusei Magic has proportional digits only (no tnum), so the count gets room for its widest value ("6/6", about
-  // 21px at this size) instead, keeping the HUD from changing width as the numbers change.
-  count: { color: '#fff', fontSize: 12, marginLeft: 4, minWidth: 22 },
 });
