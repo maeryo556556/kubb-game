@@ -123,10 +123,13 @@ export const LESSONS: readonly Lesson[] = [
   },
 ];
 
-/** The practice's own match: its batons never run out, so a lesson is played until it is done (issue #298). */
+/**
+ * The practice's own match, on the practice's rules: its batons never run out (issue #298) and an inkast kubb thrown
+ * out is thrown again (issue #313), so a lesson is played on until it is done.
+ */
 export function practiceMatch(): Match {
   const match = new Match();
-  match.endlessBatons = true;
+  match.practiceRules = true;
   return match;
 }
 
@@ -142,13 +145,12 @@ export const RETRY_MS = 1200;
 export const NEXT_MS = 2400;
 
 /**
- * Judges `match`, set up from `lesson`, as it stands. A foul or an inkast kubb going out twice in a row
- * fails the lesson even if it reached the goal; otherwise reaching it clears the lesson. Running out of batons never
- * fails one: the practice's are endless (`practiceMatch`).
+ * Judges `match`, set up from `lesson`, as it stands. A foul fails the lesson even if it reached the goal; otherwise
+ * reaching it clears the lesson. Running out of batons or throwing an inkast kubb out never fails one: the practice's
+ * rules let play go on (`practiceMatch`).
  */
 export function progress(lesson: Lesson, match: Match): Progress {
   if (match.rules.winner?.by === 'foul') return { kind: 'failed', note: '反則！キングはクッブのあとで' };
-  if (match.inkastPlacements > 0) return { kind: 'failed', note: '場外2回！センターラインの向こうへ' };
   if (lesson.reached(match)) return { kind: 'cleared' };
   return { kind: 'playing' };
 }

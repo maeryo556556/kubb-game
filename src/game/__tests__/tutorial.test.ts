@@ -155,13 +155,31 @@ describe('judging', () => {
     expect(l.tally(m)).toEqual({ done: 2, of: 2 });
   });
 
-  test('インカスト fails when a kubb goes out twice', () => {
+  test('インカスト: a kubb thrown out is thrown again, however often, and the lesson goes on (issue #313)', () => {
     const l = lesson('インカスト');
     const m = start(l);
+    for (let miss = 0; miss < 3; miss++) {
+      throwWith(m, () => m.world.piece('a0').body.position.set(0, 0.075, 2));
+      expect(m.phase).toBe('aiming');
+      expect(m.throwing).toBe('inkast');
+      expect(m.rules.inkast).toEqual(['a0', 'a1']);
+      expect(m.inkastPlacements).toBe(0);
+      expect(progress(l, m)).toEqual({ kind: 'playing' });
+    }
+    for (const id of ['a0', 'a1']) {
+      throwWith(m, () => m.world.piece(id).body.position.set(1, 0.075, -1.5));
+    }
+    expect(progress(l, m)).toEqual({ kind: 'cleared' });
+  });
+
+  test('a match keeps its inkast rule: a kubb out twice is placed as a penalty kubb', () => {
+    const m = new Match();
+    m.load(lesson('インカスト').position());
     throwWith(m, () => m.world.piece('a0').body.position.set(0, 0.075, 2));
-    expect(progress(l, m)).toEqual({ kind: 'playing' });
+    expect(m.phase).toBe('aiming');
     throwWith(m, () => m.world.piece('a0').body.position.set(0, 0.075, 2));
-    expect(progress(l, m)).toEqual({ kind: 'failed', note: '場外2回！センターラインの向こうへ' });
+    expect(m.phase).toBe('placing');
+    expect(m.inkastPlacements).toBe(1);
   });
 
   test('フィールドクッブから倒す throws from the advantage line; a base kubb felled first is stood back up', () => {

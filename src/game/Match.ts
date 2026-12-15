@@ -94,10 +94,11 @@ export class Match {
   /** How the throw in the air, or the last one, left the hand; null before the first. */
   released: Release | null = null;
   /**
-   * The practice's (issue #298): the batons never run out. As the turn's last comes to rest without deciding anything,
-   * they are all handed back, so the turn never ends for want of them.
+   * The practice's rules, where nothing that goes wrong stops play. The batons never run out (issue #298): as the turn's
+   * last comes to rest without deciding anything, they are all handed back, so the turn never ends for want of them.
+   * An inkast kubb thrown out is simply thrown again, however often (issue #313), with no penalty kubb to place.
    */
-  endlessBatons = false;
+  practiceRules = false;
 
 
   /** How many kubbs the team to move had to throw in at the start of its turn, and whether any of them went out. */
@@ -382,7 +383,7 @@ export class Match {
     if (result.restand.length > 0 && (result.hit?.kind === 'single' || result.hit?.kind === 'multi')) {
       this.notice = 'ベースクッブは立て直し（フィールドクッブが先）';
     }
-    if (this.endlessBatons && !this.rules.winner && this.rules.batonsLeft === 0) {
+    if (this.practiceRules && !this.rules.winner && this.rules.batonsLeft === 0) {
       this.rules = { ...this.rules, batonsLeft: this.batonsThisTurn };
     }
     this.phase = this.rules.winner ? 'over' : this.rules.batonsLeft > 0 ? 'settled' : 'turnOver';
@@ -402,25 +403,24 @@ export class Match {
   private settleInkast(): void {
     const id = this.rules.inkast[0];
     const verdict = judgeInkast(this.world.positionOf(id), this.inkastTry, this.world.occupiedSpots(id));
-    switch (verdict.kind) {
-      case 'retry':
-        this.inkastTry = 2;
-        this.inkastMissed = true;
-        this.notice = '場外！ もう一度投げ直し';
-        this.world.holdKubb(id);
-        this.phase = 'aiming';
-        return;
-      case 'place':
-        this.inkastMissed = true;
-        this.inkastPlacements += 1;
-        this.notice = '2回続けて場外';
-        this.world.park(id);
-        this.phase = 'placing';
-        return;
-      case 'in':
-        this.praiseWith(inkastPraise(this.inkastTry, this.rules.inkast.length === 1, this.inkastMissed, this.inkastCount));
-        this.landKubb(id, verdict.at);
+    if (verdict.kind === 'in') {
+      this.praiseWith(inkastPraise(this.inkastTry, this.rules.inkast.length === 1, this.inkastMissed, this.inkastCount));
+      this.landKubb(id, verdict.at);
+      return;
     }
+    this.inkastMissed = true;
+    // In the practice a second miss is thrown again too, rather than placed as a penalty kubb (issue #313).
+    if (verdict.kind === 'retry' || this.practiceRules) {
+      this.inkastTry = 2;
+      this.notice = '場外！ もう一度投げ直し';
+      this.world.holdKubb(id);
+      this.phase = 'aiming';
+      return;
+    }
+    this.inkastPlacements += 1;
+    this.notice = '2回続けて場外';
+    this.world.park(id);
+    this.phase = 'placing';
   }
 
   /**
