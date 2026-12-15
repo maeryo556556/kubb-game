@@ -24,6 +24,7 @@ import { GroundAt, KubbScene, SceneView, Spectator, ThrowerOnScreen, ToScreen } 
 import { LessonCallouts } from './src/components/LessonCallouts';
 import { OnlineLobby } from './src/components/OnlineLobby';
 import { PitchControl } from './src/components/PitchControl';
+import { SkipButton } from './src/components/SkipButton';
 import { PraiseEffect } from './src/components/PraiseEffect';
 import { PlaceOnCourt } from './src/components/PlaceOnCourt';
 import { PullAim, PullToThrow, StandDrag } from './src/components/PullToThrow';
@@ -201,7 +202,14 @@ function Game() {  const windowSize = useWindowDimensions();  const hudBox = hud
     if (rematchCode) toRematch(rematchCode);
   }, [rematchCode]);
   const cpuTurn = practice === null && mode === 'cpu' && rules.turn === CPU_TEAM;
-  const cpuPreview = useCpuPlayer(game, mode === 'cpu' && cast && !paused && !practice ? CPU_TEAM : null);
+  /**
+   * Issue #330: the CPU turn the player skipped with ⏩, by match and turn, so the skip ends with that turn: the next
+   * CPU turn is watched again until skipped in its turn.
+   */
+  const [skipped, setSkipped] = useState<string | null>(null);
+  const cpuTurnKey = cpuTurn && cast !== null ? `${matchNo}:${rules.turnNumber}` : null;
+  const skipping = cpuTurnKey !== null && skipped === cpuTurnKey;
+  const cpuPreview = useCpuPlayer(game, mode === 'cpu' && cast && !paused && !practice ? CPU_TEAM : null, skipping);
   /** Each team's members as thrown on screen: the practice's own, or the game's once chosen. */
   const teams = practice ? PRACTICE_TEAMS : cast;
   const [setup, setSetup] = useState<Setup>({ x: INITIAL_AIM.x, pitch: INITIAL_AIM.pitch });
@@ -713,6 +721,9 @@ useEffect(() => {
 
       {/* The throw card has a slot of its own at the foot of the screen, so hints and notices coming and going
           never move it (issue #208); they stack above it instead. */}
+      {cpuTurnKey !== null && !skipping && !paused && phase !== 'over' && !canPlace && (
+        <SkipButton onPress={() => setSkipped(cpuTurnKey)} />
+      )}
       {kindShown && (
         <View style={styles.kindSlot} pointerEvents="none">
           <ThrowKindBanner kind={match.throwing} />
