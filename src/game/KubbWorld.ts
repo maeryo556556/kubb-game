@@ -258,6 +258,8 @@ export class KubbWorld {
   /** Which landings of what was thrown, a baton (issue #297) or a kubb thrown in (issue #308), are heard this throw. */
   private readonly thrownLands = new LandSounds();
   private readonly knocks = new KnockSounds();
+  /** Sounds and impacts are not told while true: see `quietly`. */
+  private quiet = false;
 
   constructor() {
     this.world = new CANNON.World({ gravity: new CANNON.Vec3(0, -GRAVITY, 0), allowSleep: true });
@@ -346,7 +348,23 @@ export class KubbWorld {
     return () => this.soundListeners.delete(listener);
   }
 
+  /**
+   * Runs `play` with the world's sounds and impacts kept to itself (issue #330): a throw played to rest in an instant
+   * would otherwise knock, thud and shake all at once. Only the telling is held back: the physics runs exactly as it
+   * does when heard.
+   */
+  quietly(play: () => void): void {
+    const was = this.quiet;
+    this.quiet = true;
+    try {
+      play();
+    } finally {
+      this.quiet = was;
+    }
+  }
+
   private emit(sound: WorldSound, strength: number): void {
+    if (this.quiet) return;
     const e = { sound, strength: Math.min(1, Math.max(0, strength)) };
     for (const l of this.soundListeners) tell(l, e);
   }
@@ -358,6 +376,7 @@ export class KubbWorld {
   }
 
   private emitImpact(e: Impact): void {
+    if (this.quiet) return;
     for (const l of this.impactListeners) tell(l, e);
   }
 
@@ -750,38 +769,50 @@ export class KubbWorld {
     this.stillTime = 0;
   }
 
-  /** Advances the simulation. Returns true on the frame the thrown baton or kubb comes to rest. */
+  /**
+   * Advances the simulation. Returns true on the frame the thrown baton or kubb comes to rest.
+   *
+   * Everything that decides how a throw plays out is done substep by substep, never frame by frame (issue #330): the
+   * felled field kubbs sinking away and the throw coming to rest. However the frames fall, a fast phone, a slow one,
+   * a hit stop or a throw played to rest at once (`playToRest`), the same throw takes the same substeps and comes to
+   * rest on the same one, so it is judged the same.
+   */
   step(dt: number): boolean {
-    const before = this.simTime;
-    this.simulate(dt);
-    const simulated = this.simTime - before;
-    // Felled field kubbs sink away whether or not a throw is in the air: judging never waits for them (issue #282).
-    this.advanceClearing(simulated);
-    if (this.throwState !== 'flying') return false;
-
-    this.flightTime += simulated;
-    this.frameTime += dt;
-    // A kubb hit, or left leaning, may still be toppling after the throw stops: wait for it to stand or lie. A felled
-    // field kubb already counts as down however it lies, and touches nothing but the ground: it is not waited for.
-    const still =
-      atRest(this.held) && this.onField().every((p) => this.felledOff.has(p.spec.id) || atRest(p.body));
-    this.stillTime = still ? this.stillTime + simulated : 0;
-    return this.settleIf(
-      this.stillTime >= SETTLE_HOLD || this.flightTime >= FLIGHT_TIMEOUT || this.frameTime >= FRAME_TIMEOUT,
-    );
+    if (this.throwState === 'flying') this.frameTime += dt;
+    if (this.simulate(dt)) return true;
+    // Only a device too slow to keep up gets here: the physics running at under half speed (see FRAME_TIMEOUT).
+    return this.throwState === 'flying' && this.settleIf(this.frameTime >= FRAME_TIMEOUT);
   }
 
-  /** Runs as many fixed substeps as `dt` frame seconds hold, up to MAX_SUBSTEPS, carrying the remainder over. */
-  private simulate(dt: number): void {
+  /**
+   * Runs as many fixed substeps as `dt` frame seconds hold, up to MAX_SUBSTEPS, carrying the remainder over. Stops on
+   * the substep the throw in the air comes to rest, the rest of the frame carried over too; returns whether it did.
+   */
+  private simulate(dt: number): boolean {
     this.unsimulated += dt;
     let substeps = 0;
     while (this.unsimulated >= FIXED_STEP && substeps < MAX_SUBSTEPS) {
       this.world.step(FIXED_STEP);
       this.unsimulated -= FIXED_STEP;
       substeps += 1;
+      // Felled field kubbs sink away whether or not a throw is in the air: judging never waits for them (issue #282).
+      this.advanceClearing(FIXED_STEP);
+      if (this.throwState === 'flying' && this.cameToRest()) return true;
     }
     // A frame too long to catch up on is let go, so a slow frame never makes the next ones slower still.
     if (substeps === MAX_SUBSTEPS) this.unsimulated %= FIXED_STEP;
+    return false;
+  }
+
+  /** After a substep of a throw: whether it has now come to rest, or run so long it is judged as it lies. */
+  private cameToRest(): boolean {
+    this.flightTime += FIXED_STEP;
+    // A kubb hit, or left leaning, may still be toppling after the throw stops: wait for it to stand or lie. A felled
+    // field kubb already counts as down however it lies, and touches nothing but the ground: it is not waited for.
+    const still =
+      atRest(this.held) && this.onField().every((p) => this.felledOff.has(p.spec.id) || atRest(p.body));
+    this.stillTime = still ? this.stillTime + FIXED_STEP : 0;
+    return this.settleIf(this.stillTime >= SETTLE_HOLD || this.flightTime >= FLIGHT_TIMEOUT);
   }
 
   /**

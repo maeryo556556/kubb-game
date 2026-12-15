@@ -3,6 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { hitEffectMs } from '../components/HitEffect';
 import { Preview } from '../game/court';
 import { planPenaltyPlacement, planThrow } from '../game/cpu';
+import { playToRest, skipThrow } from '../game/fastForward';
 import { Match } from '../game/Match';
 import { Hit, Team } from '../game/rules';
 
@@ -30,8 +31,11 @@ export function waitAfter(hit: Hit | null, least: number): number {
  * own half, as the defenders do (issue #114). A penalty kubb of its own is left to the other team to place.
  * Returns what to preview of the throw the computer is about to make, or null. Pass null as `cpu` for a game
  * between two people.
+ *
+ * While `skip` (issue #330), its turn goes by at once: no pauses, no aim shown, and each throw played to rest in an
+ * instant (`playToRest`), the same throw with the same aim, judged the same way.
  */
-export function useCpuPlayer(match: Match, cpu: Team | null): Preview | null {
+export function useCpuPlayer(match: Match, cpu: Team | null, skip = false): Preview | null {
   const version = useSyncExternalStore(match.subscribe, () => match.version);
   const [preview, setPreview] = useState<Preview | null>(null);
   const cpuActs = cpu !== null && (match.phase === 'placing' ? match.placer : match.rules.turn) === cpu;
@@ -39,15 +43,20 @@ export function useCpuPlayer(match: Match, cpu: Team | null): Preview | null {
   useEffect(() => {
     if (!cpuActs) return;
     const timers: ReturnType<typeof setTimeout>[] = [];
-    const after = (ms: number, act: () => void) => void timers.push(setTimeout(act, ms));
+    const after = (ms: number, act: () => void) => void timers.push(setTimeout(act, skip ? 0 : ms));
     switch (match.phase) {
       case 'aiming':
         after(CPU_MS.think, () => {
           const { aim, preview } = planThrow(match);
           match.world.standAt(aim.x);
+          if (skip) return skipThrow(match, aim);
           setPreview(preview);
           after(CPU_MS.showAim, () => match.throw(aim));
         });
+        break;
+      // Skipped while a throw is in the air: it comes to rest at once.
+      case 'flying':
+        if (skip) after(0, () => playToRest(match));
         break;
       case 'placing':
         after(CPU_MS.think, () => match.place(planPenaltyPlacement(match.king)));
@@ -64,7 +73,7 @@ export function useCpuPlayer(match: Match, cpu: Team | null): Preview | null {
       timers.forEach(clearTimeout);
       setPreview(null);
     };
-  }, [match, cpuActs, version]);
+  }, [match, cpuActs, version, skip]);
 
   return preview;
 }
