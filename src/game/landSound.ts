@@ -1,7 +1,7 @@
 /**
- * When a baton landing is heard again after the first time in a throw (issue #297). Every time an end of the tumbling
- * baton comes down is a new contact with the ground, so without this one throw could thud a dozen times in half a
- * second on snow. The first landing is always heard; later ones only when they are a bounce of their own: long enough
+ * When what was thrown, a baton (issue #297) or a kubb thrown in (issue #308), is heard landing again after the first
+ * time in a throw. Every time an end of it comes down as it tumbles is a new contact with the ground, so without this
+ * one throw could thud a dozen times in half a second on snow. The first landing is always heard; later ones only when they are a bounce of their own: long enough
  * after the last one heard, and hard enough.
  */
 export const LAND_SOUND = {
