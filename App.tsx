@@ -36,6 +36,7 @@ import { loadStagePictures } from './src/components/stagePictures';
 import { Pressable } from './src/components/TapPressable';
 import { THROW_KIND_BANNER_HEIGHT, ThrowKindBanner } from './src/components/ThrowKindBanner';
 import { TurnBanner } from './src/components/TurnBanner';
+import { TurnHeader } from './src/components/TurnHeader';
 import { loadModels } from './src/components/thrower/loadModels';
 import { kubbsToFell, leader } from './src/game/advantage';
 import { applauds } from './src/game/applause';
@@ -629,32 +630,34 @@ useEffect(() => {
         <View style={[styles.topBar, { top: hudBox.top, left: hudBox.inset, right: hudBox.inset + hudBox.cornerWidth + HUD_CORNER_GAP }]} pointerEvents="box-none">
           <View style={[styles.hudColumn, { maxWidth: hudBox.hudMaxWidth }]} pointerEvents="box-none">
             <View style={styles.hud}>
-              <View style={styles.hudHeader}>
-                <View style={[styles.teamDot, { backgroundColor: TEAM_COLOR[turn] }]} />
-                <Text style={styles.hudTitle}>{label.team[turn]}の番</Text>
-                {onlineOn && onlineView.peer === 'away' && (
-                  <View accessibilityLabel="相手の接続待ち" testID="online-away">
-                    <AwayIcon size={18} />
-                  </View>
-                )}
-                {onlineOn && onlineView.syncing && (
-                  <View accessibilityLabel="再接続中" testID="online-syncing">
-                    <SyncIcon size={18} />
-                  </View>
-                )}
-          {left !== null && (
-            <Text style={[styles.hudTitle, left <= 3 && { color: '#ffb020' }]}>
-              残り{left}ターン
-            </Text>
-          )}
-                {thrower && (
-                  <ThrowerChip
-                    character={thrower}
-                    open={shownMember !== null}
-                    onToggle={() => setCard((c) => toggleThrowerCard(c, throwerAt))}
-                  />
-                )}
-              </View>
+              <TurnHeader
+                color={TEAM_COLOR[turn]}
+                team={label.team[turn]}
+                turnsLeft={left}
+                status={
+                  <>
+                    {onlineOn && onlineView.peer === 'away' && (
+                      <View accessibilityLabel="相手の接続待ち" testID="online-away">
+                        <AwayIcon size={18} />
+                      </View>
+                    )}
+                    {onlineOn && onlineView.syncing && (
+                      <View accessibilityLabel="再接続中" testID="online-syncing">
+                        <SyncIcon size={18} />
+                      </View>
+                    )}
+                  </>
+                }
+                chip={
+                  thrower && (
+                    <ThrowerChip
+                      character={thrower}
+                      open={shownMember !== null}
+                      onToggle={() => setCard((c) => toggleThrowerCard(c, throwerAt))}
+                    />
+                  )
+                }
+              />
               {inkast ? (
                 <InkastIcons count={rules.inkast.length} color={TEAM_COLOR[other(turn)]} />
               ) : (
@@ -980,9 +983,6 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   hudColumn: { alignItems: 'flex-start', gap: 8, flexShrink: 1, minWidth: 0 },
-  hudHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  teamDot: { width: 10, height: 10, borderRadius: 5 },
-  hudTitle: { color: '#fff', fontSize: 16, letterSpacing: 0.3 },
   hudSection: { gap: 4 },
   hudDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: HUD_EDGE, paddingTop: 6 },
   practicePanel: { position: 'absolute', top: HUD_TOP, left: HUD_INSET, right: HUD_INSET, alignItems: 'flex-start' },
