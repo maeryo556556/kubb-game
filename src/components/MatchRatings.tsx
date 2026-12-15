@@ -17,24 +17,16 @@ const WOOD = '#d9b77a';
  */
 const ICON = 26;
 const CHIP_ICON = 22;
+/** The ring round the chip's face, which lights up while its card is open. */
+const CHIP_RING = 1;
 const HEADER_ICON = 22;
 const CARD_WIDTH = 248;
-
-/** Three rising bars: the sign on the thrower's HUD chip that it opens their ratings. */
-function RatingsGlyph() {
-  return (
-    <View style={styles.glyph}>
-      {[5, 8, 11].map((h) => (
-        <View key={h} style={[styles.glyphBar, { height: h }]} />
-      ))}
-    </View>
-  );
-}
 
 /**
  * The thrower in the HUD (issue #225): their face, which a tap or a long press opens or closes their ratings card with.
  * No name, so the chip is as wide for every character and never pushes the turn labels about (issue #292); the card
- * names them. It sits on the HUD, above the pull layer, so pressing it never starts a throw.
+ * names them. Just the face: a mark beside it read as signal bars (issue #294). It sits on the HUD, above the pull
+ * layer, so pressing it never starts a throw.
  */
 export function ThrowerChip({
   character,
@@ -57,7 +49,6 @@ export function ThrowerChip({
       testID="thrower-chip"
     >
       <CharacterIcon id={character.id} size={CHIP_ICON} />
-      <RatingsGlyph />
     </Pressable>
   );
 }
@@ -135,18 +126,12 @@ export function MatchRatings({ teams, teamName, teamColor, shown, thrower, onPic
 
 const styles = StyleSheet.create({
   chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingLeft: 0,
-    paddingRight: 6,
-    borderRadius: CHIP_ICON / 2,
+    padding: CHIP_RING,
+    borderRadius: CHIP_ICON / 2 + CHIP_RING,
     backgroundColor: 'rgba(255,255,255,0.12)',
     cursor: 'pointer',
   },
   chipOpen: { backgroundColor: 'rgba(255,255,255,0.3)' },
-  glyph: { flexDirection: 'row', alignItems: 'flex-end', gap: 1.5, height: 11 },
-  glyphBar: { width: 2.5, borderRadius: 1, backgroundColor: 'rgba(255,255,255,0.85)' },
   card: {
     width: CARD_WIDTH,
     backgroundColor: 'rgba(16,22,30,0.82)',
