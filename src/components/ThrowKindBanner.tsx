@@ -18,13 +18,15 @@ export const THROW_KIND_BANNER_HEIGHT = 56;
 
 interface Props {
   kind: ThrowKind;
-  /** Baton: which of the turn's batons this is (1-based). Inkast: how many kubbs are still to throw in. */
-  count: number;
-  total: number;
+  /** How many kubbs are still to throw in; shown on the inkast banner only. */
+  inkastLeft: number;
 }
 
-/** A large coloured label naming the throw that is up: a baton at the kubbs, or a kubb thrown in. */
-export function ThrowKindBanner({ kind, count, total }: Props) {
+/**
+ * A large coloured label naming the throw that is up: a baton at the kubbs, or a kubb thrown in. The baton banner gives
+ * no count (issue #295): the HUD's baton icons already show how many are left.
+ */
+export function ThrowKindBanner({ kind, inkastLeft }: Props) {
   const { title, color } = THROW_KIND[kind];
   return (
     <View style={[styles.banner, { backgroundColor: color }]} pointerEvents="none">
@@ -34,9 +36,7 @@ export function ThrowKindBanner({ kind, count, total }: Props) {
       <View>
         <Text style={styles.title}>
           {title}
-          <Text style={styles.count}>
-            {kind === 'baton' ? `  ${count}本目 / ${total}` : `  残り ${count}個`}
-          </Text>
+          {kind === 'inkast' && <Text style={styles.count}>{`  残り ${inkastLeft}個`}</Text>}
         </Text>
       </View>
     </View>
