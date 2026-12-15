@@ -698,8 +698,7 @@ useEffect(() => {
         <View style={styles.kindSlot} pointerEvents="none">
           <ThrowKindBanner
             kind={match.throwing}
-            count={inkast ? rules.inkast.length : match.batonsThisTurn - rules.batonsLeft + 1}
-            total={match.batonsThisTurn}
+            inkastLeft={rules.inkast.length}
           />
         </View>
       )}
