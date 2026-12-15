@@ -38,7 +38,7 @@ import { THROW_KIND_BANNER_HEIGHT, ThrowKindBanner } from './src/components/Thro
 import { TurnBanner } from './src/components/TurnBanner';
 import { TurnHeader } from './src/components/TurnHeader';
 import { aimHint } from './src/components/aimHint';
-import { menuLeavesMatch } from './src/game/menu';
+import { menuLeavesMatch, menuScreen } from './src/game/menu';
 import { resultReason } from './src/game/resultReason';
 import { loadModels } from './src/components/thrower/loadModels';
 import { kubbsToFell, leader } from './src/game/advantage';
@@ -473,9 +473,13 @@ function Game() {  const windowSize = useWindowDimensions();  const hudBox = hud
     setPicked(null);
     setReviewing(false);
     setMenuOpen(true);
+    // Back to the title menu, not the online lobby (issue #307); `reenter` opens the lobby again after this.
+    setRoomToOpen(null);
+    setOnline(false);
   };
   /** The title menu, with no match to go back to. The 「？ 遊び方」 button is on it only (issue #130). */
   const title = !practice && menuOpen && !resumable;
+  const screen = menuScreen(resumable, online);
   /** The menu and the screens that set a match up: the menu tune plays and the HUD's buttons step aside. */
   const preGame = !practice && (menuOpen || (mode !== null && cast === null));
   /** The ⚙ button: on the menu and in or after a match, not on the screens that set a match up (issue #141). */
@@ -856,7 +860,7 @@ useEffect(() => {
         </View>
       )}
 
-      {menuOpen && !practice && online && !resumable && (
+      {menuOpen && !practice && screen === 'lobby' && (
         <View style={styles.resultLayer}>
           <ScrollView style={styles.scrollLayer} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
             <OnlineLobby
@@ -872,7 +876,7 @@ useEffect(() => {
         </View>
       )}
 
-      {menuOpen && !practice && !(online && !resumable) && (
+      {menuOpen && !practice && screen !== 'lobby' && (
         <View style={styles.resultLayer}>
           <View style={styles.resultCard}>
             <Text style={styles.resultTitle}>Kubb</Text>

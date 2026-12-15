@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 
 import { Match } from '../Match';
-import { menuLeavesMatch } from '../menu';
+import { menuLeavesMatch, menuScreen } from '../menu';
 import { playCpuMatch } from './headless';
 
 describe('試合後のメニュー (issue #296)', () => {
@@ -24,5 +24,20 @@ describe('試合後のメニュー (issue #296)', () => {
   it('試合の前（ステージ選択・練習中）は片付けるものがない', () => {
     const { match } = playCpuMatch(1);
     expect(menuLeavesMatch(match.phase, false)).toBe(false);
+  });
+});
+
+describe('メニューに出る画面 (issue #307)', () => {
+  it('続いている試合の上では、オンラインでも一時停止メニュー', () => {
+    expect(menuScreen(true, true)).toBe('pause');
+    expect(menuScreen(true, false)).toBe('pause');
+  });
+
+  it('試合を離れてロビーが閉じていれば、オンライン対戦の後でもタイトルメニュー', () => {
+    expect(menuScreen(false, false)).toBe('title');
+  });
+
+  it('再戦・再接続で部屋に入り直すときだけロビー', () => {
+    expect(menuScreen(false, true)).toBe('lobby');
   });
 });

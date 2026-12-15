@@ -6,3 +6,12 @@ import type { Phase } from './Match';
  * go back to, and left under the menu its result card would show through behind it.
  */
 export const menuLeavesMatch = (phase: Phase, inMatch: boolean): boolean => inMatch && phase === 'over';
+
+/**
+ * What the open menu shows: over a match still going, the pause menu (ゲーム再開・メニューに戻る); otherwise the online
+ * lobby while it is open, else the title menu. Leaving a match, online or not, closes the lobby (issue #307), so
+ * 「メニュー」 lands on the title menu; only entering a room again for a rematch or a reconnection opens it.
+ */
+export type MenuScreen = 'pause' | 'lobby' | 'title';
+export const menuScreen = (resumable: boolean, lobbyOpen: boolean): MenuScreen =>
+  resumable ? 'pause' : lobbyOpen ? 'lobby' : 'title';
