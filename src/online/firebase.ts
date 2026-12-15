@@ -20,6 +20,7 @@ import {
   orderBy,
   query,
   runTransaction,
+  where,
 } from 'firebase/firestore';
 
 import { MatchSnapshot } from '../game/Match';
@@ -146,6 +147,9 @@ export function watchRoom(code: RoomCode, onRoom: (room: Room | null) => void, o
   return onSnapshot(roomRef(db, code), (snap) => onRoom(fromDocument(snap.data())), onError);
 }
 
+/** The room fields a change made through `changeRoom` may write (team select, ready, rematch, leaving). */
+const CHANGEABLE = ['status', 'teams', 'ready', 'first', 'turn', 'board', 'rematch', 'result', 'since', 'version'] as const;
+
 /** How many times a write refused by the rules is tried again from the room as it is now. */
 const RACE_TRIES = 4;
 
@@ -177,13 +181,11 @@ export async function changeRoom(code: RoomCode, change: (room: Room) => Room | 
     const room = fromDocument((await tx.get(ref)).data());
     const next = room && change(room);
     if (!room || !next) return null;
-    const fields: DocumentData = {
-      status: next.status,
-      teams: next.teams,
-      ready: next.ready,
-      turn: next.turn,
-      version: next.version,
-    };
+    // Only what changed: the rules look at which fields a write touches.
+    const fields: DocumentData = {};
+    for (const key of CHANGEABLE) {
+      if (JSON.stringify(next[key]) !== JSON.stringify(room[key])) fields[key] = next[key];
+    }
     // Each side's own heartbeat only: the other half is not this side's to write, even unchanged.
     for (const seat of SEATS) {
       const seen = next.lastSeen[seat];
@@ -265,11 +267,19 @@ export function moveChannel(code: RoomCode, seat: Seat): Channel {
   };
 }
 
-/** Calls `onMoves` with the room's moves in order, now and after every change, until the returned function is called. */
-export function watchMoves(code: RoomCode, onMoves: (moves: Move[]) => void, onError: (error: Error) => void): () => void {
+/**
+ * Calls `onMoves` with the current match's moves in order (those after `since`; the room's earlier matches are left
+ * alone), now and after every change, until the returned function is called.
+ */
+export function watchMoves(
+  code: RoomCode,
+  since: number,
+  onMoves: (moves: Move[]) => void,
+  onError: (error: Error) => void,
+): () => void {
   const { db } = firebase();
   return onSnapshot(
-    query(collection(db, 'rooms', code, 'moves'), orderBy('seq')),
+    query(collection(db, 'rooms', code, 'moves'), where('seq', '>', since), orderBy('seq')),
     (snap) => onMoves(snap.docs.map((d) => parseMove(d.data())).filter((m): m is Move => m !== null)),
     onError,
   );

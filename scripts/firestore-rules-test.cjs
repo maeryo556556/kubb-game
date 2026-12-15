@@ -9,7 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { initializeTestEnvironment, assertFails, assertSucceeds } = require('@firebase/rules-unit-testing');
 // The Firestore SDK next to the test library, not the app's own: the test contexts only take that copy's references.
-const { Timestamp, doc, getDoc, setDoc, updateDoc, writeBatch, deleteDoc, collection, getDocs } = require(
+const { Timestamp, doc, getDoc, setDoc, updateDoc, writeBatch, deleteDoc, collection, getDocs, query, where, orderBy } = require(
   require.resolve('firebase/firestore', { paths: [path.dirname(require.resolve('@firebase/rules-unit-testing'))] }),
 );
 
@@ -31,6 +31,7 @@ function newRoom(code, hostUid) {
     turn: null,
     board: null,
     lastMoveSeq: 0,
+    since: 0,
     lastSeen: { host: Timestamp.fromMillis(now), guest: null },
     rematch: { host: false, guest: false },
     result: null,
@@ -321,6 +322,97 @@ async function main() {
   test('the status cannot jump back', async () => {
     await seed(playing);
     await assertFails(updateDoc(room(as('host')), { status: 'waiting', version: 6 }));
+  });
+
+  // ---- Stage 4: coming back, rematch, heartbeat ----
+
+  test('a new room starts its first match from move 0', async () => {
+    await env.clearFirestore();
+    await assertFails(setDoc(room(as('host')), { ...newRoom('ABC234', 'host'), since: 3 }));
+  });
+  test('a thrower back from a reload fills its lost throw in with the board from before it, and keeps the turn', async () => {
+    await seed(playing);
+    await released();
+    const db = as('host');
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'rooms/ABC234/moves/000001'), { result: { phase: 'aiming' } });
+    batch.update(room(db), { board: board(1, 'aiming'), version: 7 });
+    await assertSucceeds(batch.commit());
+    // The other side cannot do it for them.
+    await seed(playing);
+    await released();
+    const g = as('guest');
+    const theirs = writeBatch(g);
+    theirs.update(doc(g, 'rooms/ABC234/moves/000001'), { result: { phase: 'aiming' } });
+    theirs.update(room(g), { board: board(1, 'aiming'), version: 7 });
+    await assertFails(theirs.commit());
+  });
+  test('the players read the current match\'s moves only, by their number', async () => {
+    await seed(playing);
+    await released();
+    const moves = (db) => query(collection(db, 'rooms/ABC234/moves'), where('seq', '>', 0), orderBy('seq'));
+    await assertSucceeds(getDocs(moves(as('guest'))));
+    await assertFails(getDocs(moves(as('third'))));
+  });
+  test('the heartbeat is a time, written while the room is open, in any stage', async () => {
+    for (const status of ['waiting', 'teamSelect', 'playing', 'finished']) {
+      await seed({ ...picked, status });
+      await assertSucceeds(updateDoc(room(as('host')), { 'lastSeen.host': Timestamp.now(), version: 2 }));
+    }
+    await assertFails(updateDoc(room(as('host')), { 'lastSeen.host': 'now', version: 3 }));
+  });
+  const finished = { ...picked, expiresAt: EXPIRES, status: 'finished', turn: null, version: 9, lastMoveSeq: 12, board: board(12, 'over'), result: { winner: 'host' } };
+  const restart = (extra = {}) => ({
+    status: 'teamSelect', first: 'guest', turn: null, board: null, result: null, since: 12,
+    ready: { host: false, guest: false }, rematch: { host: false, guest: false }, version: 10, ...extra,
+  });
+  test('each side asks for a rematch, or takes it back, for itself only, once the match is over', async () => {
+    await seed(finished);
+    await assertSucceeds(updateDoc(room(as('guest')), { 'rematch.guest': true, version: 10 }));
+    await assertSucceeds(updateDoc(room(as('guest')), { 'rematch.guest': false, version: 11 }));
+    await assertFails(updateDoc(room(as('guest')), { 'rematch.host': true, version: 12 }));
+    await assertFails(updateDoc(room(as('third')), { 'rematch.guest': true, version: 12 }));
+    await assertFails(updateDoc(room(as('guest')), { 'rematch.guest': 'yes', version: 12 }));
+    await seed({ ...picked, ...playing });
+    await assertFails(updateDoc(room(as('guest')), { 'rematch.guest': true, version: 6 }));
+  });
+  test('the second wish starts the rematch in the same write, whoever makes it', async () => {
+    for (const [asker, second] of [['host', 'guest'], ['guest', 'host']]) {
+      await seed({ ...finished, rematch: { host: asker === 'host', guest: asker === 'guest' } });
+      await assertSucceeds(updateDoc(room(as(second)), restart()));
+    }
+  });
+  test('no rematch without the other side\'s wish', async () => {
+    await seed(finished);
+    await assertFails(updateDoc(room(as('host')), restart()));
+    await seed({ ...finished, rematch: { host: true, guest: false } });
+    await assertFails(updateDoc(room(as('host')), restart()));
+  });
+  test('a rematch starts clean: no one ready, no board, turn or result, moves numbered on from the last', async () => {
+    await seed({ ...finished, rematch: { host: true, guest: true } });
+    const db = as('host');
+    await assertFails(updateDoc(room(db), restart({ ready: { host: true, guest: false } })));
+    await assertFails(updateDoc(room(db), restart({ board: board(12, 'over') })));
+    await assertFails(updateDoc(room(db), restart({ result: { winner: 'host' } })));
+    await assertFails(updateDoc(room(db), restart({ turn: 'guest' })));
+    await assertFails(updateDoc(room(db), restart({ since: 0 })));
+    await assertFails(updateDoc(room(db), restart({ rematch: { host: true, guest: false } })));
+    await assertFails(updateDoc(room(db), restart({ lastMoveSeq: 0 })));
+    await assertFails(updateDoc(room(db), restart({ 'teams.guest': A })));
+    await assertSucceeds(updateDoc(room(db), restart()));
+    // From there the kept squads go ready, and the next match's first move is one past the last match's.
+    await assertSucceeds(updateDoc(room(as('host')), { 'ready.host': true, version: 11 }));
+    await assertSucceeds(updateDoc(room(as('guest')), { 'ready.guest': true, status: 'playing', turn: 'guest', version: 12 }));
+    const g = as('guest');
+    const batch = writeBatch(g);
+    batch.set(doc(g, 'rooms/ABC234/moves/000013'), { ...move(13, 'guest'), expiresAt: EXPIRES });
+    batch.update(room(g), { lastMoveSeq: 13, version: 13 });
+    await assertSucceeds(batch.commit());
+  });
+  test('a closed room takes no rematch', async () => {
+    await seed({ ...finished, status: 'abandoned', rematch: { host: true, guest: false } });
+    await assertFails(updateDoc(room(as('guest')), restart()));
+    await assertFails(updateDoc(room(as('guest')), { 'rematch.guest': true, version: 10 }));
   });
 
   let failed = 0;

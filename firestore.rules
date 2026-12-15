@@ -10,7 +10,13 @@ rules_version = '2';
 //   - Either player starts the match once both are ready, in the write that makes the second ready or after it.
 //   - Only the side whose turn it is creates a move or writes the board and the turn; a move's seq is the room's
 //     lastMoveSeq + 1, and the two are written together in one batch. A throw's move is created as it leaves the
-//     hand and its board filled in once, by its author, while the turn is still theirs (src/online/play.ts).
+//     hand and its board filled in once, by its author, while the turn is still theirs (src/online/play.ts). A throw
+//     whose author lost it mid-air (a reload) is filled in by them, once back, with the board from before it: the
+//     same write, so no rule more is needed for it.
+//   - Once a match is over, each side marks its own rematch wish; the write that makes the second wish starts the next
+//     match's team select: squads kept, no one ready, board and result cleared, the next match's moves numbered on
+//     from `since` (src/online/rematch.ts). Either player may make it.
+//   - Each side's heartbeat (lastSeen) is a timestamp of its own, written while the room is open.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -67,7 +73,7 @@ service cloud.firestore {
 
     function validNewRoom(d) {
       return d.keys().hasOnly(['code', 'status', 'hostUid', 'guestUid', 'createdAt', 'expiresAt', 'version',
-          'teams', 'ready', 'first', 'turn', 'board', 'lastMoveSeq', 'lastSeen', 'rematch', 'result'])
+          'teams', 'ready', 'first', 'turn', 'board', 'lastMoveSeq', 'since', 'lastSeen', 'rematch', 'result'])
         && d.code is string && d.code.matches('^[2-9A-HJKMNP-Z]{6}$')
         && d.status == 'waiting'
         && d.hostUid == request.auth.uid
@@ -82,6 +88,7 @@ service cloud.firestore {
         && d.turn == null
         && d.board == null
         && d.lastMoveSeq == 0
+        && d.since == 0
         && d.result == null;
     }
 
@@ -118,7 +125,7 @@ service cloud.firestore {
       function playerUpdate(seat) {
         return seat != null
           && !changed().hasAny(['guestUid'])
-          && (leaving() || ownSide(seat) || startMatch(seat) || hostControl(seat) || turnWrite(seat));
+          && (leaving() || ownSide(seat) || startMatch(seat) || rematchStart(seat) || turnWrite(seat));
       }
 
       // Either player may close the room.
@@ -127,13 +134,17 @@ service cloud.firestore {
           && changed().hasOnly(['status', 'turn', 'version']);
       }
 
-      // Squad, ready flag, heartbeat and rematch wish: each side its own half only.
+      // Squad, ready flag, heartbeat and rematch wish: each side its own half only. The squad and ready only in team
+      // select, the rematch wish only once the match is over, the heartbeat a time.
       function ownSide(seat) {
         return resource.data.status != 'abandoned'
           && changed().hasOnly(['teams', 'ready', 'lastSeen', 'rematch', 'version'])
           && ownHalf('teams', seat) && ownHalf('ready', seat)
           && ownHalf('lastSeen', seat) && ownHalf('rematch', seat)
           && (resource.data.status == 'teamSelect' || !changed().hasAny(['teams', 'ready']))
+          && (resource.data.status == 'finished' || !changed().hasAny(['rematch']))
+          && request.resource.data.rematch[seat] is bool
+          && (!changed().hasAny(['lastSeen']) || request.resource.data.lastSeen[seat] is timestamp)
           && ownPick(seat);
       }
 
@@ -163,13 +174,20 @@ service cloud.firestore {
           && after.turn == after.first;
       }
 
-      // The host starts a rematch once both want one.
-      function hostControl(seat) {
-        return seat == 'host'
-          && resource.data.status == 'finished' && request.resource.data.status == 'teamSelect'
-          && resource.data.rematch.host == true && resource.data.rematch.guest == true
-          && request.resource.data.turn == null
-          && changed().hasOnly(['status', 'first', 'turn', 'board', 'ready', 'rematch', 'result', 'version']);
+      // Either side starts the rematch once the other wants one: in the write that makes its own wish, or after both
+      // are in. Team select again with the squads kept and no one ready, no board, turn or result, and the next
+      // match's moves numbered on from the last one written.
+      function rematchStart(seat) {
+        let before = resource.data;
+        let after = request.resource.data;
+        return before.status == 'finished' && after.status == 'teamSelect'
+          && changed().hasOnly(['status', 'first', 'turn', 'board', 'ready', 'rematch', 'result', 'since', 'version'])
+          && before.rematch[seat == 'host' ? 'guest' : 'host'] == true
+          && after.rematch.host == false && after.rematch.guest == false
+          && after.ready.host == false && after.ready.guest == false
+          && after.turn == null && after.board == null && after.result == null
+          && after.since == before.lastMoveSeq
+          && isSeat(after.first);
       }
 
       // The side to act writes the board, passes the turn, finishes the match, and moves lastMoveSeq on by one

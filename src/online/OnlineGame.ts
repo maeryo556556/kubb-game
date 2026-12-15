@@ -2,12 +2,17 @@
 // leave the hand and as boards once they settle; the other side's are thrown again here from their moves, then
 // overwritten by their boards. Input is taken only while it is this device's turn and it has caught up. Neither React
 // nor Firebase: the screen calls in, and a Channel carries the writes (firebase.ts, or an in-memory one in tests).
+//
+// Coming back (stage 4): a device that enters a match under way starts from the room's board, and undoes its own throw
+// if it was in the air when the page went (play.ts' `void`). A write that fails is tried again a few times; if it
+// still does not go through, the device drops what it did not get written and stands again on the room as last read,
+// which is where the other device stands too.
 
 import { Aim } from '../game/court';
 import { Match, MatchSnapshot } from '../game/Match';
 import { Spot, Team } from '../game/rules';
 import { Move, ThrowParams } from './board';
-import { Follow, actingTeam, followed, myTeam, nextFollow } from './play';
+import { Follow, actingTeam, followed, myTeam, nextFollow, startFollow } from './play';
 import { Room, Seat } from './room';
 
 /** Where this device's moves go. Each resolves once written, and rejects if the write was refused or lost. */
@@ -17,11 +22,17 @@ export interface Channel {
   place(seq: number, params: ThrowParams, board: MatchSnapshot): Promise<void>;
 }
 
+/** How many times a write is tried before what it carried is dropped, and the wait before each retry after the first. */
+export const WRITE_TRIES = 3;
+export const RETRY_MS = 1_500;
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 export class OnlineGame {
   room: Room;
   moves: readonly Move[] = [];
   follow: Follow;
-  /** A write was refused or lost: this device no longer keeps up with the room. */
+  /** A write did not go through and is being tried again, or was dropped: this device is getting back in step. */
   failed = false;
   /** Bumped on every change, for useSyncExternalStore. */
   version = 0;
@@ -29,6 +40,20 @@ export class OnlineGame {
   private mine: number | null = null;
   /** Writes go out one after another, in the order they were made. */
   private writes: Promise<void> = Promise.resolve();
+  /** Writes still to go out or being tried. */
+  private pending = 0;
+  /** Bumped when what was not written is dropped (or the game is stopped): writes queued before it are not sent. */
+  private generation = 0;
+  private stopped = false;
+  /**
+   * The last move written when this device came in (or got back in step): only a throw of its own up to here can be one
+   * it lost. A later one without a result is being thrown elsewhere (another tab of the same user) and is waited on.
+   */
+  private lostBefore: number;
+  /** The last move this device sent. */
+  private sent = 0;
+  /** The board the match opened on, to stand on again if no move has settled. */
+  private readonly opening: MatchSnapshot | null;
   private readonly listeners = new Set<() => void>();
 
   /**
@@ -40,9 +65,12 @@ export class OnlineGame {
     readonly seat: Seat,
     room: Room,
     private readonly channel: Channel,
+    private readonly wait: (ms: number) => Promise<void> = sleep,
   ) {
     this.room = room;
-    this.follow = { applied: room.board?.seq ?? 0, replaying: null };
+    this.opening = match.snapshot();
+    this.follow = startFollow(room);
+    this.lostBefore = room.lastMoveSeq;
     if (room.board) match.restore(room.board.match);
   }
 
@@ -100,6 +128,7 @@ export class OnlineGame {
     if (!released) return;
     const seq = this.follow.applied + 1;
     this.mine = seq;
+    this.sent = seq;
     this.write(() => this.channel.release(seq, { kind, released }));
     this.changed();
   }
@@ -113,6 +142,7 @@ export class OnlineGame {
     if (!board) return;
     const seq = this.follow.applied + 1;
     this.follow = { applied: seq, replaying: null };
+    this.sent = seq;
     this.write(() => this.channel.place(seq, { kind: 'place', at: spot }, board));
     this.changed();
   }
@@ -136,9 +166,18 @@ export class OnlineGame {
 
   /** Carries out what the moves call for, as far as they go. */
   private catchUp(): void {
+    if (this.stopped) return;
     for (;;) {
-      const step = nextFollow(this.follow, this.moves, this.seat);
+      const step = nextFollow(this.follow, this.moves, this.seat, this.mine);
       if (step.kind === 'wait') return;
+      if (step.kind === 'void') {
+        // This device's own throw from before a reload or a lost write: its result is the board from before it.
+        const board = this.match.snapshot();
+        if (step.seq > this.lostBefore || this.room.status !== 'playing' || !board) return;
+        this.follow = followed(this.follow, step);
+        this.write(() => this.channel.settle(step.seq, board));
+        continue;
+      }
       if (step.kind === 'apply') {
         this.match.restore(step.board);
       } else {
@@ -160,11 +199,62 @@ export class OnlineGame {
     else if (this.match.phase === 'turnOver') this.match.nextTurn();
   }
 
+  /**
+   * Sends `send` after the writes before it, trying it up to WRITE_TRIES times. If it never goes through, it and every
+   * write queued behind it are dropped, and the match goes back to the room as last read (`resync`).
+   */
   private write(send: () => Promise<void>): void {
-    this.writes = this.writes.then(send).catch(() => {
-      this.failed = true;
-      this.changed();
+    const generation = this.generation;
+    this.pending += 1;
+    this.writes = this.writes.then(async () => {
+      try {
+        for (let attempt = 1; generation === this.generation; attempt++) {
+          try {
+            await send();
+            if (this.failed) {
+              this.failed = false;
+              this.changed();
+            }
+            return;
+          } catch {
+            this.failed = true;
+            this.changed();
+            if (attempt >= WRITE_TRIES) break;
+            await this.wait(RETRY_MS * attempt);
+          }
+        }
+        if (generation === this.generation) this.resync();
+      } finally {
+        this.pending -= 1;
+      }
     });
+  }
+
+  /**
+   * Drops whatever this device has not got written and stands on the room as last read: its board (or the opening),
+   * then the moves after it as any device entering would. A throw of its own that went out without its result is
+   * voided from there.
+   */
+  resync(): void {
+    if (this.stopped) return;
+    this.generation += 1;
+    this.mine = null;
+    this.follow = startFollow(this.room);
+    // A throw of this device's own that went out though it heard otherwise is lost too.
+    this.lostBefore = Math.max(this.room.lastMoveSeq, this.sent);
+    const board = this.room.board?.match ?? this.opening;
+    if (board) this.match.restore(board);
+    const queued = this.pending;
+    this.catchUp();
+    // Nothing new to write from here: this device stands where the room does.
+    if (this.pending === queued) this.failed = false;
+    this.changed();
+  }
+
+  /** The match is off the screen: nothing more is followed or written. */
+  stop(): void {
+    this.stopped = true;
+    this.generation += 1;
   }
 
   /** Resolves once every write made so far has gone out (or failed). */

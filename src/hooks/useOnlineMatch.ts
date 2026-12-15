@@ -2,7 +2,8 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import { hitEffectMs } from '../components/HitEffect';
 import { OnlineGame } from '../online/OnlineGame';
-import { HEARTBEAT_MS, SeenTrack, isAway, startTrack, trackSeen } from '../online/presence';
+import { HEARTBEAT_MS, Peer, SeenTrack, peerOf, startTrack, trackSeen } from '../online/presence';
+import { rematched } from '../online/rematch';
 import { otherSeat } from '../online/room';
 import { withHeartbeat } from '../online/teamSelect';
 import { CPU_MS } from './useCpuPlayer';
@@ -10,10 +11,15 @@ import { CPU_MS } from './useCpuPlayer';
 const firebase = () => import('../online/firebase');
 
 export interface OnlineView {
-  /** The other device has stopped answering. */
-  away: boolean;
-  /** The room was closed, or a move could not be written: the match cannot go on. */
-  broken: 'closed' | 'failed' | null;
+  /** The other player: here, gone quiet (waited for), or out of the room. */
+  peer: Peer;
+  /** A write of this device's did not go through: it is being tried again, or the match is put back as the room has it. */
+  syncing: boolean;
+  /**
+   * closed: the room is gone or was closed, and the match cannot go on. lost: the room can no longer be read from here;
+   * entering it again (by its code) picks the match up where the room has it.
+   */
+  broken: 'closed' | 'lost' | null;
 }
 
 /**
@@ -28,32 +34,35 @@ export function useOnlineMatch(game: OnlineGame | null): OnlineView {
   // Kept with the game they were read for, so a new match never starts from the last one's.
   const [seenBy, setSeen] = useState<{ game: OnlineGame; track: SeenTrack } | null>(null);
   const [now, setNow] = useState(() => Date.now());
-  const [lostBy, setLost] = useState<OnlineGame | null>(null);
+  const [lostBy, setLost] = useState<{ game: OnlineGame; why: 'closed' | 'lost' } | null>(null);
   const seen = seenBy && seenBy.game === game ? seenBy.track : null;
-  const lost = lostBy !== null && lostBy === game;
+  const lost = lostBy !== null && lostBy.game === game ? lostBy.why : null;
 
   const code = game?.room.code ?? null;
   const seat = game?.seat ?? null;
+  const since = game?.room.since ?? 0;
   useEffect(() => {
     if (!game || !code || !seat) return;
     let live = true;
     const stops: (() => void)[] = [];
     void firebase().then(({ watchRoom, watchMoves, changeRoom }) => {
       if (!live) return;
-      const fail = () => setLost(game);
+      const fail = () => setLost({ game, why: 'lost' });
       stops.push(
         watchRoom(
           code,
           (room) => {
-            if (!room) return setLost(game);
+            if (!room) return setLost({ game, why: 'closed' });
             game.setRoom(room);
             const at = Date.now();
             const theirs = room.lastSeen[otherSeat(seat)];
             setSeen((s) => ({ game, track: s && s.game === game ? trackSeen(s.track, theirs, at) : startTrack(theirs, at) }));
+            // Both asked for a rematch but it did not start (a write lost on the way): whoever sees it starts it.
+            if (rematched(room)) void changeRoom(code, rematched).catch(() => undefined);
           },
           fail,
         ),
-        watchMoves(code, (moves) => game.setMoves(moves), fail),
+        watchMoves(code, since, (moves) => game.setMoves(moves), fail),
       );
       const beat = () => void changeRoom(code, (r) => withHeartbeat(r, seat, Date.now())).catch(() => undefined);
       beat();
@@ -66,7 +75,7 @@ export function useOnlineMatch(game: OnlineGame | null): OnlineView {
       clearInterval(tick);
       stops.forEach((stop) => stop());
     };
-  }, [game, code, seat]);
+  }, [game, code, seat, since]);
 
   // A turn over: both devices hand over by themselves, once the last hit's effect has played.
   const handOver = match?.phase === 'turnOver' && !game?.replaying;
@@ -77,11 +86,12 @@ export function useOnlineMatch(game: OnlineGame | null): OnlineView {
     return () => clearTimeout(timer);
   }, [handOver, match, hit]);
 
-  if (!game) return { away: false, broken: null };
-  const closed = game.room.status === 'abandoned' || lost;
+  if (!game) return { peer: 'here', syncing: false, broken: null };
+  const { status } = game.room;
   return {
-    away: game.room.status === 'playing' && seen !== null && isAway(seen, now),
-    broken: closed ? 'closed' : game.failed ? 'failed' : null,
+    peer: peerOf(status, seen, now),
+    syncing: game.failed,
+    broken: status === 'abandoned' ? 'closed' : lost,
   };
 }
 

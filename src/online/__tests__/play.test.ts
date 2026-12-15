@@ -12,6 +12,7 @@ import {
   nextFollow,
   openingOf,
   seatToAct,
+  startFollow,
   squadsOf,
   winnerOf,
 } from '../play';
@@ -119,9 +120,26 @@ describe('following the other side', () => {
     expect(followed(resting, apply)).toEqual({ applied: 1, replaying: null });
   });
 
-  test('waits on its own throw, and takes its own board back after a reload', () => {
-    expect(nextFollow(start, [move(1, 'host')], 'host')).toEqual({ kind: 'wait' });
+  test('waits on its own throw while it is in the air here, and takes its own board back after a reload', () => {
+    expect(nextFollow(start, [move(1, 'host')], 'host', 1)).toEqual({ kind: 'wait' });
     expect(nextFollow(start, [move(1, 'host', fresh())], 'host')).toMatchObject({ kind: 'apply', seq: 1 });
+  });
+
+  test('voids its own throw that has no result and is not in the air here (the page went mid-throw)', () => {
+    const step = nextFollow({ applied: 4, replaying: null }, [move(5, 'host')], 'host', null);
+    expect(step).toEqual({ kind: 'void', seq: 5 });
+    expect(followed({ applied: 4, replaying: null }, step)).toEqual({ applied: 5, replaying: null });
+    // Another throw of its own in the air here is not the one: that is the lost one still.
+    expect(nextFollow({ applied: 4, replaying: null }, [move(5, 'host')], 'host', 6)).toEqual({ kind: 'void', seq: 5 });
+    // The other side's throw without a result is theirs to void: here it is replayed and waited on.
+    expect(nextFollow({ applied: 4, replaying: null }, [move(5, 'guest')], 'host')).toMatchObject({ kind: 'replay', seq: 5 });
+  });
+
+  test('starts from the room\'s board, or from where the current match started', () => {
+    const room = startedRoom();
+    expect(startFollow(room)).toEqual({ applied: 0, replaying: null });
+    expect(startFollow({ ...room, since: 40, lastMoveSeq: 41 })).toEqual({ applied: 40, replaying: null });
+    expect(startFollow({ ...room, since: 40, lastMoveSeq: 43, board: { seq: 42, match: fresh() } })).toEqual({ applied: 42, replaying: null });
   });
 
   test('puts a placement over without throwing anything', () => {
@@ -144,6 +162,12 @@ describe('the opening', () => {
     expect(openingOf(room)).toEqual(openingOf(JSON.parse(JSON.stringify(room))));
     expect(squadsOf(room)).toEqual({ 0: HOST_SQUAD, 1: GUEST_SQUAD });
     expect(squadsOf({ ...room, first: 'guest' })).toEqual({ 0: GUEST_SQUAD, 1: HOST_SQUAD });
+  });
+
+  test('differs from match to match in the same room', () => {
+    const room = startedRoom();
+    const openings = new Set([0, 37, 81, 120, 166].map((since) => JSON.stringify(openingOf({ ...room, since }))));
+    expect(openings.size).toBeGreaterThan(1);
   });
 
   test('differs from room to room', () => {

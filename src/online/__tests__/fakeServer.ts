@@ -35,6 +35,10 @@ export class FakeServer {
   room: Room;
   readonly moves = new Map<number, Move>();
   readonly refused: string[] = [];
+  /** Writes still to be dropped on the way, as by a lost network: nothing is written, and the writer hears so. */
+  drops = 0;
+  /** Writes still to land whose answer is lost on the way back: written, but the writer hears it failed. */
+  lostAnswers = 0;
   private readonly readers = new Set<(room: Room, moves: Move[]) => void>();
 
   constructor(room: Room) {
@@ -47,21 +51,30 @@ export class FakeServer {
     return () => this.readers.delete(read);
   }
 
+  /** A change to the room outside the match (a rematch wish, ready), as firebase.ts' changeRoom makes it. */
+  change(change: (room: Room) => Room | null): void {
+    const next = change(this.room);
+    if (next) this.room = next;
+  }
+
   channel(seat: Seat): Channel {
     const uid = UID[seat];
     return {
       release: async (seq: number, params: ThrowParams) => {
+        this.dropped();
         const next = afterRelease(this.room, uid, seq);
         if (!next || this.moves.has(seq)) return this.refuse(`${seat} release ${seq}`);
         this.commit(next, { seq, by: seat, params, result: null });
       },
       settle: async (seq: number, board: MatchSnapshot) => {
+        this.dropped();
         const move = this.moves.get(seq);
         const next = afterSettle(this.room, uid, seq, board);
         if (!next || !move || move.by !== seat || move.result) return this.refuse(`${seat} settle ${seq}`);
         this.commit(next, { ...move, result: board });
       },
       place: async (seq: number, params: ThrowParams, board: MatchSnapshot) => {
+        this.dropped();
         const next = afterPlace(this.room, uid, seq, board);
         if (!next || this.moves.has(seq)) return this.refuse(`${seat} place ${seq}`);
         this.commit(next, { seq, by: seat, params, result: board });
@@ -74,9 +87,18 @@ export class FakeServer {
     throw new Error(`refused: ${what}`);
   }
 
+  private dropped(): void {
+    if (this.drops <= 0) return;
+    this.drops -= 1;
+    throw new Error('dropped');
+  }
+
   private commit(room: Room, move: Move): void {
     this.room = room;
     this.moves.set(move.seq, move);
+    if (this.lostAnswers <= 0) return;
+    this.lostAnswers -= 1;
+    throw new Error('answer lost');
   }
 
   /** Hands every reader the room and the moves as they would read them from Firestore. */

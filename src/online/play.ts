@@ -8,6 +8,10 @@
 //   other    … sees the move: throws it again from the same field to show it (`replay`)
 //            … once that comes to rest and the result is in: puts the thrower's board over its own (`apply`)
 // A penalty kubb stood by hand is one write with its result (`place`); nothing is replayed for it.
+//
+// A throw whose result never came (its device reloaded, or lost the network, while it was in the air) is undone by
+// that device once it is back: it writes the board from before the throw as the move's result (`void`), the other
+// device puts that over its replay as over any other, and the thrower throws again.
 
 import { STAGE_IDS, StageId } from '../game/stages';
 import { MatchSnapshot, RestPhase } from '../game/Match';
@@ -91,9 +95,9 @@ export function seededRandom(seed: number): () => number {
   };
 }
 
-/** A number both devices work out alike from the room: its code and the squads (FNV-1a). */
+/** A number both devices work out alike from the room: its code, which match in it, and the squads (FNV-1a). */
 export function matchSeed(room: Room): number {
-  const text = [room.code, room.first, ...(room.teams.host ?? []), ...(room.teams.guest ?? [])].join('|');
+  const text = [room.code, room.first, room.since, ...(room.teams.host ?? []), ...(room.teams.guest ?? [])].join('|');
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
   return h >>> 0;
@@ -126,19 +130,26 @@ export interface Follow {
   replaying: { seq: number; resting: boolean } | null;
 }
 
+/** Where a device entering the match starts following: the room's board, or the opening if no move has settled. */
+export const startFollow = (room: Room): Follow => ({ applied: room.board?.seq ?? room.since, replaying: null });
+
 export type FollowStep =
   | { kind: 'wait' }
+  /** This device's own throw, not in the air here, has no result: undo it with the board it stands on. */
+  | { kind: 'void'; seq: number }
   /** Throw move `move` again here, from the board of the move before. */
   | { kind: 'replay'; seq: number; params: Extract<ThrowParams, { kind: 'baton' | 'inkast' }> }
   /** Put the board after move `seq` over this device's own. */
   | { kind: 'apply'; seq: number; board: MatchSnapshot };
 
 /**
- * What to do next with `moves`, the room's moves as last read, for the device playing `me`. A throw of the other side
- * is thrown again to be seen and then overwritten by its result; a penalty kubb, a move of this device's own (read back
- * after a reload), or a move this device has fallen behind on is overwritten straight away.
+ * What to do next with `moves`, the room's moves as last read, for the device playing `me`, whose own throw `inAir`
+ * (its seq) is in the air here, if any. A throw of the other side is thrown again to be seen and then overwritten by
+ * its result; a penalty kubb, a move of this device's own (read back after a reload), or a move this device has
+ * fallen behind on is overwritten straight away. A throw of this device's own that has no result and is not in the air
+ * here was lost with the page or the network: it is voided.
  */
-export function nextFollow(follow: Follow, moves: readonly Move[], me: Seat): FollowStep {
+export function nextFollow(follow: Follow, moves: readonly Move[], me: Seat, inAir: number | null = null): FollowStep {
   const bySeq = new Map(moves.map((m) => [m.seq, m]));
   if (follow.replaying) {
     const result = bySeq.get(follow.replaying.seq)?.result;
@@ -150,6 +161,7 @@ export function nextFollow(follow: Follow, moves: readonly Move[], me: Seat): Fo
   if (next.result && (next.by === me || next.params.kind === 'place' || behind)) {
     return { kind: 'apply', seq: next.seq, board: next.result };
   }
+  if (next.by === me && !next.result && next.seq !== inAir && !behind) return { kind: 'void', seq: next.seq };
   if (next.by === me || next.params.kind === 'place') return { kind: 'wait' };
   return { kind: 'replay', seq: next.seq, params: next.params };
 }
@@ -161,6 +173,7 @@ export function followed(follow: Follow, step: FollowStep): Follow {
       return follow;
     case 'replay':
       return { ...follow, replaying: { seq: step.seq, resting: false } };
+    case 'void':
     case 'apply':
       return { applied: step.seq, replaying: null };
   }

@@ -57,13 +57,15 @@ import { DEFAULT_STAGE, GROUNDS, STAGES, StageId, randomStage } from './src/game
 import { quickPlaySquads } from './src/game/quickPlay';
 import { LESSONS, NEXT_MS, RETRY_MS, progress as judge, lessonSpread } from './src/game/tutorial';
 import { turnStart } from './src/game/turnStart';
-import { launchRoomCode } from './src/online/link';
+import { launchRoomCode, showRoomInAddress } from './src/online/link';
 import { OnlineGame } from './src/online/OnlineGame';
 import { openingOf, squadsOf } from './src/online/play';
 import { Room, Seat } from './src/online/room';
+import { RoomCode } from './src/online/roomCode';
+import { OnlineResult } from './src/components/OnlineResult';
 import { useCpuPlayer } from './src/hooks/useCpuPlayer';
 import { useOnlineMatch } from './src/hooks/useOnlineMatch';
-import { AwayIcon, online as loadOnline } from './src/components/OnlineParts';
+import { AwayIcon, SyncIcon, online as loadOnline } from './src/components/OnlineParts';
 
 /** No dotted guides: one empty list, so the scene sees no change from one render to the next. */
 const NO_COLUMNS: readonly Spot[] = [];
@@ -146,10 +148,13 @@ function Game() {  const windowSize = useWindowDimensions();  const hudBox = hud
    * ゲーム再開 can pick it up again; メニューに戻る throws it away for the title menu (issues #116, #126).
    */
   const [menuOpen, setMenuOpen] = useState(true);
-  /** The room code the page was opened with (a share URL, issue #283): the online lobby opens on it. */
-  const [launchCode] = useState(launchRoomCode);
+  /**
+   * The room the online lobby enters as it opens (issue #283): the one in the page's address (a share URL, or a reload
+   * in a room), or the room of a match handed back to its team select (a rematch) or to be entered again.
+   */
+  const [roomToOpen, setRoomToOpen] = useState<RoomCode | null>(launchRoomCode);
   /** Whether the online lobby is over the title menu (issue #283). */
-  const [online, setOnline] = useState(launchCode !== null);
+  const [online, setOnline] = useState(roomToOpen !== null);
   /** Whether the settings opened by the ⚙ button are over everything else (issue #126). */
   const [settingsOpen, setSettingsOpen] = useState(false);
   const lesson = practice && LESSONS[practice.step];
@@ -184,6 +189,12 @@ function Game() {  const windowSize = useWindowDimensions();  const hudBox = hud
   /** Online, the other device has the move: nothing here takes input, and its throws are shown as they come. */
   const othersMove = onlineOn && !onlineGame.myTurn;
   const label = mine !== null ? onlineLabels(mine) : LABELS[mode ?? 'versus'];
+  /** Both asked for a rematch: the room is back in team select, and so is this device (issue #283, stage 4). */
+  const rematchCode = onlineOn && onlineGame.room.status === 'teamSelect' ? onlineGame.room.code : null;
+  const toRematch = useEffectEvent((code: RoomCode) => reenter(code));
+  useEffect(() => {
+    if (rematchCode) toRematch(rematchCode);
+  }, [rematchCode]);
   const cpuTurn = practice === null && mode === 'cpu' && rules.turn === CPU_TEAM;
   const cpuPreview = useCpuPlayer(game, mode === 'cpu' && cast && !paused && !practice ? CPU_TEAM : null);
   /** Each team's members as thrown on screen: the practice's own, or the game's once chosen. */
@@ -334,6 +345,7 @@ function Game() {  const windowSize = useWindowDimensions();  const hudBox = hud
   const playOnline = (room: Room, seat: Seat) => {
     const squads = squadsOf(room);
     if (!squads) return;
+    setRoomToOpen(null);
     void loadOnline().then(({ moveChannel }) => {
       const { stage: onStage, pebbles } = openingOf(room);
       pickStage(onStage);
@@ -429,11 +441,27 @@ function Game() {  const windowSize = useWindowDimensions();  const hudBox = hud
   const abandon = () => {
     if (onlineGame) {
       const { room } = onlineGame;
+      onlineGame.stop();
+      showRoomInAddress(null);
       void loadOnline()
         .then(({ leaveRoom }) => leaveRoom(room))
         .catch(() => undefined);
       setOnlineGame(null);
     }
+    clearMatch();
+  };
+  /**
+   * Puts the online match down and enters its room again through the lobby, which takes it from where the room is: its
+   * team select after a rematch, or the match itself, as the room has it, after the room could not be read.
+   */
+  const reenter = (code: RoomCode) => {
+    onlineGame?.stop();
+    setOnlineGame(null);
+    clearMatch();
+    setRoomToOpen(code);
+    setOnline(true);
+  };
+  const clearMatch = () => {
     game.restart();
     setBackdrop(randomStage());
     setMode(null);
@@ -604,9 +632,14 @@ useEffect(() => {
               <View style={styles.hudHeader}>
                 <View style={[styles.teamDot, { backgroundColor: TEAM_COLOR[turn] }]} />
                 <Text style={styles.hudTitle}>{label.team[turn]}の番</Text>
-                {onlineOn && onlineView.away && (
+                {onlineOn && onlineView.peer === 'away' && (
                   <View accessibilityLabel="相手の接続待ち" testID="online-away">
                     <AwayIcon size={18} />
+                  </View>
+                )}
+                {onlineOn && onlineView.syncing && (
+                  <View accessibilityLabel="再接続中" testID="online-syncing">
+                    <SyncIcon size={18} />
                   </View>
                 )}
           {left !== null && (
@@ -716,6 +749,14 @@ useEffect(() => {
             {phase === 'flying' ? '相手の投擲…' : '相手の番'}
           </Text>
         )}
+        {onlineOn && onlineView.peer === 'away' && phase !== 'over' && onlineView.broken === null && (
+          // The other device went quiet (a reload, a dropped network): the match waits for it here, and picks up by
+          // itself once it is back. Leaving is on the ☰ menu.
+          <View style={styles.awayBanner} testID="online-waiting">
+            <AwayIcon size={18} />
+            <Text style={styles.awayText}>相手の接続待ち</Text>
+          </View>
+        )}
                 {phase === 'settled' && !cpuTurn && !othersMove && progress?.kind !== 'cleared' && (
           <Pressable style={[styles.button, styles.primary]} onPress={() => match.nextThrow()}>
             <Text style={styles.buttonText}>次の投擲へ</Text>
@@ -751,10 +792,7 @@ useEffect(() => {
             </Text>
             <View style={styles.row}>
               {mode === 'online' ? (
-                // Another match in the same room comes in a later stage; for now the room closes here.
-                <Pressable style={styles.button} onPress={abandon} testID="online-result-leave">
-                  <Text style={styles.buttonText}>メニュー</Text>
-                </Pressable>
+                onlineOn && <OnlineResult room={onlineGame.room} seat={onlineGame.seat} peer={onlineView.peer} onLeave={abandon} />
               ) : (
                 <>
                   <Pressable style={[styles.button, styles.primary]} onPress={rematch}>
@@ -775,9 +813,16 @@ useEffect(() => {
           <View style={styles.resultCard}>
             <Text style={styles.resultTitle}>!</Text>
             <Text style={styles.resultSub}>{onlineView.broken === 'closed' ? '部屋は閉じられました' : '接続できません'}</Text>
-            <Pressable style={styles.button} onPress={abandon}>
-              <Text style={styles.buttonText}>メニュー</Text>
-            </Pressable>
+            <View style={styles.row}>
+              {onlineView.broken === 'lost' && (
+                <Pressable style={[styles.button, styles.primary]} onPress={() => reenter(onlineGame.room.code)} testID="online-reenter">
+                  <Text style={styles.buttonText}>再接続</Text>
+                </Pressable>
+              )}
+              <Pressable style={styles.button} onPress={abandon}>
+                <Text style={styles.buttonText}>メニュー</Text>
+              </Pressable>
+            </View>
           </View>
         </View>
       )}
@@ -830,7 +875,15 @@ useEffect(() => {
       {menuOpen && !practice && online && !resumable && (
         <View style={styles.resultLayer}>
           <ScrollView style={styles.scrollLayer} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-            <OnlineLobby initialCode={launchCode} onClose={() => setOnline(false)} onPlay={playOnline} />
+            <OnlineLobby
+              key={roomToOpen ?? '-'}
+              initialCode={roomToOpen}
+              onClose={() => {
+                setRoomToOpen(null);
+                setOnline(false);
+              }}
+              onPlay={playOnline}
+            />
           </ScrollView>
         </View>
       )}
@@ -959,6 +1012,17 @@ const styles = StyleSheet.create({
   resume: { backgroundColor: '#2f9e5a' },
   quick: { backgroundColor: '#2f9e5a' },
   online: { backgroundColor: '#7a4fd0' },
+  awayBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 14,
+    backgroundColor: 'rgba(20,20,20,0.75)',
+  },
+  awayText: { color: '#fff', fontSize: 13 },
   buttonText: { color: '#fff', fontSize: 16 },
   resultLayer: {
     position: 'absolute',
