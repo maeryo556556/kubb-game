@@ -3,6 +3,7 @@ import { ReactElement, ReactNode, isValidElement } from 'react';
 import { StyleSheet } from 'react-native';
 
 import { CHARACTERS, CHARACTER_IDS } from '../../game/characters';
+import { CharacterIcon } from '../CharacterIcon';
 import { ThrowerChip } from '../MatchRatings';
 import { TurnHeader } from '../TurnHeader';
 
@@ -51,6 +52,15 @@ describe('ThrowerChip (issue #292)', () => {
       const chip = ThrowerChip({ character: CHARACTERS[id], open: false, onToggle: () => {} }) as El;
       expect(texts(chip).join('')).not.toContain(CHARACTERS[id].name);
       expect((chip.props as { accessibilityLabel?: string }).accessibilityLabel).toContain(CHARACTERS[id].name);
+    }
+  });
+
+  it('顔アイコンだけで、電波マークのような印を付けない (issue #294)', () => {
+    for (const id of CHARACTER_IDS) {
+      const chip = ThrowerChip({ character: CHARACTERS[id], open: false, onToggle: () => {} }) as El;
+      const inside = kids(chip.props.children);
+      expect(inside).toHaveLength(1);
+      expect(inside[0].type).toBe(CharacterIcon);
     }
   });
 });
