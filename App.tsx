@@ -51,14 +51,19 @@ import {
 } from './src/game/court';
 import { MemberRef, RatingsCard, cardMember, toggleThrowerCard } from './src/game/formation';
 import { Match } from './src/game/Match';
-import { Spot, Team, TEAM_NAME, other, turnsLeft, kingShot } from './src/game/rules';
+import { Spot, Team, TEAM_NAME, newMatch, other, turnsLeft, kingShot } from './src/game/rules';
 import { chooseWatchers } from './src/game/spectators';
 import { DEFAULT_STAGE, GROUNDS, STAGES, StageId, randomStage } from './src/game/stages';
 import { quickPlaySquads } from './src/game/quickPlay';
 import { LESSONS, NEXT_MS, RETRY_MS, progress as judge, lessonSpread } from './src/game/tutorial';
 import { turnStart } from './src/game/turnStart';
 import { launchRoomCode } from './src/online/link';
+import { OnlineGame } from './src/online/OnlineGame';
+import { openingOf, squadsOf } from './src/online/play';
+import { Room, Seat } from './src/online/room';
 import { useCpuPlayer } from './src/hooks/useCpuPlayer';
+import { useOnlineMatch } from './src/hooks/useOnlineMatch';
+import { AwayIcon, online as loadOnline } from './src/components/OnlineParts';
 
 /** No dotted guides: one empty list, so the scene sees no change from one render to the next. */
 const NO_COLUMNS: readonly Spot[] = [];
@@ -73,11 +78,14 @@ interface Setup {
 }
 /** Extra pixels around the thrower that still grab them. */
 
-/** cpu: the player throws first and the computer plays 後手. versus: two people pass one device. */
-type Mode = 'cpu' | 'versus';
+/**
+ * cpu: the player throws first and the computer plays 後手. versus: two people pass one device. online: two devices
+ * in a room (issue #283), each playing its own team; the squads and the stage come from the room.
+ */
+type Mode = 'cpu' | 'versus' | 'online';
 const CPU_TEAM: Team = 1;
-/** Who picks a team in each mode; the computer's is picked for it. */
-const PICKERS: Record<Mode, readonly Team[]> = { cpu: [0], versus: [0, 1] };
+/** Who picks a team in each mode; the computer's is picked for it. Online, each picks in the room. */
+const PICKERS: Record<Mode, readonly Team[]> = { cpu: [0], versus: [0, 1], online: [] };
 
 interface Labels {
   team: Record<Team, string>;
@@ -99,7 +107,17 @@ interface Practice {
 const LABELS: Record<Mode, Labels> = {
   versus: { team: TEAM_NAME, half: { 0: `${TEAM_NAME[0]}陣`, 1: `${TEAM_NAME[1]}陣` } },
   cpu: { team: { 0: 'あなた', 1: 'CPU' }, half: { 0: '自陣', 1: 'CPU陣' } },
+  online: { team: { 0: 'あなた', 1: '相手' }, half: { 0: '自陣', 1: '相手陣' } },
 };
+
+/** Online, this device's team is あなた whichever it is. */
+function onlineLabels(mine: Team): Labels {
+  const other: Team = mine === 0 ? 1 : 0;
+  return {
+    team: { [mine]: 'あなた', [other]: '相手' } as Record<Team, string>,
+    half: { [mine]: '自陣', [other]: '相手陣' } as Record<Team, string>,
+  };
+}
 
 export default function App() {
   const [fontsLoaded, fontError] = useFonts(FONTS);
@@ -157,7 +175,15 @@ function Game() {  const windowSize = useWindowDimensions();  const hudBox = hud
   const [matchNo, setMatchNo] = useState(0);
   /** Which few of the team not throwing watch, and where they stand: drawn anew for each match (issue #113). */
   const [watchers, setWatchers] = useState(() => chooseWatchers(SQUAD_SIZE));
-  const label = LABELS[mode ?? 'versus'];
+  /** The online match being played, with the room it is played in; null outside one. */
+  const [onlineGame, setOnlineGame] = useState<OnlineGame | null>(null);
+  const onlineView = useOnlineMatch(practice ? null : onlineGame);
+  const onlineOn = practice === null && mode === 'online' && onlineGame !== null;
+  /** Online, the team this device plays; the other one is the other device's. */
+  const mine = onlineOn ? onlineGame.team : null;
+  /** Online, the other device has the move: nothing here takes input, and its throws are shown as they come. */
+  const othersMove = onlineOn && !onlineGame.myTurn;
+  const label = mine !== null ? onlineLabels(mine) : LABELS[mode ?? 'versus'];
   const cpuTurn = practice === null && mode === 'cpu' && rules.turn === CPU_TEAM;
   const cpuPreview = useCpuPlayer(game, mode === 'cpu' && cast && !paused && !practice ? CPU_TEAM : null);
   /** Each team's members as thrown on screen: the practice's own, or the game's once chosen. */
@@ -179,7 +205,7 @@ function Game() {  const windowSize = useWindowDimensions();  const hudBox = hud
   const [placement, setPlacement] = useState<{ at: Spot; clamped: boolean } | null>(null);
 
   const canThrow =
-    teams !== null && !paused && phase === 'aiming' && !cpuTurn && (progress === null || progress.kind === 'playing');
+    teams !== null && !paused && phase === 'aiming' && !cpuTurn && !othersMove && (progress === null || progress.kind === 'playing');
   /** A match was started and has not been won yet: the menu offers to go back to it. */
   const resumable = mode !== null && cast !== null && phase !== 'over';
   const canPull = canThrow && !pitchOpen;
@@ -188,7 +214,7 @@ function Game() {  const windowSize = useWindowDimensions();  const hudBox = hud
    * without the 「次の投擲へ」 tap first (issue #234). The button stays for anyone who would rather tap.
    */
   const canPullNext =
-    teams !== null && !paused && phase === 'settled' && !cpuTurn && (progress === null || progress.kind === 'playing');
+    teams !== null && !paused && phase === 'settled' && !cpuTurn && !othersMove && (progress === null || progress.kind === 'playing');
   const pullShown = canPull || canPullNext;
   // Taken away mid-pull (the menu opened over it), the pull ends with it.
   useEffect(() => {
@@ -199,17 +225,17 @@ function Game() {  const windowSize = useWindowDimensions();  const hudBox = hud
   const placer = match.placer;
   const cpuPlaces = practice === null && mode === 'cpu' && placer === CPU_TEAM;
   const canPlace =
-    teams !== null && !paused && phase === 'placing' && !cpuPlaces && (progress === null || progress.kind === 'playing');
+    teams !== null && !paused && phase === 'placing' && !cpuPlaces && !othersMove && (progress === null || progress.kind === 'playing');
   // A pick belongs to the kubb being placed: drop it once that kubb is down.
   if (phase !== 'placing' && placement !== null) setPlacement(null);
 
   // The game's throwers throw with their own ratings; the practice's match never gets any, so plays standard.
   useEffect(() => game.setTeams(cast && { 0: squadStats(cast[0]), 1: squadStats(cast[1]) }), [game, cast]);
 
-  // The computer moves the thrower while it aims; put them back where the player left them.
+  // The computer, or the other device, moves the thrower while it aims; put them back where the player left them.
   useEffect(() => {
-    if (!cpuTurn) world.standAt(setup.x);
-  }, [world, setup.x, cpuTurn]);
+    if (!cpuTurn && !othersMove) world.standAt(setup.x);
+  }, [world, setup.x, cpuTurn, othersMove]);
 
   // The fan left open closes with the throw, so it does not block the next one.
   const [prevCanThrow, setPrevCanThrow] = useState(canThrow);
@@ -294,7 +320,34 @@ function Game() {  const windowSize = useWindowDimensions();  const hudBox = hud
   };
   const throwWith = (aim: PullAim) => {
     const meant = { ...setup, ...aim };
-    match.throw(inkast ? meant : scatter(meant, spreadFor(meant)));
+    const thrown = inkast ? meant : scatter(meant, spreadFor(meant));
+    if (onlineOn) onlineGame.throw(thrown);
+    else match.throw(thrown);
+  };
+  const placeAt = (at: Spot) => (onlineOn ? onlineGame.place(at) : match.place(at));
+
+  /**
+   * Both players are ready in an online room (issue #283): the match starts here as it does on the other device, on
+   * the stage and with the pebbles the room draws, the squads as the room has them, from the room's board if it has
+   * one (a reload).
+   */
+  const playOnline = (room: Room, seat: Seat) => {
+    const squads = squadsOf(room);
+    if (!squads) return;
+    void loadOnline().then(({ moveChannel }) => {
+      const { stage: onStage, pebbles } = openingOf(room);
+      pickStage(onStage);
+      game.load({ rules: newMatch(), moved: {}, off: [] }, pebbles);
+      setOnlineGame(new OnlineGame(game, seat, room, moveChannel(room.code, seat)));
+      setMode('online');
+      setStageChosen(true);
+      setPicked(squads);
+      setReviewing(false);
+      setMatchNo((n) => n + 1);
+      setWatchers(chooseWatchers(SQUAD_SIZE));
+      setCast(squads);
+      setMenuOpen(false);
+    });
   };
 
   /** Sets the practice field up for lesson `step`, on the stage the game is played on. */
@@ -372,8 +425,15 @@ function Game() {  const windowSize = useWindowDimensions();  const hudBox = hud
     setMenuOpen(true);
   }, [finished]);
   const openSettings = useCallback(() => setSettingsOpen(true), []);
-  /** Throws the match away and goes back to the title menu, as it was before any mode was chosen. */
+  /** Throws the match away and goes back to the title menu, as it was before any mode was chosen. Online, leaves the room. */
   const abandon = () => {
+    if (onlineGame) {
+      const { room } = onlineGame;
+      void loadOnline()
+        .then(({ leaveRoom }) => leaveRoom(room))
+        .catch(() => undefined);
+      setOnlineGame(null);
+    }
     game.restart();
     setBackdrop(randomStage());
     setMode(null);
@@ -435,22 +495,28 @@ useEffect(() => {
   }, [won, rules, revealIn]);
   const result = won && revealed === rules ? won : null;
   /** The turn of the match under way, signalled with a banner and a chime as it starts (issue #190); not in the practice. */
-  const turnUnderWay = !practice && cast !== null ? turnStart(rules, matchNo, mode === 'cpu' ? CPU_TEAM : null) : null;
+  const turnUnderWay =
+    !practice && cast !== null ? turnStart(rules, matchNo, mode === 'cpu' ? CPU_TEAM : mine !== null ? other(mine) : null) : null;
   useGameAudio({
     turn: turnUnderWay,
     world,
     cheered: spectators.length > 0 && applauds(match.hit) ? match.hit : null,
     // Against the computer, its win is the player's loss; between two players someone always wins.
-    outcome: result ? (mode === 'cpu' && result.team === CPU_TEAM ? 'lose' : 'win') : null,
+    outcome: result
+      ? (mode === 'cpu' && result.team === CPU_TEAM) || (mine !== null && result.team !== null && result.team !== mine)
+        ? 'lose'
+        : 'win'
+      : null,
     // The menu tune while setting a match up; the match tune while playing, silent on the result.
     music: preGame ? 'menu' : result ? null : 'match',
   });
   // Baton throws only: a dotted line down each column of the opponent's baseline, where its kubbs started.
   const columns = phase === 'aiming' && !inkast && (lesson?.columns ?? true) ? TARGET_BASELINE_SPOTS : NO_COLUMNS;
-  const settle = useCallback(() => match.settle(), [match]);
+  // Online, a throw coming to rest goes through the room: this device's own is judged and sent, the other's waits.
+  const settle = useCallback(() => (onlineOn ? onlineGame.settled() : match.settle()), [match, onlineOn, onlineGame]);
   const kindShown = teams !== null && (phase === 'aiming' || phase === 'flying');
   // Praise is for the people playing (issue #235): the computer's own feats go by without a word.
-  const praise = practice || mode !== 'cpu' || turn !== CPU_TEAM ? match.praise : null;
+  const praise = practice || (mode !== 'cpu' && mine === null) || turn !== (mine !== null ? other(mine) : CPU_TEAM) ? match.praise : null;
   const toFell = kubbsToFell(rules);
   const ahead = leader(toFell);
 
@@ -495,7 +561,7 @@ useEffect(() => {
             mode === 'versus'
               ? `ターン ${turnUnderWay.turnNumber}・端末を持ったら投げよう`
               : turnUnderWay.cue === 'cpuTurn'
-                ? `ターン ${turnUnderWay.turnNumber}・CPUが投げます`
+                ? `ターン ${turnUnderWay.turnNumber}・${mode === 'online' ? '相手' : 'CPU'}が投げます`
                 : `ターン ${turnUnderWay.turnNumber}・あなたが投げる番です`
           }
           color={TEAM_COLOR[turnUnderWay.team]}
@@ -538,6 +604,11 @@ useEffect(() => {
               <View style={styles.hudHeader}>
                 <View style={[styles.teamDot, { backgroundColor: TEAM_COLOR[turn] }]} />
                 <Text style={styles.hudTitle}>{label.team[turn]}の番</Text>
+                {onlineOn && onlineView.away && (
+                  <View accessibilityLabel="相手の接続待ち" testID="online-away">
+                    <AwayIcon size={18} />
+                  </View>
+                )}
           {left !== null && (
             <Text style={[styles.hudTitle, left <= 3 && { color: '#ffb020' }]}>
               残り{left}ターン
@@ -613,7 +684,9 @@ useEffect(() => {
             <Text style={[styles.hint, styles.placer]}>
               {mode === 'cpu'
                 ? 'CPUのペナルティクッブを自陣に置く'
-                : `ペナルティクッブ：端末を${label.team[placer]}に渡す`}
+                : mode === 'online'
+                  ? '相手のペナルティクッブを自陣に置く'
+                  : `ペナルティクッブ：端末を${label.team[placer]}に渡す`}
             </Text>
             <Text style={styles.hint}>
               {placement === null
@@ -625,7 +698,7 @@ useEffect(() => {
             <Pressable
               style={[styles.button, { backgroundColor: TEAM_COLOR[placer] }, placement === null && styles.disabled]}
               disabled={placement === null}
-              onPress={() => placement && match.place(placement.at)}
+              onPress={() => placement && placeAt(placement.at)}
             >
               <Text style={styles.buttonText}>ここに置く</Text>
             </Pressable>
@@ -638,12 +711,17 @@ useEffect(() => {
           <Text style={styles.hint}>{inkast ? 'CPUが投げ入れ中…' : 'CPUが狙っています…'}</Text>
         )}
         {cpuTurn && phase === 'turnOver' && <Text style={styles.hint}>CPUのターン終了</Text>}
-                {phase === 'settled' && !cpuTurn && progress?.kind !== 'cleared' && (
+        {othersMove && phase !== 'over' && onlineView.broken === null && (
+          <Text style={styles.hint} testID="online-their-move">
+            {phase === 'flying' ? '相手の投擲…' : '相手の番'}
+          </Text>
+        )}
+                {phase === 'settled' && !cpuTurn && !othersMove && progress?.kind !== 'cleared' && (
           <Pressable style={[styles.button, styles.primary]} onPress={() => match.nextThrow()}>
             <Text style={styles.buttonText}>次の投擲へ</Text>
           </Pressable>
         )}
-        {phase === 'turnOver' && !cpuTurn && !practice && (
+        {phase === 'turnOver' && !cpuTurn && !practice && mode !== 'online' && (
           <>
             {mode === 'versus' && <Text style={styles.hint}>端末を{label.team[other(turn)]}に渡す</Text>}
             <Pressable
@@ -672,13 +750,34 @@ useEffect(() => {
                 : `${label.team[other(result.team as Team)]}がクッブを残したままキングを倒したため反則負け`}
             </Text>
             <View style={styles.row}>
-              <Pressable style={[styles.button, styles.primary]} onPress={rematch}>
-                <Text style={styles.buttonText}>もう一試合</Text>
-              </Pressable>
-              <Pressable style={styles.button} onPress={toMenu}>
-                <Text style={styles.buttonText}>メニュー</Text>
-              </Pressable>
+              {mode === 'online' ? (
+                // Another match in the same room comes in a later stage; for now the room closes here.
+                <Pressable style={styles.button} onPress={abandon} testID="online-result-leave">
+                  <Text style={styles.buttonText}>メニュー</Text>
+                </Pressable>
+              ) : (
+                <>
+                  <Pressable style={[styles.button, styles.primary]} onPress={rematch}>
+                    <Text style={styles.buttonText}>もう一試合</Text>
+                  </Pressable>
+                  <Pressable style={styles.button} onPress={toMenu}>
+                    <Text style={styles.buttonText}>メニュー</Text>
+                  </Pressable>
+                </>
+              )}
             </View>
+          </View>
+        </View>
+      )}
+
+      {onlineOn && onlineView.broken !== null && phase !== 'over' && (
+        <View style={styles.resultLayer} testID={`online-${onlineView.broken}`}>
+          <View style={styles.resultCard}>
+            <Text style={styles.resultTitle}>!</Text>
+            <Text style={styles.resultSub}>{onlineView.broken === 'closed' ? '部屋は閉じられました' : '接続できません'}</Text>
+            <Pressable style={styles.button} onPress={abandon}>
+              <Text style={styles.buttonText}>メニュー</Text>
+            </Pressable>
           </View>
         </View>
       )}
@@ -731,7 +830,7 @@ useEffect(() => {
       {menuOpen && !practice && online && !resumable && (
         <View style={styles.resultLayer}>
           <ScrollView style={styles.scrollLayer} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-            <OnlineLobby initialCode={launchCode} onClose={() => setOnline(false)} />
+            <OnlineLobby initialCode={launchCode} onClose={() => setOnline(false)} onPlay={playOnline} />
           </ScrollView>
         </View>
       )}

@@ -9,7 +9,8 @@ rules_version = '2';
 //     ready needs a squad, and changing the squad clears ready (src/online/teamSelect.ts).
 //   - Either player starts the match once both are ready, in the write that makes the second ready or after it.
 //   - Only the side whose turn it is creates a move or writes the board and the turn; a move's seq is the room's
-//     lastMoveSeq + 1, and the two are written together in one batch.
+//     lastMoveSeq + 1, and the two are written together in one batch. A throw's move is created as it leaves the
+//     hand and its board filled in once, by its author, while the turn is still theirs (src/online/play.ts).
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -172,13 +173,18 @@ service cloud.firestore {
       }
 
       // The side to act writes the board, passes the turn, finishes the match, and moves lastMoveSeq on by one
-      // only together with the move it numbers.
+      // only together with the move it numbers. The board is the one after the last move written (play.ts).
       function turnWrite(seat) {
+        let after = request.resource.data;
         return resource.data.status == 'playing'
           && resource.data.turn == seat
           && changed().hasOnly(['board', 'turn', 'lastMoveSeq', 'status', 'result', 'version'])
-          && (request.resource.data.status == 'playing' || request.resource.data.status == 'finished')
-          && (request.resource.data.status == 'finished' || isSeat(request.resource.data.turn))
+          && (after.status == 'playing' || after.status == 'finished')
+          && (after.status == 'finished' || isSeat(after.turn))
+          && (after.status == 'playing' || after.turn == null)
+          && (after.status == 'finished') == (after.result != null)
+          && (!changed().hasAny(['board']) || (after.board is map && after.board.seq == after.lastMoveSeq
+            && after.board.match is map))
           && (
             request.resource.data.lastMoveSeq == resource.data.lastMoveSeq
             || (request.resource.data.lastMoveSeq == resource.data.lastMoveSeq + 1
@@ -201,7 +207,8 @@ service cloud.firestore {
 
         allow read: if seatIn(room()) != null;
 
-        // The side to act numbers its move one past the last, in the same batch that moves lastMoveSeq on.
+        // The side to act numbers its move one past the last, in the same batch that moves lastMoveSeq on. A throw
+        // goes out as it leaves the hand, its board to come; a penalty kubb stood by hand comes with its board.
         allow create: if room().status == 'playing'
           && seatIn(room()) == room().turn
           && request.resource.data.by == room().turn
@@ -210,11 +217,20 @@ service cloud.firestore {
           && roomAfter().lastMoveSeq == request.resource.data.seq
           && request.resource.data.keys().hasOnly(['seq', 'by', 'params', 'result', 'createdAt', 'expiresAt'])
           && request.resource.data.params is map
+          && (
+            (request.resource.data.params.kind in ['baton', 'inkast'] && request.resource.data.params.released is map
+              && request.resource.data.result == null)
+            || (request.resource.data.params.kind == 'place' && request.resource.data.params.at is map
+              && request.resource.data.result is map)
+          )
           && request.resource.data.createdAt is timestamp
           && request.resource.data.expiresAt == room().expiresAt;
 
-        // Its author fills in the settled board, once.
-        allow update: if seatIn(room()) == resource.data.by
+        // Its author fills in the settled board, once, while the move is the last one and the turn still theirs.
+        allow update: if room().status == 'playing'
+          && seatIn(room()) == resource.data.by
+          && room().turn == resource.data.by
+          && room().lastMoveSeq == resource.data.seq
           && resource.data.result == null
           && request.resource.data.result is map
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['result']);

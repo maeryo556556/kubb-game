@@ -1,7 +1,7 @@
 // Online team select end to end (issue #283, stage 2): two browsers against the Auth + Firestore emulators. The host
 // makes a room, the guest joins by its share URL, both pick squads (one edits and backs out, one takes ready back),
-// both go ready and the match starts on both; then the guest's page closes without leaving, the host shows it away,
-// the guest comes back into its seat, and leaves, which closes the room for the host. Not part of `npm test`.
+// both go ready and the match starts on both (what follows in the match: scripts/online-match-web-e2e.mjs). Not part
+// of `npm test`.
 //
 //   EXPO_PUBLIC_FIREBASE_API_KEY=demo-key EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN=demo-kubb.firebaseapp.com \
 //     EXPO_PUBLIC_FIREBASE_PROJECT_ID=demo-kubb EXPO_PUBLIC_FIREBASE_APP_ID=demo-app \
@@ -81,27 +81,11 @@ step('guest picked; doc: ' + JSON.stringify(d));
 if (shots) await host.screenshot({ path: `${shots}/2-host-ready-guest-picked.png` });
 
 await guest.getByRole('button', { name: 'READY', exact: true }).click();
-await host.getByTestId('online-started').waitFor({ timeout: T });
-await guest.getByTestId('online-started').waitFor({ timeout: T });
+// Both ready: the room hands over to the match on both (stage 3; scripts/online-match-web-e2e.mjs goes on from here).
+await host.getByText('あなたの番', { exact: true }).waitFor({ timeout: T });
+await guest.getByText('相手の番', { exact: true }).first().waitFor({ timeout: T });
 d = await doc(code);
 if (d.status !== 'playing' || d.turn !== 'host' || !d.ready.guest) throw new Error('bad doc ' + JSON.stringify(d));
 step('guest ready → match started on both; doc: ' + JSON.stringify(d));
 if (shots) await guest.screenshot({ path: `${shots}/3-guest-started.png` });
-
-await guest.close();
-const t0 = Date.now();
-await host.getByTestId('state-them-away').waitFor({ timeout: 60_000 });
-step(`guest gone without leaving; host shows away after ${Math.round((Date.now() - t0) / 1000)}s`);
-if (shots) await host.screenshot({ path: `${shots}/4-host-sees-away.png` });
-
-const back = await guestCtx.newPage();
-await back.goto(`${BASE}?room=${code}`);
-await back.getByTestId('online-started').waitFor({ timeout: T });
-await state(host, 'them', 'ready');
-step('guest reloaded into its seat; host sees it back');
-
-await back.getByRole('button', { name: '部屋を出る' }).click();
-await host.getByText('部屋は閉じられました').waitFor({ timeout: T });
-d = await doc(code);
-step('guest left; host sees closed; doc status ' + d.status);
 await browser.close();
