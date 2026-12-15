@@ -43,7 +43,14 @@ export function kubbsIn(rules: MatchState, team: Team): { base: number; field: n
   return { ...countIn(rules, team), down: rules.down.filter((id) => rules.kubbs[id].half === team).length };
 }
 
-/** The kubbs in one team's half, as `kubbsIn` counts them: an outlined block per base kubb, a plain block per field kubb, then a faded block per kubb felled there this turn. */
+/** A kubb's icon, pixels: upright while it stands, on its side once felled. */
+export const KUBB_ICON = { standing: { width: 9, height: 15 }, lying: { width: 14, height: 8 } } as const;
+
+/**
+ * The kubbs in one team's half, as `kubbsIn` counts them, told apart by sight alone as on the court (issue #311): base
+ * kubbs stand on a white line, their baseline; field kubbs stand apart from it, out in the field; kubbs felled this
+ * turn lie on their side, faded. No number (issue #309); a screen reader reads the counts from the row's label.
+ */
 export const KubbIcons = memo(function KubbIcons({
   base,
   field,
@@ -51,16 +58,24 @@ export const KubbIcons = memo(function KubbIcons({
   label,
   color,
 }: ReturnType<typeof kubbsIn> & { label: string; color: string }) {
-  const standing = base + field;
+  const kubbs = (n: number, kind: 'base' | 'field' | 'down') =>
+    Array.from({ length: n }, (_, i) => (
+      <View key={i} testID={`kubb-${kind}`} style={[kind === 'down' ? styles.lying : styles.standing, { backgroundColor: color }]} />
+    ));
   return (
-    <View style={styles.row} accessible accessibilityLabel={`${label} ${standing}個`}>
+    <View
+      style={styles.row}
+      accessible
+      accessibilityLabel={`${label} ベース${base}・フィールド${field}${down > 0 ? `・倒れた${down}` : ''}`}
+    >
       <Text style={styles.half}>{label}</Text>
-      {Array.from({ length: standing + down }, (_, i) => (
-        <View
-          key={i}
-          style={[styles.kubb, { backgroundColor: color }, i < base && styles.base, i >= standing && styles.spent]}
-        />
-      ))}
+      {base > 0 && (
+        <View style={styles.onBaseline} testID="kubb-baseline">
+          {kubbs(base, 'base')}
+        </View>
+      )}
+      {field > 0 && <View style={styles.group}>{kubbs(field, 'field')}</View>}
+      {down > 0 && <View style={[styles.group, styles.felled]}>{kubbs(down, 'down')}</View>}
     </View>
   );
 });
@@ -119,8 +134,22 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 18 },
   baton: { width: 5, height: 18, borderRadius: 2.5, backgroundColor: WOOD },
   kubb: { width: 9, height: 15, borderRadius: 2 },
-  base: { borderWidth: 1.5, borderColor: '#fff' },
   spent: { opacity: 0.25 },
+  // Felled kubbs lie faded, but still plain to see on the HUD's dark panel.
+  felled: { opacity: 0.4 },
+  // A half's kubbs, by kind: each group stands on the row's foot, the base ones on their line, a gap between groups.
+  group: { flexDirection: 'row', alignItems: 'flex-end', gap: 3, marginLeft: 3, paddingBottom: 2, height: KUBB_ICON.standing.height + 2 },
+  onBaseline: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 3,
+    height: KUBB_ICON.standing.height + 2,
+    paddingHorizontal: 1,
+    borderBottomWidth: 2,
+    borderBottomColor: 'rgba(255,255,255,0.9)',
+  },
+  standing: { ...KUBB_ICON.standing, borderRadius: 2 },
+  lying: { ...KUBB_ICON.lying, borderRadius: 2 },
   inkastMark: {
     width: 8,
     height: 11,
