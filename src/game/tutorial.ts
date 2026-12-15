@@ -2,7 +2,7 @@
 // physics and throwing, each set up on its own position and cleared by doing what it teaches.
 
 import { BATONS_PER_TURN, ThrowSpread } from './court';
-import type { Match, Position } from './Match';
+import { Match, Position } from './Match';
 import type { Spot } from './rules';
 import { MatchState, OPENING_BATONS, newMatch, other, standingIn } from './rules';
 
@@ -123,6 +123,13 @@ export const LESSONS: readonly Lesson[] = [
   },
 ];
 
+/** The practice's own match: its batons never run out, so a lesson is played until it is done (issue #298). */
+export function practiceMatch(): Match {
+  const match = new Match();
+  match.endlessBatons = true;
+  return match;
+}
+
 /**
  * Where a lesson stands: still being played, cleared, or failed. A failed lesson is not held on a card: it starts
  * over by itself after RETRY_MS, with `note` said in a word meanwhile (issue #241).
@@ -136,14 +143,13 @@ export const NEXT_MS = 2400;
 
 /**
  * Judges `match`, set up from `lesson`, as it stands. A foul or an inkast kubb going out twice in a row
- * fails the lesson even if it reached the goal; otherwise reaching it clears the lesson, and running
- * out of batons without reaching it fails.
+ * fails the lesson even if it reached the goal; otherwise reaching it clears the lesson. Running out of batons never
+ * fails one: the practice's are endless (`practiceMatch`).
  */
 export function progress(lesson: Lesson, match: Match): Progress {
   if (match.rules.winner?.by === 'foul') return { kind: 'failed', note: '反則！キングはクッブのあとで' };
   if (match.inkastPlacements > 0) return { kind: 'failed', note: '場外2回！センターラインの向こうへ' };
   if (lesson.reached(match)) return { kind: 'cleared' };
-  if (match.phase === 'turnOver') return { kind: 'failed', note: 'カストピンナ切れ！もう一回' };
   return { kind: 'playing' };
 }
 

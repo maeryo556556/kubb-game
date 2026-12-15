@@ -58,7 +58,7 @@ import { Spot, Team, TEAM_NAME, newMatch, other, turnsLeft, kingShot } from './s
 import { chooseWatchers } from './src/game/spectators';
 import { DEFAULT_STAGE, GROUNDS, STAGES, StageId, randomStage } from './src/game/stages';
 import { quickPlaySquads } from './src/game/quickPlay';
-import { LESSONS, NEXT_MS, RETRY_MS, progress as judge, lessonSpread } from './src/game/tutorial';
+import { LESSONS, NEXT_MS, RETRY_MS, progress as judge, lessonSpread, practiceMatch } from './src/game/tutorial';
 import { turnStart } from './src/game/turnStart';
 import { launchRoomCode, showRoomInAddress } from './src/online/link';
 import { OnlineGame } from './src/online/OnlineGame';
@@ -367,7 +367,7 @@ function Game() {  const windowSize = useWindowDimensions();  const hudBox = hud
 
   /** Sets the practice field up for lesson `step`, on the stage the game is played on. */
   const practise = (step: number) => {
-    const on = practice?.match ?? new Match();
+    const on = practice?.match ?? practiceMatch();
     on.world.setGround(GROUNDS[STAGES[stage].ground]);
     on.load(LESSONS[step].position());
     setPractice({ match: on, step });
@@ -619,11 +619,8 @@ useEffect(() => {
           onClose={() => setPractice(null)}
           panelAt={styles.practicePanel}
         >
-          {inkast ? (
-            <InkastIcons count={rules.inkast.length} color={TEAM_COLOR[other(turn)]} />
-          ) : (
-            <BatonIcons left={rules.batonsLeft} total={match.batonsThisTurn} />
-          )}
+          {/* The practice's batons are endless (issue #298): no count of them, only the kubbs to throw in. */}
+          {inkast && <InkastIcons count={rules.inkast.length} color={TEAM_COLOR[other(turn)]} />}
         </PracticeGuide>
       ) : backdropShown ? null : (
         // Only what the throw at hand needs (issue #125): whose turn, who throws, what is left to throw, and
