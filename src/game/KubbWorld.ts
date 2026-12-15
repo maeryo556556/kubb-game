@@ -16,6 +16,7 @@ import {
   launchVelocity,
   throwOrigin,
 } from './court';
+import { KnockSounds } from './knockSound';
 import { LandSounds } from './landSound';
 import { PEBBLE, Pebble } from './pebbles';
 import { DEFAULT_STAGE, GROUNDS, Ground, RollModel, STAGES } from './stages';
@@ -256,6 +257,7 @@ export class KubbWorld {
   private readonly thudded = new Set<CANNON.Body>();
   /** Which landings of what was thrown, a baton (issue #297) or a kubb thrown in (issue #308), are heard this throw. */
   private readonly thrownLands = new LandSounds();
+  private readonly knocks = new KnockSounds();
 
   constructor() {
     this.world = new CANNON.World({ gravity: new CANNON.Vec3(0, -GRAVITY, 0), allowSleep: true });
@@ -402,7 +404,9 @@ export class KubbWorld {
     const speed = bodyA.velocity.vsub(bodyB.velocity).length();
     const ground = bodyA === this.groundBody ? bodyB : bodyB === this.groundBody ? bodyA : null;
     if (ground === null) {
-      if (speed >= SOUND_SPEED.knock) this.emit('knock', speed / SOUND_SPEED.loudest.knock);
+      if (speed < SOUND_SPEED.knock) return;
+      const strength = speed / SOUND_SPEED.loudest.knock;
+      if (this.knocks.hear(bodyA.id, bodyB.id, this.simTime, Math.min(1, strength))) this.emit('knock', strength);
       return;
     }
     // Pieces toppling are heard by `hearThuds`: a kubb tipping over never leaves the ground to land on it.
@@ -736,6 +740,7 @@ export class KubbWorld {
     body.wakeUp();
     this.heldOnGround = false;
     this.thrownLands.reset();
+    this.knocks.reset();
     this.thudded.clear();
     for (const p of this.onField()) if (upY(p.body) <= THUD_UP_Y) this.thudded.add(p.body);
     this.emit('swish', this.held === this.baton ? aim.power : aim.power * 0.6);
