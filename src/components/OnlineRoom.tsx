@@ -44,7 +44,14 @@ interface Props {
   onClose: () => void;
 }
 
-const STATE_TEXT: Record<SideState, string> = { absent: '待機中', picking: '編成中', picked: '選択済み', ready: 'READY' };
+/**
+ * The room's words, all Japanese as the rest of the game is (issue #316): where each side is in picking, named after the
+ * 編成 button that picks, and the two sides as the team select names them.
+ */
+export const STATE_TEXT: Record<SideState, string> = { absent: '待機中', picking: '編成中', picked: '編成済み', ready: '準備完了' };
+/** The button that marks this side ready: the state it leads to. */
+export const READY_LABEL = '準備完了';
+export const SIDE_NAME = { me: 'あなた', them: '相手' } as const;
 
 export function OnlineRoom({ room, seat, seen, onLeave, onClose }: Props) {
   const [editing, setEditing] = useState(false);
@@ -90,7 +97,7 @@ export function OnlineRoom({ room, seat, seen, onLeave, onClose }: Props) {
 
   // The match started or the room closed under the editor: nothing is left to pick for.
   if (editing && room.status === 'teamSelect') {
-    const names = { [myTeam]: 'あなた', [1 - myTeam]: '相手' } as Record<Team, string>;
+    const names = { [myTeam]: SIDE_NAME.me, [1 - myTeam]: SIDE_NAME.them } as Record<Team, string>;
     const colors = { [myTeam]: SEAT_COLOR[seat], [1 - myTeam]: SEAT_COLOR[otherSeat(seat)] } as Record<Team, string>;
     return (
       <CharacterSelect
@@ -198,7 +205,7 @@ function Waiting({ room, seat }: { room: Room; seat: Seat }) {
       </Text>
       <View style={styles.seats}>
         <SeatIcon color={SEAT_COLOR.host} filled you={seat === 'host'} />
-        <Text style={styles.vs}>VS</Text>
+        <Text style={styles.vs}>対</Text>
         <SeatIcon color={SEAT_COLOR.guest} filled={false} you={seat === 'guest'} />
       </View>
       <View style={parts.statusRow}>
@@ -245,7 +252,7 @@ function TeamSelect({ room, seat, away, busy, onEdit, onReady }: TeamSelectProps
               <FlagIcon color="rgba(255,255,255,0.6)" />
             </IconButton>
           ) : (
-            <IconButton label="READY" color={SEAT_COLOR[seat]} onPress={() => onReady(true)} disabled={busy || mine !== 'picked'}>
+            <IconButton label={READY_LABEL} color={SEAT_COLOR[seat]} onPress={() => onReady(true)} disabled={busy || mine !== 'picked'}>
               <FlagIcon />
             </IconButton>
           )}
@@ -265,15 +272,19 @@ function Side({ room, seat, you, away }: { room: Room; seat: Seat; you: boolean;
   return (
     <View
       style={[styles.side, { borderColor: state === 'ready' ? color : 'rgba(255,255,255,0.15)' }]}
-      accessibilityLabel={`${you ? 'あなた' : '相手'} ${away ? '接続待ち' : STATE_TEXT[state]}`}
+      accessibilityLabel={`${you ? SIDE_NAME.me : SIDE_NAME.them} ${away ? '接続待ち' : STATE_TEXT[state]}`}
       testID={`side-${you ? 'me' : 'them'}`}
     >
       <View style={styles.sideHead}>
         <SeatIcon color={color} filled={state !== 'absent'} you={false} size={26} />
-        <Text style={styles.sideName}>{you ? 'YOU' : 'VS'}</Text>
+        <Text style={styles.sideName} numberOfLines={1}>
+          {you ? SIDE_NAME.me : SIDE_NAME.them}
+        </Text>
         <View style={styles.badge} testID={`state-${you ? 'me' : 'them'}-${away ? 'away' : state}`}>
           {away ? <AwayIcon size={16} /> : <StateIcon state={state} color={color} />}
-          <Text style={styles.small}>{away ? '接続待ち' : STATE_TEXT[state]}</Text>
+          <Text style={styles.small} numberOfLines={1}>
+            {away ? '接続待ち' : STATE_TEXT[state]}
+          </Text>
         </View>
       </View>
       <View style={styles.faces}>
