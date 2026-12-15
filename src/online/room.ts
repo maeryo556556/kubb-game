@@ -8,13 +8,13 @@
 //   turn / board / lastMoveSeq, moves/{seq}
 //                          … the side to throw writes a move with its throw parameters, the other side replays the
 //                            throw from them, then the thrower writes the settled board, which is authoritative
+//                            (stage 3: board.ts, play.ts)
 //   lastSeen               … heartbeat presence
 //   rematch / result       … the end of a match and another one
 
-import { Aim } from '../game/court';
-import { Phase } from '../game/Match';
-import { MatchState, Team } from '../game/rules';
+import { Team } from '../game/rules';
 import { Squad } from '../game/characters';
+import { Board, parseBoard } from './board';
 import { RoomCode, parseRoomCode } from './roomCode';
 
 export type Seat = 'host' | 'guest';
@@ -40,42 +40,6 @@ export const canMoveTo = (from: RoomStatus, to: RoomStatus): boolean => NEXT_STA
 /** How long a room lives from its creation; Firestore's TTL policy on `expiresAt` deletes it after that. */
 export const ROOM_TTL_MS = 24 * 60 * 60 * 1000;
 
-/** A piece's pose on the board: position in metres and rotation as a quaternion. */
-export interface PiecePose {
-  /** The piece's id in KubbWorld: a kubb's id, 'king', or a baton's. */
-  id: string;
-  p: { x: number; y: number; z: number };
-  q: { x: number; y: number; z: number; w: number };
-}
-
-/** The board after a throw settled, as the thrower's device saw it. Written over whatever the other side replayed. */
-export interface BoardSnapshot {
-  rules: MatchState;
-  phase: Phase;
-  inkastTry: 1 | 2;
-  pieces: readonly PiecePose[];
-}
-
-/**
- * Enough to replay a throw on the other device. `released` is the aim the physics was given, after the thrower's
- * spread and any slip, so the replay does not draw its own random numbers.
- */
-export type ThrowParams =
-  | { kind: 'baton' | 'inkast'; thrower: number; aim: Aim; released: Aim; slipped: boolean }
-  /** A penalty kubb stood by hand by the defending side. */
-  | { kind: 'place'; at: { x: number; z: number } };
-
-/** `rooms/{code}/moves/{seq}`: one throw. Created by the side to throw; `result` is filled in once it settles. */
-export interface Move {
-  seq: number;
-  by: Seat;
-  params: ThrowParams;
-  result: BoardSnapshot | null;
-  createdAt: number;
-  /** The room's, so the same TTL policy sweeps the moves away with it. */
-  expiresAt: number;
-}
-
 export interface Room {
   code: RoomCode;
   status: RoomStatus;
@@ -91,7 +55,8 @@ export interface Room {
   first: Seat;
   /** The seat to act; null outside a match. */
   turn: Seat | null;
-  board: BoardSnapshot | null;
+  /** The match as it stood after the last move that settled; null before the first (board.ts). */
+  board: Board | null;
   /** The seq of the last move written; 0 before the first. */
   lastMoveSeq: number;
   lastSeen: Record<Seat, number | null>;
@@ -196,10 +161,7 @@ const isSquadOrNull = (v: unknown): v is Squad | null =>
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
 const isNumOrNull = (v: unknown): v is number | null => v === null || isNum(v);
 
-/**
- * `data` as a Room, or null if it is not one. Times must already be epoch milliseconds. `board` is taken as it is:
- * only the side whose turn it is can write it (firestore.rules), and later stages read it with the match code.
- */
+/** `data` as a Room, or null if it is not one. Times must already be epoch milliseconds. */
 export function parseRoom(data: unknown): Room | null {
   if (!isRecord(data)) return null;
   const code = typeof data.code === 'string' ? parseRoomCode(data.code) : null;
@@ -238,7 +200,7 @@ export function parseRoom(data: unknown): Room | null {
     ready,
     first: data.first,
     turn: data.turn,
-    board: isRecord(data.board) ? (data.board as unknown as BoardSnapshot) : null,
+    board: parseBoard(data.board),
     lastMoveSeq: data.lastMoveSeq,
     lastSeen,
     rematch,

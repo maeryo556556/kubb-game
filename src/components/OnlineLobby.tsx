@@ -1,8 +1,8 @@
 // Online play's lobby (issue #283): make a room and share its code, or join one by its code or share URL. Once in a
-// room, OnlineRoom takes over: waiting for the other player, then team select. Icons first, few words. The match
-// itself comes in a later stage.
+// room, OnlineRoom takes over: waiting for the other player, then team select. Icons first, few words. Once the match
+// starts (or is found under way on coming back), the room is handed to the match on screen with `onPlay`.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { ActivityIndicator, StyleSheet, TextInput, View } from 'react-native';
 
 import { FONT_FAMILY, Text } from './AppText';
@@ -46,11 +46,13 @@ interface Props {
   /** A code the page was opened with (`?room=`): joined straight away. */
   initialCode: RoomCode | null;
   onClose: () => void;
+  /** The room's match has started: play it as `seat`. */
+  onPlay: (room: Room, seat: Seat) => void;
 }
 
-export function OnlineLobby({ initialCode, onClose }: Props) {
+export function OnlineLobby({ initialCode, onClose, onPlay }: Props) {
   if (FIREBASE_SETUP.kind !== 'ready') return <NotSetUp onClose={onClose} />;
-  return <Lobby initialCode={initialCode} onClose={onClose} />;
+  return <Lobby initialCode={initialCode} onClose={onClose} onPlay={onPlay} />;
 }
 
 /** Shown while no Firebase project is configured: says so, and nothing else breaks. */
@@ -91,9 +93,18 @@ async function joined(code: RoomCode): Promise<Screen> {
   return result.kind === 'entered' ? inRoom(result.room, result.seat) : { kind: 'failed', failure: result.kind };
 }
 
-function Lobby({ initialCode, onClose }: Props) {
+function Lobby({ initialCode, onClose, onPlay }: Props) {
   const [screen, setScreen] = useState<Screen>(initialCode ? { kind: 'busy' } : { kind: 'home' });
   const roomCode = screen.kind === 'room' ? screen.room.code : null;
+
+  // Both ready: the match takes over from here, once.
+  const playing = screen.kind === 'room' && (screen.room.status === 'playing' || screen.room.status === 'finished');
+  const play = useEffectEvent(() => {
+    if (screen.kind === 'room') onPlay(screen.room, screen.seat);
+  });
+  useEffect(() => {
+    if (playing) play();
+  }, [playing]);
 
   function show(next: Screen) {
     showRoomInAddress(next.kind === 'room' ? next.room.code : null);

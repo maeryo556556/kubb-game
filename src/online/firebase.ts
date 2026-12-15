@@ -11,15 +11,23 @@ import {
   DocumentData,
   Firestore,
   Timestamp,
+  Transaction,
+  collection,
   connectFirestoreEmulator,
   doc,
   getFirestore,
   onSnapshot,
+  orderBy,
+  query,
   runTransaction,
 } from 'firebase/firestore';
 
+import { MatchSnapshot } from '../game/Match';
+import { Move, ThrowParams, parseMove } from './board';
 import { EMULATOR_HOST, FIREBASE_SETUP } from './config';
-import { JoinVerdict, Room, SEATS, Seat, abandoned, joinVerdict, newRoom, parseRoom, withGuest } from './room';
+import { Channel } from './OnlineGame';
+import { afterPlace, afterRelease, afterSettle } from './play';
+import { JoinVerdict, Room, SEATS, Seat, abandoned, joinVerdict, moveId, newRoom, parseRoom, withGuest } from './room';
 import { RoomCode, claimRoomCode } from './roomCode';
 
 interface Services {
@@ -138,6 +146,25 @@ export function watchRoom(code: RoomCode, onRoom: (room: Room | null) => void, o
   return onSnapshot(roomRef(db, code), (snap) => onRoom(fromDocument(snap.data())), onError);
 }
 
+/** How many times a write refused by the rules is tried again from the room as it is now. */
+const RACE_TRIES = 4;
+
+/**
+ * Runs `attempt`, a transaction on the room, again from a fresh read when the rules refuse it. Two devices writing the
+ * room at once (a move and the other side's heartbeat, say) can leave one transaction committing on the room it read
+ * before the other's write: its version is then one short, and Firestore refuses it outright rather than retrying it.
+ */
+async function raced<T>(attempt: () => Promise<T>): Promise<T> {
+  for (let tries = 1; ; tries++) {
+    try {
+      return await attempt();
+    } catch (error) {
+      if ((error as { code?: string }).code !== 'permission-denied' || tries >= RACE_TRIES) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 100 * tries + Math.random() * 100));
+    }
+  }
+}
+
 /**
  * Applies `change` to the room as it is on the server, in a transaction, so a write made from a stale room (the other
  * player's write, a heartbeat) is retried from the fresh one. Resolves with the room after, or null if `change`
@@ -145,7 +172,7 @@ export function watchRoom(code: RoomCode, onRoom: (room: Room | null) => void, o
  */
 export async function changeRoom(code: RoomCode, change: (room: Room) => Room | null): Promise<Room | null> {
   const { db } = firebase();
-  return runTransaction(db, async (tx) => {
+  return raced(() => runTransaction(db, async (tx) => {
     const ref = roomRef(db, code);
     const room = fromDocument((await tx.get(ref)).data());
     const next = room && change(room);
@@ -164,10 +191,86 @@ export async function changeRoom(code: RoomCode, change: (room: Room) => Room | 
     }
     tx.update(ref, fields);
     return next;
-  });
+  }));
 }
 
 /** Closes the room for both players. */
 export async function leaveRoom(room: Room): Promise<void> {
   await changeRoom(room.code, (r) => (r.status === 'abandoned' ? null : abandoned(r)));
+}
+
+// ---- The match (stage 3) ----------------------------------------------------------------------------------------
+
+const moveRef = (db: Firestore, code: RoomCode, seq: number) => doc(db, 'rooms', code, 'moves', moveId(seq));
+
+/** The room fields a move changes (play.ts' afterRelease, afterSettle, afterPlace), as written. */
+const moveFields = (room: Room): DocumentData => ({
+  lastMoveSeq: room.lastMoveSeq,
+  board: room.board,
+  turn: room.turn,
+  status: room.status,
+  result: room.result,
+  version: room.version,
+});
+
+const newMove = (room: Room, seq: number, by: Seat, params: ThrowParams, result: MatchSnapshot | null): DocumentData => ({
+  seq,
+  by,
+  params,
+  result,
+  createdAt: Timestamp.now(),
+  expiresAt: Timestamp.fromMillis(room.expiresAt),
+});
+
+/**
+ * Writes `seat`'s moves in room `code`, each in a transaction on the room as it is on the server, so a heartbeat in
+ * between is retried around. A move the room no longer allows (it is not this side's turn) rejects.
+ */
+export function moveChannel(code: RoomCode, seat: Seat): Channel {
+  const { db } = firebase();
+  async function onRoom(write: (room: Room, uid: string, tx: Transaction) => boolean) {
+    const uid = await signIn();
+    await raced(() =>
+      runTransaction(db, async (tx) => {
+        const room = fromDocument((await tx.get(roomRef(db, code))).data());
+        if (!room || !write(room, uid, tx)) throw new Error('Move refused');
+      }),
+    );
+  }
+  return {
+    release: (seq, params) =>
+      onRoom((room, uid, tx) => {
+        const next = afterRelease(room, uid, seq);
+        if (!next) return false;
+        tx.set(moveRef(db, code, seq), newMove(room, seq, seat, params, null));
+        tx.update(roomRef(db, code), { lastMoveSeq: next.lastMoveSeq, version: next.version });
+        return true;
+      }),
+    settle: (seq, board) =>
+      onRoom((room, uid, tx) => {
+        const next = afterSettle(room, uid, seq, board);
+        if (!next) return false;
+        tx.update(moveRef(db, code, seq), { result: board });
+        tx.update(roomRef(db, code), moveFields(next));
+        return true;
+      }),
+    place: (seq, params, board) =>
+      onRoom((room, uid, tx) => {
+        const next = afterPlace(room, uid, seq, board);
+        if (!next) return false;
+        tx.set(moveRef(db, code, seq), newMove(room, seq, seat, params, board));
+        tx.update(roomRef(db, code), moveFields(next));
+        return true;
+      }),
+  };
+}
+
+/** Calls `onMoves` with the room's moves in order, now and after every change, until the returned function is called. */
+export function watchMoves(code: RoomCode, onMoves: (moves: Move[]) => void, onError: (error: Error) => void): () => void {
+  const { db } = firebase();
+  return onSnapshot(
+    query(collection(db, 'rooms', code, 'moves'), orderBy('seq')),
+    (snap) => onMoves(snap.docs.map((d) => parseMove(d.data())).filter((m): m is Move => m !== null)),
+    onError,
+  );
 }

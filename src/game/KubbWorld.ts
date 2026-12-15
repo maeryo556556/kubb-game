@@ -139,6 +139,42 @@ export interface Spot {
 /** A pebble where it lies on the court, `y` being the height of the stone's centre (below the ground). */
 export type LaidPebble = Pebble & { y: number };
 
+export interface Quat {
+  x: number;
+  y: number;
+  z: number;
+  w: number;
+}
+
+/** Where a body is and how it is turned. */
+export interface Pose {
+  p: Point3;
+  q: Quat;
+}
+
+/**
+ * A piece as `snapshot` records it. field: on the court as it lies. felled: a field kubb taken off the field as it
+ * went down (issue #244), which still counts as down. parked: off the field, waiting to be thrown in.
+ */
+export interface PieceState extends Pose {
+  id: string;
+  place: 'field' | 'felled' | 'parked';
+}
+
+/**
+ * The field at rest between throws (online play, issue #283): every piece, the baton (`loose` while it lies on the
+ * court after a throw, else out of play or in hand), the throwing line and the pebbles, in the frame of the team to
+ * throw. `restore` sets a world up exactly so.
+ */
+export interface WorldSnapshot {
+  pieces: PieceState[];
+  baton: Pose & { loose: boolean };
+  throwLine: number;
+  /** Where the thrower stands along the line. */
+  standX: number;
+  pebbles: Pebble[];
+}
+
 /**
  * The physics side of the game. React components read body transforms each frame and call the
  * throw/reset methods; nothing here knows about rendering or the rules.
@@ -946,6 +982,54 @@ export class KubbWorld {
     body.wakeUp();
   }
 
+  /** The field as it lies now; take it only while nothing is in the air. */
+  snapshot(): WorldSnapshot {
+    const pose = (body: CANNON.Body): Pose => ({
+      p: { x: body.position.x, y: body.position.y, z: body.position.z },
+      q: { x: body.quaternion.x, y: body.quaternion.y, z: body.quaternion.z, w: body.quaternion.w },
+    });
+    return {
+      pieces: this.pieces.map(({ spec, body }) => ({
+        id: spec.id,
+        place: this.felledOff.has(spec.id) ? 'felled' : this.parked.has(spec.id) ? 'parked' : 'field',
+        ...pose(body),
+      })),
+      baton: { ...pose(this.baton), loose: this.baton.type === CANNON.Body.DYNAMIC },
+      throwLine: this.lineZ,
+      standX: this.standX,
+      pebbles: this.stones.map(({ pebble, body }) => ({ ...pebble, x: body.position.x, z: body.position.z })),
+    };
+  }
+
+  /**
+   * Sets the field up as `snap` has it, every piece at rest. Nothing is left in hand: the baton lies where it was or
+   * is put away, and the thrown state is over, so `returnBaton` or `holdKubb` puts the next throw in hand.
+   */
+  restore(snap: WorldSnapshot): void {
+    this.clearing.clear();
+    this.felledOff.clear();
+    this.parked.clear();
+    for (const state of snap.pieces) {
+      const { body } = this.piece(state.id);
+      if (state.place === 'field') {
+        this.setSolid(body, CANNON.Body.DYNAMIC);
+        setPose(body, state);
+        body.wakeUp();
+      } else {
+        if (state.place === 'felled') this.felledOff.add(state.id);
+        this.park(state.id, true);
+      }
+    }
+    if (snap.baton.loose) this.setSolid(this.baton, CANNON.Body.DYNAMIC);
+    else setGhost(this.baton);
+    setPose(this.baton, snap.baton);
+    this.held = this.baton;
+    this.throwState = 'settled';
+    this.lineZ = snap.throwLine;
+    this.standX = snap.standX;
+    this.setPebbles(snap.pebbles);
+  }
+
   /** Turns the field half a turn, into the frame of the other team. */
   flip(): void {
     for (const { body } of this.stones) {
@@ -1008,6 +1092,14 @@ function placeAt(body: CANNON.Body, x: number, y: number, z: number): void {
   body.angularVelocity.setZero();
   body.force.setZero();
   body.torque.setZero();
+}
+
+/** Puts `body` at `pose`, still. */
+function setPose(body: CANNON.Body, { p, q }: Pose): void {
+  placeAt(body, p.x, p.y, p.z);
+  body.quaternion.set(q.x, q.y, q.z, q.w);
+  body.previousQuaternion.copy(body.quaternion);
+  body.interpolatedQuaternion.copy(body.quaternion);
 }
 
 /** The y component of a body's up axis: 1 upright, 0 lying. */

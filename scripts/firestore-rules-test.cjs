@@ -56,7 +56,25 @@ async function main() {
   const room = (db) => doc(db, 'rooms', 'ABC234');
   const EXPIRES = Timestamp.fromMillis(Date.now() + 24 * HOUR);
   const playing = { status: 'playing', guestUid: 'guest', turn: 'host', version: 5, expiresAt: EXPIRES };
-  const move = (seq, by) => ({ seq, by, params: { kind: 'baton' }, result: null, createdAt: Timestamp.now(), expiresAt: EXPIRES });
+  const RELEASED = { aim: { x: 0, yaw: 0, pitch: 0.6, power: 0.6 }, slipped: false };
+  const move = (seq, by) => ({ seq, by, params: { kind: 'baton', released: RELEASED }, result: null, createdAt: Timestamp.now(), expiresAt: EXPIRES });
+  const placeMove = (seq, by) => ({ ...move(seq, by), params: { kind: 'place', at: { x: 0, z: -2 } }, result: { phase: 'aiming' } });
+  const board = (seq, phase = 'settled') => ({ seq, match: { phase } });
+  /** The host lets go of move 1 (status playing, version 5 → 6). */
+  async function released(db = as('host')) {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'rooms/ABC234/moves/000001'), move(1, 'host'));
+    batch.update(room(db), { lastMoveSeq: 1, version: 6 });
+    await assertSucceeds(batch.commit());
+  }
+  /** `seat` settles move 1 with the board, and the room as `fields` says. */
+  function settle(seat, fields) {
+    const db = as(seat);
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'rooms/ABC234/moves/000001'), { result: { phase: 'turnOver' } });
+    batch.update(room(db), { board: board(1, 'turnOver'), version: 7, ...fields });
+    return batch.commit();
+  }
 
   test('a signed-in user creates a room as host', async () => {
     await env.clearFirestore();
@@ -202,15 +220,57 @@ async function main() {
   });
   test('the side to act writes a move and the board together', async () => {
     await seed(playing);
+    await released();
     const db = as('host');
-    const batch = writeBatch(db);
-    batch.set(doc(db, 'rooms/ABC234/moves/000001'), move(1, 'host'));
-    batch.update(room(db), { lastMoveSeq: 1, board: { phase: 'settled' }, version: 6 });
-    await assertSucceeds(batch.commit());
-    await assertSucceeds(updateDoc(doc(db, 'rooms/ABC234/moves/000001'), { result: { phase: 'settled' } }));
-    await assertFails(updateDoc(doc(db, 'rooms/ABC234/moves/000001'), { result: { phase: 'aiming' } }));
     await assertSucceeds(getDoc(doc(as('guest'), 'rooms/ABC234/moves/000001')));
     await assertFails(getDoc(doc(as('third'), 'rooms/ABC234/moves/000001')));
+    await assertSucceeds(settle('host', { turn: 'guest' }));
+    // Filled in once only, and not after the turn has passed.
+    await assertFails(updateDoc(doc(db, 'rooms/ABC234/moves/000001'), { result: { phase: 'aiming' } }));
+  });
+  test('the move\'s board is filled in by its author only, while the turn is still theirs', async () => {
+    await seed(playing);
+    await released();
+    await assertFails(updateDoc(doc(as('guest'), 'rooms/ABC234/moves/000001'), { result: { phase: 'settled' } }));
+    await assertFails(settle('guest', { turn: 'guest' }));
+    // The host passed the turn on without its board: it can no longer fill it in.
+    await assertSucceeds(updateDoc(room(as('host')), { turn: 'guest', version: 7 }));
+    await assertFails(updateDoc(doc(as('host'), 'rooms/ABC234/moves/000001'), { result: { phase: 'settled' } }));
+  });
+  test('a throw goes out without its board, a penalty kubb with it', async () => {
+    await seed(playing);
+    const db = as('host');
+    const early = writeBatch(db);
+    early.set(doc(db, 'rooms/ABC234/moves/000001'), { ...move(1, 'host'), result: { phase: 'settled' } });
+    early.update(room(db), { lastMoveSeq: 1, version: 6 });
+    await assertFails(early.commit());
+    const bare = writeBatch(db);
+    bare.set(doc(db, 'rooms/ABC234/moves/000001'), { ...placeMove(1, 'host'), result: null });
+    bare.update(room(db), { lastMoveSeq: 1, version: 6 });
+    await assertFails(bare.commit());
+    const odd = writeBatch(db);
+    odd.set(doc(db, 'rooms/ABC234/moves/000001'), { ...move(1, 'host'), params: { kind: 'teleport' } });
+    odd.update(room(db), { lastMoveSeq: 1, version: 6 });
+    await assertFails(odd.commit());
+    const place = writeBatch(db);
+    place.set(doc(db, 'rooms/ABC234/moves/000001'), placeMove(1, 'host'));
+    place.update(room(db), { lastMoveSeq: 1, board: board(1, 'aiming'), turn: 'guest', version: 6 });
+    await assertSucceeds(place.commit());
+  });
+  test('the board is the one after the last move', async () => {
+    await seed(playing);
+    await released();
+    await assertFails(settle('host', { board: board(0), turn: 'guest' }));
+    await assertFails(settle('host', { board: { seq: 1 }, turn: 'guest' }));
+  });
+  test('the side to act finishes the match with its result, and no one is left to act', async () => {
+    await seed(playing);
+    await released();
+    await assertFails(settle('host', { status: 'finished', turn: null }));
+    await assertFails(settle('host', { status: 'finished', turn: 'guest', result: { winner: 'host' } }));
+    await assertFails(settle('host', { status: 'playing', turn: 'guest', result: { winner: 'host' } }));
+    await assertSucceeds(settle('host', { status: 'finished', turn: null, result: { winner: 'host' } }));
+    await assertFails(updateDoc(room(as('guest')), { turn: 'guest', version: 8 }));
   });
   test('the side waiting cannot write a move or the board', async () => {
     await seed(playing);
@@ -219,7 +279,7 @@ async function main() {
     batch.set(doc(db, 'rooms/ABC234/moves/000001'), move(1, 'guest'));
     batch.update(room(db), { lastMoveSeq: 1, version: 6 });
     await assertFails(batch.commit());
-    await assertFails(updateDoc(room(db), { board: { phase: 'settled' }, turn: 'guest', version: 6 }));
+    await assertFails(updateDoc(room(db), { board: board(0), turn: 'guest', version: 6 }));
   });
   test('a move expires with its room', async () => {
     await seed(playing);
