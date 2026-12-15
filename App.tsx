@@ -37,6 +37,7 @@ import { Pressable } from './src/components/TapPressable';
 import { THROW_KIND_BANNER_HEIGHT, ThrowKindBanner } from './src/components/ThrowKindBanner';
 import { TurnBanner } from './src/components/TurnBanner';
 import { TurnHeader } from './src/components/TurnHeader';
+import { aimHint } from './src/components/aimHint';
 import { menuLeavesMatch } from './src/game/menu';
 import { resultReason } from './src/game/resultReason';
 import { loadModels } from './src/components/thrower/loadModels';
@@ -545,6 +546,7 @@ useEffect(() => {
   // Online, a throw coming to rest goes through the room: this device's own is judged and sent, the other's waits.
   const settle = useCallback(() => (onlineOn ? onlineGame.settled() : match.settle()), [match, onlineOn, onlineGame]);
   const kindShown = teams !== null && (phase === 'aiming' || phase === 'flying');
+  const hint = aimHint({ pitchOpen, inkast, advanced });
   // Praise is for the people playing (issue #235): the computer's own feats go by without a word.
   const praise = practice || (mode !== 'cpu' && mine === null) || turn !== (mine !== null ? other(mine) : CPU_TEAM) ? match.praise : null;
   const toFell = kubbsToFell(rules);
@@ -701,17 +703,7 @@ useEffect(() => {
       )}
       <View style={[styles.bottom, kindShown && styles.aboveKind]} pointerEvents="box-none">
         {match.notice && <Text style={[styles.hint, styles.notice]}>{match.notice}</Text>}
-        {canThrow && (
-          <Text style={styles.hint}>
-            {pitchOpen
-              ? '扇形を閉じると投げられます'
-              : inkast
-                ? '相手陣へ投げ入れる'
-                : advanced
-                  ? '黄線から投げられる'
-                  : ''}
-          </Text>
-        )}
+        {canThrow && hint !== null && <Text style={styles.hint}>{hint}</Text>}
         {canPlace && (
           <>
             <Text style={[styles.hint, styles.placer]}>
