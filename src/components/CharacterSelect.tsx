@@ -6,9 +6,11 @@ import { Box3, Group, Vector3 } from 'three';
 import { Text } from './AppText';
 import { CharacterIcon } from './CharacterIcon';
 import { CharacterName } from './CharacterName';
+import { FavoriteButtons } from './FavoriteButtons';
 import { characterPicture } from './characterPictures';
 import { StatRanking } from './StatRanking';
 import { CHARACTER_LIST, CHARACTERS, Character, CharacterId, SQUAD_SIZE, Squad, fillSquad } from '../game/characters';
+import { favoriteActions, readFavorite, saveFavorite } from '../game/favorite';
 import { dropSlot, moveMember, orderSlots, slotShift, toggleMember } from '../game/formation';
 import { Team } from '../game/rules';
 import { CELL, faceGrid } from './faceGrid';
@@ -112,6 +114,18 @@ export function CharacterSelect({ pickers, teamName, teamColor, initial, onDone,
   const team = pickers[done.length];
   const color = teamColor[team];
   const full = squad.length === SQUAD_SIZE;
+  /** The one favorite team kept on the device (issue #328), read once as the screen opens. */
+  const [favorite, setFavorite] = useState(readFavorite);
+  const favoriteState = favoriteActions(squad, full, favorite);
+  const keepFavorite = () => {
+    saveFavorite(squad);
+    setFavorite(squad);
+  };
+  const recallFavorite = () => {
+    if (!favorite) return;
+    setSquad([...favorite]);
+    setShown(null);
+  };
 
   const toggle = (id: CharacterId) => {
     // A face tapped to drop its member is no longer selected, so the panel empties.
@@ -152,6 +166,7 @@ export function CharacterSelect({ pickers, teamName, teamColor, initial, onDone,
       <Pressable onPress={() => setRanking(true)} style={styles.rankingButton}>
         <Text style={styles.rankingButtonText}>性能ランキングを見る</Text>
       </Pressable>
+      <FavoriteButtons {...favoriteState} onSave={keepFavorite} onRecall={recallFavorite} />
       <StatRanking visible={ranking} onClose={() => setRanking(false)} />
       <Slots
         squad={squad}
