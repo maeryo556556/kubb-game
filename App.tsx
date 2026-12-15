@@ -37,7 +37,7 @@ import { Pressable } from './src/components/TapPressable';
 import { THROW_KIND_BANNER_HEIGHT, ThrowKindBanner } from './src/components/ThrowKindBanner';
 import { TurnBanner } from './src/components/TurnBanner';
 import { TurnHeader } from './src/components/TurnHeader';
-import { aimHint } from './src/components/aimHint';
+import { aimHint, cpuHint } from './src/components/aimHint';
 import { menuLeavesMatch, menuScreen } from './src/game/menu';
 import { resultReason } from './src/game/resultReason';
 import { loadModels } from './src/components/thrower/loadModels';
@@ -551,6 +551,7 @@ useEffect(() => {
   const settle = useCallback(() => (onlineOn ? onlineGame.settled() : match.settle()), [match, onlineOn, onlineGame]);
   const kindShown = teams !== null && (phase === 'aiming' || phase === 'flying');
   const hint = aimHint({ pitchOpen, inkast, advanced });
+  const waiting = cpuHint({ cpuPlaces, cpuTurn, phase });
   // Praise is for the people playing (issue #235): the computer's own feats go by without a word.
   const praise = practice || (mode !== 'cpu' && mine === null) || turn !== (mine !== null ? other(mine) : CPU_TEAM) ? match.praise : null;
   const toFell = kubbsToFell(rules);
@@ -730,16 +731,10 @@ useEffect(() => {
             </Pressable>
           </>
         )}
-        {cpuPlaces && phase === 'placing' && (
-          <Text style={styles.hint}>CPUがペナルティクッブを置いています…</Text>
-        )}
-        {cpuTurn && phase === 'aiming' && (
-          <Text style={styles.hint}>{inkast ? 'CPUが投げ入れ中…' : 'CPUが狙っています…'}</Text>
-        )}
-        {cpuTurn && phase === 'turnOver' && <Text style={styles.hint} numberOfLines={1}>CPUのターン終了</Text>}
-        {othersMove && phase !== 'over' && onlineView.broken === null && (
-          <Text style={styles.hint} numberOfLines={1} testID="online-their-move">
-            {phase === 'flying' ? '相手の投擲…' : '相手の番'}
+        {/* Whose turn it is, CPU or the other device, is the HUD's alone (issue #310). */}
+        {waiting !== null && (
+          <Text style={styles.hint} numberOfLines={1}>
+            {waiting}
           </Text>
         )}
         {onlineOn && onlineView.peer === 'away' && phase !== 'over' && onlineView.broken === null && (
