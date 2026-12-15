@@ -32,8 +32,9 @@ function RatingsGlyph() {
 }
 
 /**
- * The thrower in the HUD (issue #225): their colors and name, which a tap or a long press opens or closes their ratings
- * card with. It sits on the HUD, above the pull layer, so pressing it never starts a throw.
+ * The thrower in the HUD (issue #225): their face, which a tap or a long press opens or closes their ratings card with.
+ * No name, so the chip is as wide for every character and never pushes the turn labels about (issue #292); the card
+ * names them. It sits on the HUD, above the pull layer, so pressing it never starts a throw.
  */
 export function ThrowerChip({
   character,
@@ -56,9 +57,6 @@ export function ThrowerChip({
       testID="thrower-chip"
     >
       <CharacterIcon id={character.id} size={CHIP_ICON} />
-      <Text style={styles.chipName} numberOfLines={1}>
-        {character.name}
-      </Text>
       <RatingsGlyph />
     </Pressable>
   );
@@ -147,7 +145,6 @@ const styles = StyleSheet.create({
     cursor: 'pointer',
   },
   chipOpen: { backgroundColor: 'rgba(255,255,255,0.3)' },
-  chipName: { color: 'rgba(255,255,255,0.85)', fontSize: 13, flexShrink: 1 },
   glyph: { flexDirection: 'row', alignItems: 'flex-end', gap: 1.5, height: 11 },
   glyphBar: { width: 2.5, borderRadius: 1, backgroundColor: 'rgba(255,255,255,0.85)' },
   card: {
