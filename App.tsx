@@ -37,6 +37,7 @@ import { Pressable } from './src/components/TapPressable';
 import { THROW_KIND_BANNER_HEIGHT, ThrowKindBanner } from './src/components/ThrowKindBanner';
 import { TurnBanner } from './src/components/TurnBanner';
 import { TurnHeader } from './src/components/TurnHeader';
+import { resultReason } from './src/game/resultReason';
 import { loadModels } from './src/components/thrower/loadModels';
 import { kubbsToFell, leader } from './src/game/advantage';
 import { applauds } from './src/game/applause';
@@ -746,9 +747,9 @@ useEffect(() => {
         {cpuTurn && phase === 'aiming' && (
           <Text style={styles.hint}>{inkast ? 'CPUが投げ入れ中…' : 'CPUが狙っています…'}</Text>
         )}
-        {cpuTurn && phase === 'turnOver' && <Text style={styles.hint}>CPUのターン終了</Text>}
+        {cpuTurn && phase === 'turnOver' && <Text style={styles.hint} numberOfLines={1}>CPUのターン終了</Text>}
         {othersMove && phase !== 'over' && onlineView.broken === null && (
-          <Text style={styles.hint} testID="online-their-move">
+          <Text style={styles.hint} numberOfLines={1} testID="online-their-move">
             {phase === 'flying' ? '相手の投擲…' : '相手の番'}
           </Text>
         )}
@@ -757,7 +758,7 @@ useEffect(() => {
           // itself once it is back. Leaving is on the ☰ menu.
           <View style={styles.awayBanner} testID="online-waiting">
             <AwayIcon size={18} />
-            <Text style={styles.awayText}>相手の接続待ち</Text>
+            <Text style={styles.awayText} numberOfLines={1}>相手の接続待ち</Text>
           </View>
         )}
                 {phase === 'settled' && !cpuTurn && !othersMove && progress?.kind !== 'cleared' && (
@@ -767,12 +768,12 @@ useEffect(() => {
         )}
         {phase === 'turnOver' && !cpuTurn && !practice && mode !== 'online' && (
           <>
-            {mode === 'versus' && <Text style={styles.hint}>端末を{label.team[other(turn)]}に渡す</Text>}
+            {mode === 'versus' && <Text style={styles.hint} numberOfLines={1}>端末を{label.team[other(turn)]}に渡す</Text>}
             <Pressable
               style={[styles.button, { backgroundColor: TEAM_COLOR[other(turn)] }]}
               onPress={() => match.nextTurn()}
             >
-              <Text style={styles.buttonText}>{label.team[other(turn)]}のターンへ</Text>
+              <Text style={styles.buttonText} numberOfLines={1}>{label.team[other(turn)]}のターンへ</Text>
             </Pressable>
           </>
         )}
@@ -781,18 +782,10 @@ useEffect(() => {
       {result && (
         <View style={styles.resultLayer}>
           <View style={styles.resultCard}>
-            <Text style={[styles.resultTitle, { color: result.team === null ? '#ffffff' : TEAM_COLOR[result.team] }]}>
+            <Text numberOfLines={1} style={[styles.resultTitle, { color: result.team === null ? '#ffffff' : TEAM_COLOR[result.team] }]}>
               {result.team === null ? '引き分け！' : `${label.team[result.team]}の勝ち！`}
             </Text>
-            <Text style={styles.resultSub}>
-              {result.by === 'king' && result.team !== null
-              ? `${label.team[result.team]}がキングを倒しました（ターン ${rules.turnNumber}）`
-              : result.by === 'limit'
-                ? result.team === null
-                  ? 'ターン制限・残りクッブ同数'
-                  : 'ターン制限・残りクッブが少ない方の勝ち'
-                : `${label.team[other(result.team as Team)]}がクッブを残したままキングを倒したため反則負け`}
-            </Text>
+            <Text style={styles.resultSub}>{resultReason(result, label.team, rules.turnNumber)}</Text>
             <View style={styles.row}>
               {mode === 'online' ? (
                 onlineOn && <OnlineResult room={onlineGame.room} seat={onlineGame.seat} peer={onlineView.peer} onLeave={abandon} />
