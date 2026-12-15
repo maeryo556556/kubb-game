@@ -72,8 +72,7 @@ export function Lineup({ squads, teamName, teamColor, stage, onStart, onBack }: 
               <Text style={[styles.teamName, { color: teamColor[team] }]} numberOfLines={1}>
                 {teamName[team]}
               </Text>
-              {/* 2人対戦 already names the teams 先手 and 後手. */}
-              {teamName[team] !== ORDER_NAME[team] && <Text style={styles.orderName}>{ORDER_NAME[team]}</Text>}
+              <Text style={styles.orderName}>{ORDER_NAME[team]}</Text>
             </View>
             {lineup(squads[team]).map(({ order, id, inkaster }) => {
               const c = CHARACTERS[id];
