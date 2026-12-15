@@ -19,7 +19,7 @@ interface Props {
   progress: Progress;
   /** How far along the goal is. */
   tally: { done: number; of: number };
-  /** Children under the goal: what is left to throw. */
+  /** Children under the goal: the kubbs left to throw in, during an inkast. */
   children?: ReactNode;
   onRetry: () => void;
   /** Goes on to the next lesson; on the last one it closes the practice. */

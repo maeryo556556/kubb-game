@@ -93,6 +93,11 @@ export class Match {
   version = 0;
   /** How the throw in the air, or the last one, left the hand; null before the first. */
   released: Release | null = null;
+  /**
+   * The practice's (issue #298): the batons never run out. As the turn's last comes to rest without deciding anything,
+   * they are all handed back, so the turn never ends for want of them.
+   */
+  endlessBatons = false;
 
 
   /** How many kubbs the team to move had to throw in at the start of its turn, and whether any of them went out. */
@@ -376,6 +381,9 @@ export class Match {
     // A restand-only throw already says so in its hit effect; a throw that also counted something needs the note.
     if (result.restand.length > 0 && (result.hit?.kind === 'single' || result.hit?.kind === 'multi')) {
       this.notice = 'ベースクッブは立て直し（フィールドクッブが先）';
+    }
+    if (this.endlessBatons && !this.rules.winner && this.rules.batonsLeft === 0) {
+      this.rules = { ...this.rules, batonsLeft: this.batonsThisTurn };
     }
     this.phase = this.rules.winner ? 'over' : this.rules.batonsLeft > 0 ? 'settled' : 'turnOver';
   }

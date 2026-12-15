@@ -5,7 +5,7 @@ import { BATONS_PER_TURN, INITIAL_AIM, PLAYER_BASELINE_Z, PLAYER_SPREAD } from '
 import { planThrow } from '../cpu';
 import { Match } from '../Match';
 import { countIn } from '../rules';
-import { LESSONS, Lesson, lessonSpread, progress } from '../tutorial';
+import { LESSONS, Lesson, lessonSpread, practiceMatch, progress } from '../tutorial';
 import { runToRest, seeded } from './headless';
 
 const lesson = (title: string): Lesson => {
@@ -15,7 +15,7 @@ const lesson = (title: string): Lesson => {
 };
 
 function start(l: Lesson): Match {
-  const m = new Match();
+  const m = practiceMatch();
   m.load(l.position());
   return m;
 }
@@ -89,8 +89,36 @@ describe('the first lessons are easy (issue #241)', () => {
   }, 60_000);
 });
 
+describe('the practice never runs out of batons (issue #298)', () => {
+  test('missing with every baton of a turn hands them all back, and the lesson goes on', () => {
+    const l = lesson('Kubbってどんなゲーム？');
+    const m = start(l);
+    for (let i = 0; i < BATONS_PER_TURN * 2; i++) {
+      if (m.phase === 'settled') m.nextThrow();
+      throwWith(m);
+      expect(m.phase).toBe('settled');
+      expect(progress(l, m)).toEqual({ kind: 'playing' });
+    }
+    expect(m.rules.turn).toBe(0);
+    m.nextThrow();
+    throwWith(m, () => tip(m, 'b2'));
+    expect(progress(l, m)).toEqual({ kind: 'cleared' });
+  });
+
+  test('a match keeps its turn of batons: the last one ends the turn', () => {
+    const m = new Match();
+    m.load(lesson('奥の列を狙おう').position());
+    for (let i = 0; i < BATONS_PER_TURN; i++) {
+      if (m.phase === 'settled') m.nextThrow();
+      throwWith(m);
+    }
+    expect(m.rules.batonsLeft).toBe(0);
+    expect(m.phase).toBe('turnOver');
+  });
+});
+
 describe('judging', () => {
-  test('Kubbってどんなゲーム？ clears on a felled kubb, and fails once the batons run out without one', () => {
+  test('Kubbってどんなゲーム？ clears on a felled kubb', () => {
     const l = lesson('Kubbってどんなゲーム？');
     const m = start(l);
     throwWith(m);
@@ -100,13 +128,6 @@ describe('judging', () => {
     throwWith(m, () => tip(m, 'b2'));
     expect(progress(l, m)).toEqual({ kind: 'cleared' });
     expect(l.tally(m)).toEqual({ done: 1, of: 1 });
-
-    const missed = start(l);
-    for (let i = 0; i < BATONS_PER_TURN; i++) {
-      if (missed.phase === 'settled') missed.nextThrow();
-      throwWith(missed);
-    }
-    expect(progress(l, missed)).toEqual({ kind: 'failed', note: 'カストピンナ切れ！もう一回' });
   });
 
   test('felling the king with kubbs standing fails even a lesson whose goal it reached', () => {
@@ -185,7 +206,7 @@ describe('judging', () => {
 // through each within a few tries.
 test.each(LESSONS.map((l) => [l.title, l] as const))('%s can be cleared on the real physics', (_, l) => {
   const random = seeded(7);
-  const m = new Match();
+  const m = practiceMatch();
   for (let tries = 0; tries < 5; tries++) {
     m.load(l.position());
     while (progress(l, m).kind === 'playing') {
