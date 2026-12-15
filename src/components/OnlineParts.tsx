@@ -173,7 +173,11 @@ export function SeatIcon({ color, filled, you, size = 56 }: { color: string; fil
         <Circle cx={12} cy={8} r={4} fill={filled ? '#fff' : 'none'} stroke="#fff" strokeWidth={1.6} strokeDasharray={filled ? undefined : '2 2'} />
         <Path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" fill={filled ? '#fff' : 'none'} stroke="#fff" strokeWidth={1.6} strokeDasharray={filled ? undefined : '2 2'} />
       </Svg>
-      {you && <Text style={parts.you}>YOU</Text>}
+      {you && (
+        <Text style={parts.you} numberOfLines={1}>
+          あなた
+        </Text>
+      )}
     </View>
   );
 }
@@ -220,5 +224,5 @@ export const parts = StyleSheet.create({
   row: { flexDirection: 'row', gap: 10 },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
   seat: { borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  you: { position: 'absolute', bottom: -16, color: '#fff', fontSize: 10 },
+  you: { position: 'absolute', bottom: -16, color: '#fff', fontSize: 10, width: 48, textAlign: 'center' },
 });
