@@ -140,6 +140,9 @@ export interface SceneView {
 /** The point on the ground under a point on screen, in pixels from the canvas' top-left corner; null off the ground. */
 export type GroundAt = (x: number, y: number) => Spot | null;
 
+/** Where a point in the world is on screen, in pixels from the canvas' top-left corner; null behind the camera. */
+export type ToScreen = (x: number, y: number, z: number) => { x: number; y: number } | null;
+
 /** Where the thrower is on screen, in pixels from the canvas' top-left corner. */
 export interface ThrowerOnScreen {
   left: number;
@@ -165,6 +168,8 @@ interface Props {
   throwerOnScreen: MutableRefObject<ThrowerOnScreen | null>;
   /** Filled with a function that finds the point on the ground under a point on screen. */
   groundAt: MutableRefObject<GroundAt | null>;
+  /** Filled with a function that finds where a point in the world is on screen, as of the last frame. */
+  toScreen: MutableRefObject<ToScreen | null>;
   /** The few of the opponent team watching, and where each stands (issue #113); empty for nobody. */
   spectators: readonly Spectator[];
   /** What the last throw achieved: the spectators applaud each new hit worth it. */
@@ -199,6 +204,7 @@ export function KubbScene(props: Props) {
           thrower={props.thrower}
           throwerOnScreen={props.throwerOnScreen}
           groundAt={props.groundAt}
+          toScreen={props.toScreen}
         />
         <ColumnGuides columns={props.columns} fromZ={props.world.throwLine} />
         <Spectators team={props.spectators} hit={props.hit} />
@@ -241,7 +247,8 @@ const Simulation = memo(function Simulation({
   thrower,
   throwerOnScreen: throwerOnScreenRef,
   groundAt: groundAtRef,
-}: Pick<Props, 'world' | 'view' | 'onSettled' | 'thrower' | 'throwerOnScreen' | 'groundAt'>) {
+  toScreen: toScreenRef,
+}: Pick<Props, 'world' | 'view' | 'onSettled' | 'thrower' | 'throwerOnScreen' | 'groundAt' | 'toScreen'>) {
   const objects = useRef<(Object3D | null)[]>([]);
   const batonObject = useRef<Object3D>(null);
   const flightDots = useRef<(Object3D | null)[]>([]);
@@ -334,6 +341,17 @@ const Simulation = memo(function Simulation({
     };
     return () => void (groundAtRef.current = null);
   }, [groundAtRef]);
+  useEffect(() => {
+    const v = new Vector3();
+    toScreenRef.current = (x, y, z) => {
+      if (!screen.current) return null;
+      const { camera, size } = screen.current;
+      v.set(x, y, z).project(camera);
+      if (v.z >= 1) return null;
+      return { x: ((v.x + 1) / 2) * size.width, y: ((1 - v.y) / 2) * size.height };
+    };
+    return () => void (toScreenRef.current = null);
+  }, [toScreenRef]);
 
   useFrame(({ camera, clock, size }, delta) => {
     const { preview, zoom, gripping, dragging, paused, placing, slipped, targets } = view();

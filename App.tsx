@@ -20,7 +20,8 @@ import { HitEffect, hitEffectMs } from './src/components/HitEffect';
 import { Lineup } from './src/components/Lineup';
 import { MatchRatings, ThrowerChip } from './src/components/MatchRatings';
 import { AdvantageBar, BatonIcons, InkastIcons, KubbIcons, kubbsIn } from './src/components/HudIcons';
-import { GroundAt, KubbScene, SceneView, Spectator, ThrowerOnScreen } from './src/components/KubbScene';
+import { GroundAt, KubbScene, SceneView, Spectator, ThrowerOnScreen, ToScreen } from './src/components/KubbScene';
+import { LessonCallouts } from './src/components/LessonCallouts';
 import { OnlineLobby } from './src/components/OnlineLobby';
 import { PitchControl } from './src/components/PitchControl';
 import { PraiseEffect } from './src/components/PraiseEffect';
@@ -297,6 +298,7 @@ function Game() {  const windowSize = useWindowDimensions();  const hudBox = hud
   // The scene writes where the thrower is on screen every frame; a press inside that box drags them.
   const throwerOnScreen = useRef<ThrowerOnScreen | null>(null);
   const groundAt = useRef<GroundAt | null>(null);
+  const toScreen = useRef<ToScreen | null>(null);
   /** A tap or drag on the court while placing: the spot under it, moved to the nearest spot the rules allow. */
   const pickSpot = (x: number, y: number) => {
     const spot = groundAt.current?.(x, y);
@@ -550,7 +552,8 @@ useEffect(() => {
   // Online, a throw coming to rest goes through the room: this device's own is judged and sent, the other's waits.
   const settle = useCallback(() => (onlineOn ? onlineGame.settled() : match.settle()), [match, onlineOn, onlineGame]);
   const kindShown = teams !== null && (phase === 'aiming' || phase === 'flying');
-  const hint = aimHint({ pitchOpen, inkast, advanced });
+  // The practice's inkast lesson says where in its own goal and a bubble (issue #314).
+  const hint = aimHint({ pitchOpen, inkast: inkast && !practice, advanced });
   const waiting = cpuHint({ cpuPlaces, cpuTurn, phase });
   // Praise is for the people playing (issue #235): the computer's own feats go by without a word.
   const praise = practice || (mode !== 'cpu' && mine === null) || turn !== (mine !== null ? other(mine) : CPU_TEAM) ? match.praise : null;
@@ -570,6 +573,7 @@ useEffect(() => {
         columns={columns}
         throwerOnScreen={throwerOnScreen}
         groundAt={groundAt}
+        toScreen={toScreen}
         spectators={spectators}
         hit={match.hit}
       />
@@ -613,6 +617,18 @@ useEffect(() => {
         />
       )}
 
+      {practice && lesson && progress?.kind === 'playing' && (
+        // The lesson's names over the things they name, and the move it is played with (issue #314).
+        <LessonCallouts
+          key={practice.step}
+          callouts={lesson.names}
+          gesture={lesson.gesture}
+          world={world}
+          toScreen={toScreen}
+          busy={() => gripping.current || pull.current !== null || standing}
+          height={windowSize.height}
+        />
+      )}
       {practice && lesson && progress ? (
         <PracticeGuide
           lesson={lesson}
@@ -620,7 +636,6 @@ useEffect(() => {
           total={LESSONS.length}
           next={LESSONS[practice.step + 1] ?? null}
           progress={progress}
-          tally={lesson.tally(match)}
           onRetry={() => practise(practice.step)}
           onNext={nextLesson}
           onClose={() => setPractice(null)}

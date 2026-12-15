@@ -1,23 +1,60 @@
 // The guided practice behind 「ルールを学ぶ」: short lessons played on a practice field with the real
 // physics and throwing, each set up on its own position and cleared by doing what it teaches.
 
-import { BATONS_PER_TURN, ThrowSpread } from './court';
+import { BATONS_PER_TURN, COURT, ThrowSpread } from './court';
+import type { KubbWorld } from './KubbWorld';
 import { Match, Position } from './Match';
 import type { Spot } from './rules';
 import { MatchState, OPENING_BATONS, newMatch, other, standingIn } from './rules';
 
+/**
+ * What a name points at (issue #314): a piece by its id, whatever is in the thrower's hand (`'held'`: the baton, or
+ * the kubb to throw in), or a spot on the ground.
+ */
+export type Anchor = string | Spot;
+
+/** A name said by a bubble over the thing it names, not by a sentence (issue #314). */
+export interface Callout {
+  name: string;
+  at: Anchor;
+}
+
+/**
+ * The move a lesson is played with, shown by a hand doing it until the first throw (issue #314): `pull` drags up to
+ * throw, `slide` drags the thrower along the line.
+ */
+export type Gesture = 'pull' | 'slide';
+
+/** How far above a piece's centre its bubble points, m: just over the top of a kubb, at the king's crown. */
+const ABOVE = 0.12;
+
+export type Point = { x: number; y: number; z: number };
+
+/**
+ * The point in the world `at` names, or null when there is nothing there to point at: a piece out of play waits under
+ * the grass.
+ */
+export function anchorPoint(world: Pick<KubbWorld, 'pieces' | 'projectile'>, at: Anchor): Point | null {
+  if (typeof at !== 'string') return { x: at.x, y: 0, z: at.z };
+  const body = at === 'held' ? world.projectile : world.pieces.find((p) => p.spec.id === at)?.body;
+  if (!body || body.position.y < 0) return null;
+  const { x, y, z } = body.position;
+  return { x, y: y + ABOVE, z };
+}
+
 export interface Lesson {
+  /** The lesson's name: said only as the one before it is cleared, 「次は「…」」. */
   title: string;
-  /** What the lesson teaches, in one or two short sentences (issues #125, #241). */
-  line: string;
-  /** What to do to clear it. */
+  /** What to do to clear it, in a few words: all the panel says (issue #314). */
   goal: string;
+  /** The things the lesson names, each by a bubble pointing at it. */
+  names: readonly Callout[];
+  /** The move the lesson is played with, shown by a hand; none for a move already learnt. */
+  gesture?: Gesture;
   /** The field the lesson starts on, always with team 0 (the player) to move. */
   position: () => Position;
   /** Whether the goal is reached, judged on the match as it stands. */
   reached: (match: Match) => boolean;
-  /** How far along the goal is: `done` of `of`, shown beside it. */
-  tally: (match: Match) => { done: number; of: number };
   /**
    * The share of the thrower's usual spread a baton strays by here (issue #241): the first lessons are made easy
    * to hit, so felling a kubb comes at once. Practice only; a match throws with the full spread.
@@ -53,49 +90,52 @@ export const NEAR_ROW: Readonly<Record<string, Spot>> = Object.fromEntries(
   ['b0', 'b1', 'b2', 'b3', 'b4'].map((id, i) => [id, { x: 0.6 + 0.2 * i, z: -0.6 }]),
 );
 
-const felled = (m: Match) => ({ done: Math.min(m.rules.down.length, 1), of: 1 });
-
 /** In the order they are played; each builds on the ones before. */
 export const LESSONS: readonly Lesson[] = [
   {
     // The first throw already fells something (issue #241): the targets stand close and in a tight row.
     title: 'Kubbってどんなゲーム？',
-    line: 'Kubbは相手のクッブ（薪）をカストピンナ（投げる棒）で倒すゲームです。画面を上へ引っ張って投げよう。',
-    goal: 'クッブを1本倒す',
-        position: () => ({ rules: practiceField(), moved: { b2: { x: 0, z: -0.6 } }, off: ['a0', 'a1', 'a2', 'a3', 'a4', 'b0', 'b1', 'b3', 'b4', 'king'] }),
+    goal: 'クッブを倒す',
+    names: [
+      { name: 'クッブ', at: 'b2' },
+      { name: 'カストピンナ', at: 'held' },
+    ],
+    gesture: 'pull',
+    position: () => ({ rules: practiceField(), moved: { b2: { x: 0, z: -0.6 } }, off: ['a0', 'a1', 'a2', 'a3', 'a4', 'b0', 'b1', 'b3', 'b4', 'king'] }),
     reached: (m) => m.rules.down.length > 0,
-    tally: felled,
     spread: 0.3,
     columns: false, courtless: true,
   },
   {
     title: '奥の列を狙おう',
-    line: '本番の距離です。投げる人をドラッグすると立ち位置を変えられます。',
-    goal: 'クッブを1本倒す',
+    goal: 'クッブを倒す',
+    names: [],
+    gesture: 'slide',
     position: opening,
     reached: (m) => m.rules.down.length > 0,
-    tally: felled,
     spread: 0.5,
     columns: true,
   },
   {
     title: 'インカスト',
-    line: '倒されたクッブを相手陣へ投げ入れる',
-    goal: '倒された2本を相手陣地に投げ入れる',
+    goal: '相手陣へ投げ入れる',
+    names: [{ name: '相手陣', at: { x: 0, z: -COURT.length / 4 } }],
     // Two of the player's kubbs were felled last turn: they wait to be thrown into the opponent half.
     position: () => {
       const felled = ['a0', 'a1'];
       return { rules: { ...withField(practiceField(), 1, felled), inkast: felled }, moved: {}, off: felled };
     },
     reached: (m) => m.rules.inkast.length === 0,
-    tally: (m) => ({ done: 2 - m.rules.inkast.length, of: 2 }),
     spread: 0.75,
     columns: true,
   },
   {
     title: 'フィールドクッブから倒す',
-    line: 'フィールドクッブが残る間、奥は数えない',
     goal: 'フィールドクッブを倒す',
+    names: [
+      { name: 'フィールドクッブ', at: 'a2' },
+      { name: 'ベースクッブ', at: 'b2' },
+    ],
     // One kubb the player threw in stands in the opponent half; one of theirs, left standing in the
     // player's half, moves the throwing line up.
     position: () => {
@@ -103,21 +143,19 @@ export const LESSONS: readonly Lesson[] = [
       return { rules, moved: { a2: { x: 1.2, z: -1.6 }, b4: { x: -1.2, z: 2 } }, off: [] };
     },
     reached: (m) => fieldTargets(m).length === 0,
-    tally: (m) => ({ done: 1 - fieldTargets(m).length, of: 1 }),
     spread: 0.75,
     columns: true,
   },
   {
     title: 'キングを倒して勝つ',
-    line: '全部倒したらキング。先に倒すと反則負け',
     goal: 'キングを倒す',
+    names: [{ name: 'キング', at: 'king' }],
     // Every kubb in the opponent half is down already.
     position: () => {
       const cleared = ['b0', 'b1', 'b2', 'b3', 'b4'];
       return { rules: { ...practiceField(), down: cleared }, moved: {}, off: cleared };
     },
     reached: (m) => m.rules.winner?.team === 0 && m.rules.winner.by === 'king',
-    tally: (m) => ({ done: m.rules.winner?.team === 0 && m.rules.winner.by === 'king' ? 1 : 0, of: 1 }),
     spread: 0.75,
     columns: true,
   },

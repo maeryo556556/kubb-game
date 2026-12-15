@@ -5,7 +5,7 @@ import { BATONS_PER_TURN, INITIAL_AIM, PLAYER_BASELINE_Z, PLAYER_SPREAD } from '
 import { planThrow } from '../cpu';
 import { Match } from '../Match';
 import { countIn } from '../rules';
-import { LESSONS, Lesson, lessonSpread, practiceMatch, progress } from '../tutorial';
+import { LESSONS, Lesson, anchorPoint, lessonSpread, practiceMatch, progress } from '../tutorial';
 import { runToRest, seeded } from './headless';
 
 const lesson = (title: string): Lesson => {
@@ -40,10 +40,11 @@ describe('each lesson', () => {
 });
 
 describe('the first lessons are easy (issue #241)', () => {
-  test('each teaches in one or two short sentences', () => {
+  test('each says only its goal, in a few words with no sentence (issue #314)', () => {
     for (const l of LESSONS) {
-      expect(l.line.split('。').filter(Boolean).length).toBeLessThanOrEqual(2);
-      expect(l.line.length).toBeLessThanOrEqual(l.courtless ? 56 : 40);
+      expect(l.goal.length).toBeLessThanOrEqual(12);
+      expect(l.goal).not.toMatch(/[。、（）]/);
+      expect(Object.keys(l)).not.toContain('line');
     }
   });
 
@@ -56,7 +57,7 @@ describe('the first lessons are easy (issue #241)', () => {
       expect(at.z).toBeGreaterThan(-1);
       expect(Math.hypot(at.x, at.z)).toBeGreaterThan(0.5);
     }
-    expect(l.columns).toBe(false); expect(l.courtless).toBe(true); expect(l.line).toContain('カストピンナ（投げる棒）'); expect(l.position().off).toHaveLength(10);
+    expect(l.columns).toBe(false); expect(l.courtless).toBe(true); expect(l.position().off).toHaveLength(10);
   });
 
   test('the first two lessons throw with less spread, and none with more than a match', () => {
@@ -123,11 +124,9 @@ describe('judging', () => {
     const m = start(l);
     throwWith(m);
     expect(progress(l, m)).toEqual({ kind: 'playing' });
-    expect(l.tally(m)).toEqual({ done: 0, of: 1 });
     m.nextThrow();
     throwWith(m, () => tip(m, 'b2'));
     expect(progress(l, m)).toEqual({ kind: 'cleared' });
-    expect(l.tally(m)).toEqual({ done: 1, of: 1 });
   });
 
   test('felling the king with kubbs standing fails even a lesson whose goal it reached', () => {
@@ -152,7 +151,6 @@ describe('judging', () => {
     expect(m.rules.inkast).toEqual([]);
     expect(countIn(m.rules, 1)).toEqual({ base: 5, field: 2 });
     expect(progress(l, m)).toEqual({ kind: 'cleared' });
-    expect(l.tally(m)).toEqual({ done: 2, of: 2 });
   });
 
   test('インカスト: a kubb thrown out is thrown again, however often, and the lesson goes on (issue #313)', () => {
@@ -205,7 +203,6 @@ describe('judging', () => {
     throwWith(m, () => tip(m, 'king'));
     expect(m.rules.winner).toEqual({ team: 0, by: 'king' });
     expect(progress(l, m)).toEqual({ kind: 'cleared' });
-    expect(l.tally(m)).toEqual({ done: 1, of: 1 });
   });
 
   test('loading a lesson again starts it over', () => {
@@ -238,3 +235,43 @@ test.each(LESSONS.map((l) => [l.title, l] as const))('%s can be cleared on the r
   }
   throw new Error(`${l.title} not cleared in 5 tries`);
 }, 60_000);
+
+describe('names are pointed at, not explained (issue #314)', () => {
+  const named = LESSONS.flatMap((l) => l.names.map((c) => c.name));
+
+  test('the things a player must know by name are each named by a bubble', () => {
+    for (const name of ['クッブ', 'カストピンナ', 'フィールドクッブ', 'ベースクッブ', 'キング']) expect(named).toContain(name);
+  });
+
+  test.each(LESSONS.map((l) => [l.title, l] as const))('%s: each name points at something on the field', (_, l) => {
+    const m = start(l);
+    for (const c of l.names) {
+      const at = anchorPoint(m.world, c.at);
+      expect(at).not.toBeNull();
+      expect(at!.y).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  test('a name points at what it names: the kubb, the baton in hand, the king', () => {
+    const first = start(LESSONS[0]);
+    const kubb = anchorPoint(first.world, 'b2')!;
+    expect({ x: kubb.x, z: kubb.z }).toEqual(first.world.positionOf('b2'));
+    const held = anchorPoint(first.world, 'held')!;
+    expect(held.x).toBeCloseTo(first.world.baton.position.x);
+    expect(held.z).toBeCloseTo(first.world.baton.position.z);
+    const last = start(lesson('キングを倒して勝つ'));
+    const king = anchorPoint(last.world, 'king')!;
+    expect({ x: king.x, z: king.z }).toEqual(last.world.positionOf('king'));
+  });
+
+  test('a piece out of play is not pointed at', () => {
+    const m = start(LESSONS[0]);
+    expect(anchorPoint(m.world, 'king')).toBeNull();
+  });
+
+  test('the first lessons show the move they are played with; the rest leave it to the player', () => {
+    expect(LESSONS[0].gesture).toBe('pull');
+    expect(LESSONS[1].gesture).toBe('slide');
+    for (const l of LESSONS.slice(2)) expect(l.gesture).toBeUndefined();
+  });
+});
