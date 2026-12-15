@@ -16,11 +16,10 @@ import {
   getFirestore,
   onSnapshot,
   runTransaction,
-  updateDoc,
 } from 'firebase/firestore';
 
 import { EMULATOR_HOST, FIREBASE_SETUP } from './config';
-import { JoinVerdict, Room, Seat, abandoned, joinVerdict, newRoom, parseRoom, withGuest } from './room';
+import { JoinVerdict, Room, SEATS, Seat, abandoned, joinVerdict, newRoom, parseRoom, withGuest } from './room';
 import { RoomCode, claimRoomCode } from './roomCode';
 
 interface Services {
@@ -139,9 +138,36 @@ export function watchRoom(code: RoomCode, onRoom: (room: Room | null) => void, o
   return onSnapshot(roomRef(db, code), (snap) => onRoom(fromDocument(snap.data())), onError);
 }
 
+/**
+ * Applies `change` to the room as it is on the server, in a transaction, so a write made from a stale room (the other
+ * player's write, a heartbeat) is retried from the fresh one. Resolves with the room after, or null if `change`
+ * refused it or the room is gone.
+ */
+export async function changeRoom(code: RoomCode, change: (room: Room) => Room | null): Promise<Room | null> {
+  const { db } = firebase();
+  return runTransaction(db, async (tx) => {
+    const ref = roomRef(db, code);
+    const room = fromDocument((await tx.get(ref)).data());
+    const next = room && change(room);
+    if (!room || !next) return null;
+    const fields: DocumentData = {
+      status: next.status,
+      teams: next.teams,
+      ready: next.ready,
+      turn: next.turn,
+      version: next.version,
+    };
+    // Each side's own heartbeat only: the other half is not this side's to write, even unchanged.
+    for (const seat of SEATS) {
+      const seen = next.lastSeen[seat];
+      if (seen !== room.lastSeen[seat]) fields[`lastSeen.${seat}`] = seen === null ? null : Timestamp.fromMillis(seen);
+    }
+    tx.update(ref, fields);
+    return next;
+  });
+}
+
 /** Closes the room for both players. */
 export async function leaveRoom(room: Room): Promise<void> {
-  const { db } = firebase();
-  const left = abandoned(room);
-  await updateDoc(roomRef(db, room.code), { status: left.status, turn: left.turn, version: left.version });
+  await changeRoom(room.code, (r) => (r.status === 'abandoned' ? null : abandoned(r)));
 }

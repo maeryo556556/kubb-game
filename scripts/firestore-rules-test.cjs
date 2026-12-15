@@ -116,20 +116,89 @@ async function main() {
     await assertFails(updateDoc(room(as('third')), { guestUid: 'third', version: 2 }));
     await assertSucceeds(getDoc(room(as('guest'))));
   });
+  const A = ['papa', 'mama', 'kid', 'viking', 'lumberjack', 'robot'];
+  const B = ['witch', 'chef', 'rabbit', 'slugger', 'angel', 'macho'];
+  const picking = { status: 'teamSelect', guestUid: 'guest' };
+  const picked = { ...picking, teams: { host: A, guest: B } };
+
   test('each side writes its own squad and ready flag only', async () => {
-    await seed({ status: 'teamSelect', guestUid: 'guest' });
-    await assertSucceeds(updateDoc(room(as('guest')), { 'teams.guest': ['a'], 'ready.guest': true, version: 2 }));
-    await assertFails(updateDoc(room(as('guest')), { 'teams.host': ['a'], version: 3 }));
-    await assertFails(updateDoc(room(as('host')), { 'ready.guest': false, version: 3 }));
+    await seed(picking);
+    await assertSucceeds(updateDoc(room(as('guest')), { 'teams.guest': B, version: 2 }));
+    await assertSucceeds(updateDoc(room(as('guest')), { 'ready.guest': true, version: 3 }));
+    await assertFails(updateDoc(room(as('guest')), { 'teams.host': A, version: 4 }));
+    await assertFails(updateDoc(room(as('host')), { 'ready.guest': false, version: 4 }));
   });
-  test('the host starts once both are ready, the guest cannot', async () => {
-    await seed({ status: 'teamSelect', guestUid: 'guest', ready: { host: true, guest: true } });
-    await assertFails(updateDoc(room(as('guest')), { status: 'playing', turn: 'host', version: 2 }));
-    await assertSucceeds(updateDoc(room(as('host')), { status: 'playing', turn: 'host', version: 2 }));
+  test('a squad is six of the roster, none twice', async () => {
+    await seed(picking);
+    const db = as('host');
+    await assertFails(updateDoc(room(db), { 'teams.host': A.slice(0, 5), version: 2 }));
+    await assertFails(updateDoc(room(db), { 'teams.host': [...A, 'ninja'], version: 2 }));
+    await assertFails(updateDoc(room(db), { 'teams.host': [...A.slice(0, 5), 'papa'], version: 2 }));
+    await assertFails(updateDoc(room(db), { 'teams.host': [...A.slice(0, 5), 'ghost'], version: 2 }));
+    await assertFails(updateDoc(room(db), { 'teams.host': 'papa', version: 2 }));
+    await assertSucceeds(updateDoc(room(db), { 'teams.host': A, version: 2 }));
+    // The other side may field the same characters.
+    await assertSucceeds(updateDoc(room(as('guest')), { 'teams.guest': A, version: 3 }));
   });
-  test('the host cannot start before both are ready', async () => {
-    await seed({ status: 'teamSelect', guestUid: 'guest', ready: { host: true, guest: false } });
+  test('no ready without a squad', async () => {
+    await seed(picking);
+    await assertFails(updateDoc(room(as('host')), { 'ready.host': true, version: 2 }));
+    await assertFails(updateDoc(room(as('host')), { 'ready.host': 'yes', 'teams.host': A, version: 2 }));
+  });
+  test('changing a squad clears ready', async () => {
+    await seed({ ...picked, ready: { host: true, guest: false } });
+    const db = as('host');
+    await assertFails(updateDoc(room(db), { 'teams.host': B, version: 2 }));
+    await assertFails(updateDoc(room(db), { 'teams.host': null, version: 2 }));
+    await assertSucceeds(updateDoc(room(db), { 'teams.host': null, 'ready.host': false, version: 2 }));
+    await assertSucceeds(updateDoc(room(db), { 'teams.host': B, version: 3 }));
+  });
+  test('the second ready starts the match in the same write, whoever it is', async () => {
+    for (const [first, second] of [['host', 'guest'], ['guest', 'host']]) {
+      await seed({ ...picked, ready: { host: first === 'host', guest: first === 'guest' } });
+      await assertSucceeds(updateDoc(room(as(second)), { [`ready.${second}`]: true, status: 'playing', turn: 'host', version: 2 }));
+    }
+  });
+  test('either side starts once both are ready', async () => {
+    for (const who of ['host', 'guest']) {
+      await seed({ ...picked, ready: { host: true, guest: true } });
+      await assertSucceeds(updateDoc(room(as(who)), { status: 'playing', turn: 'host', version: 2 }));
+    }
+  });
+  test('no start before both are ready', async () => {
+    await seed({ ...picked, ready: { host: true, guest: false } });
     await assertFails(updateDoc(room(as('host')), { status: 'playing', turn: 'host', version: 2 }));
+    await assertFails(updateDoc(room(as('guest')), { status: 'playing', turn: 'host', version: 2 }));
+    // Nor by readying the other side for it.
+    await assertFails(updateDoc(room(as('host')), { 'ready.guest': true, status: 'playing', turn: 'host', version: 2 }));
+  });
+  test('no start without both squads', async () => {
+    await seed({ ...picking, teams: { host: A, guest: null }, ready: { host: true, guest: true } });
+    await assertFails(updateDoc(room(as('host')), { status: 'playing', turn: 'host', version: 2 }));
+  });
+  test('the start keeps the squads and lets the first seat throw', async () => {
+    await seed({ ...picked, ready: { host: true, guest: true } });
+    await assertFails(updateDoc(room(as('host')), { status: 'playing', turn: 'guest', version: 2 }));
+    await assertFails(updateDoc(room(as('host')), { status: 'playing', turn: 'host', 'teams.host': B, version: 2 }));
+    await assertFails(updateDoc(room(as('host')), { status: 'playing', turn: 'host', first: 'guest', version: 2 }));
+    await assertFails(updateDoc(room(as('third')), { status: 'playing', turn: 'host', version: 2 }));
+  });
+  test('squads and ready are locked once the match is under way', async () => {
+    await seed({ ...picked, ...playing, ready: { host: true, guest: true } });
+    await assertFails(updateDoc(room(as('host')), { 'teams.host': B, 'ready.host': false, version: 6 }));
+    await assertFails(updateDoc(room(as('guest')), { 'ready.guest': false, version: 6 }));
+  });
+  test('each side beats its own heartbeat only', async () => {
+    await seed({ ...picked, ready: { host: true, guest: false } });
+    await assertSucceeds(updateDoc(room(as('host')), { 'lastSeen.host': Timestamp.now(), version: 2 }));
+    await assertFails(updateDoc(room(as('host')), { 'lastSeen.guest': Timestamp.now(), version: 3 }));
+    await assertFails(updateDoc(room(as('host')), { 'lastSeen.host': Timestamp.now(), version: 2 }));
+  });
+  test('a closed room takes no squad, ready or heartbeat', async () => {
+    await seed({ ...picked, status: 'abandoned' });
+    await assertFails(updateDoc(room(as('host')), { 'teams.host': B, version: 2 }));
+    await assertFails(updateDoc(room(as('guest')), { 'ready.guest': true, version: 2 }));
+    await assertFails(updateDoc(room(as('guest')), { 'lastSeen.guest': Timestamp.now(), version: 2 }));
   });
   test('the side to act writes a move and the board together', async () => {
     await seed(playing);
