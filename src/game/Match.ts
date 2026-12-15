@@ -1,5 +1,5 @@
 import { Aim, PLAYER_BASELINE_Z, Team, ThrowSpread, slipAim, throwDistance } from './court';
-import { KubbWorld, Spot } from './KubbWorld';
+import { KubbWorld, Spot, WorldSnapshot } from './KubbWorld';
 import { Pebble, scatterPebbles } from './pebbles';
 import { Praise, inkastPraise, kingDodged } from './praise';
 import {
@@ -28,6 +28,33 @@ import { STANDARD_STATS, Stats, inkastSpecialist, luckChance, slipChance, throwS
  * turnOver: the last baton came to rest. over: the king fell.
  */
 export type Phase = 'aiming' | 'flying' | 'placing' | 'settled' | 'turnOver' | 'over';
+
+/** The phases a match rests in between throws: anything but a throw in the air. */
+export type RestPhase = Exclude<Phase, 'flying'>;
+
+/** How a throw actually left the hand: the aim the physics was given, after the spread and any slip. */
+export interface Release {
+  aim: Aim;
+  slipped: boolean;
+}
+
+/**
+ * A match at rest between throws, enough to carry it on elsewhere exactly as it stands (online play, issue #283): the
+ * rules, where play is, what the last throw achieved, and the field. `Match.restore` sets a match up from it.
+ */
+export interface MatchSnapshot {
+  rules: MatchState;
+  phase: RestPhase;
+  inkastTry: 1 | 2;
+  inkastPlacements: number;
+  inkastCount: number;
+  inkastMissed: boolean;
+  hit: Hit | null;
+  notice: string | null;
+  praise: Praise | null;
+  slipped: boolean;
+  world: WorldSnapshot;
+}
 
 /** A position to start play from instead of the opening one, as the guided practice sets them. */
 export interface Position {
@@ -64,6 +91,8 @@ export class Match {
   praiseNo = 0;
   /** Bumped on every change, for useSyncExternalStore. */
   version = 0;
+  /** How the throw in the air, or the last one, left the hand; null before the first. */
+  released: Release | null = null;
 
 
   /** How many kubbs the team to move had to throw in at the start of its turn, and whether any of them went out. */
@@ -167,11 +196,26 @@ export class Match {
    */
   throw(aim: Aim): void {
     if (this.phase !== 'aiming') return;
+    const slipped = this.throwing === 'baton' && this.teams !== null && this.slipRandom() < slipChance(this.throwerStats);
+    this.release({ aim: slipped ? slipAim(aim, this.world.throwLine, this.king, this.slipRandom) : aim, slipped });
+  }
+
+  /**
+   * Throws again a throw made on another device (online play, issue #283) as it `released` there, slip and all, with no
+   * chance of its own. The match must stand as it did there before that throw.
+   */
+  replay(released: Release): void {
+    if (this.phase !== 'aiming') return;
+    this.release(released);
+  }
+
+  private release(released: Release): void {
+    const { aim } = released;
     this.hit = null;
     this.notice = null;
     this.praise = null;
-    this.slipped = this.throwing === 'baton' && this.teams !== null && this.slipRandom() < slipChance(this.throwerStats);
-    if (this.slipped) aim = slipAim(aim, this.world.throwLine, this.king, this.slipRandom);
+    this.slipped = released.slipped;
+    this.released = released;
     if (this.throwing === 'inkast') {
       this.world.throwKubb(aim);
     } else {
@@ -222,6 +266,49 @@ export class Match {
     this.slipped = false;
     this.startInkast();
     this.startThrowing();
+    // The turn limit decides the match as the last turn ends: nothing is left to throw.
+    if (this.rules.winner) this.phase = 'over';
+    this.changed();
+  }
+
+  /** The match as it rests now; null while a throw is in the air. */
+  snapshot(): MatchSnapshot | null {
+    if (this.phase === 'flying') return null;
+    return {
+      rules: this.rules,
+      phase: this.phase,
+      inkastTry: this.inkastTry,
+      inkastPlacements: this.inkastPlacements,
+      inkastCount: this.inkastCount,
+      inkastMissed: this.inkastMissed,
+      hit: this.hit,
+      notice: this.notice,
+      praise: this.praise,
+      slipped: this.slipped,
+      world: this.world.snapshot(),
+    };
+  }
+
+  /**
+   * Sets the match up exactly as `snap` has it, whatever it was doing: a throw in the air is dropped where it is. What
+   * the last throw achieved shows again, as it did where the snapshot was taken.
+   */
+  restore(snap: MatchSnapshot): void {
+    this.world.restore(snap.world);
+    this.rules = snap.rules;
+    this.inkastPlacements = snap.inkastPlacements;
+    this.inkastCount = snap.inkastCount;
+    this.inkastMissed = snap.inkastMissed;
+    this.hit = snap.hit;
+    this.notice = snap.notice;
+    this.praiseWith(snap.praise);
+    this.slipped = snap.slipped;
+    this.phase = snap.phase;
+    this.inkastTry = snap.inkastTry;
+    if (snap.phase === 'aiming') {
+      this.startThrowing();
+      this.inkastTry = snap.inkastTry;
+    }
     this.changed();
   }
 
