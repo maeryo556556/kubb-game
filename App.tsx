@@ -37,6 +37,7 @@ import { Pressable } from './src/components/TapPressable';
 import { THROW_KIND_BANNER_HEIGHT, ThrowKindBanner } from './src/components/ThrowKindBanner';
 import { TurnBanner } from './src/components/TurnBanner';
 import { TurnHeader } from './src/components/TurnHeader';
+import { menuLeavesMatch } from './src/game/menu';
 import { resultReason } from './src/game/resultReason';
 import { loadModels } from './src/components/thrower/loadModels';
 import { kubbsToFell, leader } from './src/game/advantage';
@@ -432,12 +433,11 @@ function Game() {  const windowSize = useWindowDimensions();  const hudBox = hud
     game.restart();
     if (cast) review(cast);
   };
-  /** A match was played to its end: the menu over it is the title menu, so a new backdrop is drawn for it. */
-  const finished = !practice && cast !== null && phase === 'over';
-  const toMenu = useCallback(() => {
-    if (finished) setBackdrop(randomStage());
-    setMenuOpen(true);
-  }, [finished]);
+  /** ☰ and メニュー: a finished match is cleared (and an online room left) for the title menu, so nothing of it is left behind. */
+  const toMenu = () => {
+    if (menuLeavesMatch(phase, !practice && cast !== null)) abandon();
+    else setMenuOpen(true);
+  };
   const openSettings = useCallback(() => setSettingsOpen(true), []);
   /** Throws the match away and goes back to the title menu, as it was before any mode was chosen. Online, leaves the room. */
   const abandon = () => {
