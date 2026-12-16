@@ -242,6 +242,13 @@ function Game() {  const windowSize = useWindowDimensions();  const hudBox = hud
    */
   const [placement, setPlacement] = useState<{ at: Spot; clamped: boolean } | null>(null);
 
+  /**
+   * A match, or the practice, is on screen: what is drawn over the court belongs to it. A match kept for ▶ (issue #332)
+   * stays as it was under the title menu, settled or between turns, and none of it may show there (issue #341).
+   */
+  const matchShown = teams !== null;
+  /** The match on screen takes input: its buttons are shown, and only then (issue #341). */
+  const controlsShown = matchShown && !paused;
   const canThrow =
     teams !== null && !paused && phase === 'aiming' && !cpuTurn && !othersMove && (progress === null || progress.kind === 'playing');
   /** A match was started and has not been won yet: the menu offers to go back to it. */
@@ -635,10 +642,10 @@ useEffect(() => {
         <PullToThrow onPull={(p) => void (pull.current = p)} onRelease={throwWith} grab={grabThrower} onGrip={grip} />
       )}
       {canPlace && <PlaceOnCourt onPick={pickSpot} />}
-      {match.hit && <HitEffect key={version} hit={match.hit} />}
-      {praise && <PraiseEffect key={match.praiseNo} praise={praise} />}
-      {king && <View pointerEvents="none" style={styles.kingFrame} />}
-{king && (
+      {matchShown && match.hit && <HitEffect key={version} hit={match.hit} />}
+      {matchShown && praise && <PraiseEffect key={match.praiseNo} praise={praise} />}
+      {matchShown && king && <View pointerEvents="none" style={styles.kingFrame} />}
+{matchShown && king && (
   <TurnBanner
     key={'king-' + rules.turnNumber + '-' + turn}
     title="👑 キングを狙え！"
@@ -771,6 +778,7 @@ useEffect(() => {
           <ThrowKindBanner kind={match.throwing} />
         </View>
       )}
+      {controlsShown && (
       <View style={[styles.bottom, kindShown && styles.aboveKind]} pointerEvents="box-none">
         {match.notice && <Text style={[styles.hint, styles.notice]}>{match.notice}</Text>}
         {canThrow && hint !== null && <Text style={styles.hint}>{hint}</Text>}
@@ -825,6 +833,7 @@ useEffect(() => {
           </>
         )}
       </View>
+      )}
 
       {result && (
         <View style={styles.resultLayer}>

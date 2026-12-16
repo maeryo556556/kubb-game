@@ -44,8 +44,11 @@ const PANEL_HEIGHT = 132;
 const MODEL_WIDTH = 92;
 /** The gap between the card's items, and so between the faces and the ratings card under them. */
 const CARD_GAP = 8;
-/** Height of everything on the screen but the faces (margins, title, slots, ratings, buttons, gaps), measured on web. */
-const CHROME_HEIGHT = 410;
+/**
+ * Height of everything on the screen but the faces (margins, title, the favorite and ranking buttons' row, slots,
+ * ratings, buttons, gaps), measured on web.
+ */
+const CHROME_HEIGHT = 448;
 /** How far a slot moves before it is being dragged rather than tapped, pixels. */
 const TAP_SLOP = 6;
 /** The canvas zoom is set from the face icon width, as it was when the icons were 3D heads. */
@@ -145,10 +148,15 @@ export function CharacterSelect({ team, teamName, teamColor, initial, onDone, on
         <Text style={{ color }}>{teamName[team]}</Text>のチーム
       </Text>
       <Text style={styles.sub}>インカスト担当：精度最高のメンバー</Text>
-      <Pressable onPress={() => setRanking(true)} style={styles.rankingButton}>
-        <Text style={styles.rankingButtonText}>性能ランキングを見る</Text>
-      </Pressable>
-      <FavoriteButtons {...favoriteState} onSave={keepFavorite} onRecall={recallFavorite} />
+      {/* A row of its own under the title, so no button ever lies over it, however narrow the screen (issue #342). */}
+      <View style={[styles.tools, { width: layout.width }]} testID="team-tools">
+        <FavoriteButtons {...favoriteState} onSave={keepFavorite} onRecall={recallFavorite} />
+        <Pressable onPress={() => setRanking(true)} style={styles.rankingButton} accessibilityRole="button">
+          <Text style={styles.rankingButtonText} numberOfLines={1}>
+            性能ランキングを見る
+          </Text>
+        </Pressable>
+      </View>
       <StatRanking visible={ranking} onClose={() => setRanking(false)} />
       <Slots
         squad={squad}
@@ -485,7 +493,8 @@ const styles = StyleSheet.create({
   },
   title: { color: '#fff', fontSize: 20 },
   sub: { color: '#fff', fontSize: 11, textAlign: 'center' },
-  rankingButton: { position: 'absolute', top: 10, right: 12, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(255,255,255,0.4)', paddingHorizontal: 10, paddingVertical: 5 },
+  tools: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
+  rankingButton: { borderRadius: 999, borderWidth: 1, borderColor: 'rgba(255,255,255,0.4)', paddingHorizontal: 10, paddingVertical: 5 },
   rankingButtonText: { color: '#fff', fontSize: 12 },
   slots: { flexDirection: 'row', gap: SLOT_GAP },
   slot: {
