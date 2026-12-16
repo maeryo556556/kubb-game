@@ -39,7 +39,6 @@ jest.mock('react-native-svg', () => {
 jest.mock('@react-three/fiber/native', () => ({ Canvas: () => null, useFrame: () => {}, useThree: () => ({}) }));
 jest.mock('expo-font', () => ({ useFonts: () => [true, null] }));
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
-jest.mock('expo-clipboard', () => ({ setStringAsync: async () => true }));
 jest.mock('../../components/stagePictures', () => ({
   STAGE_PICTURES: new Proxy({}, { get: () => ({ uri: 'stage.png' }) }),
   loadStagePictures: async () => {},

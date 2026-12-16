@@ -5,9 +5,6 @@
 export const ROOM_CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 export const ROOM_CODE_LENGTH = 6;
 
-/** The query parameter a share URL carries the code in: `…/kubb-game/?room=ABC234`. */
-export const ROOM_QUERY_KEY = 'room';
-
 declare const roomCodeBrand: unique symbol;
 /** A string that passed `parseRoomCode`. */
 export type RoomCode = string & { readonly [roomCodeBrand]: true };
@@ -27,25 +24,6 @@ export function parseRoomCode(input: string): RoomCode | null {
   if (code.length !== ROOM_CODE_LENGTH) return null;
   for (const c of code) if (!ROOM_CODE_ALPHABET.includes(c)) return null;
   return code as RoomCode;
-}
-
-/** The URL to share: `base` (the game's own address) with the code in its query. */
-export function roomShareUrl(base: string, code: RoomCode): string {
-  const url = new URL(base);
-  url.hash = '';
-  url.searchParams.set(ROOM_QUERY_KEY, code);
-  return url.toString();
-}
-
-/** The code a share URL carries, or null if `url` has none or is not a URL. */
-export function roomCodeFromUrl(url: string | null | undefined): RoomCode | null {
-  if (!url) return null;
-  try {
-    const value = new URL(url).searchParams.get(ROOM_QUERY_KEY);
-    return value === null ? null : parseRoomCode(value);
-  } catch {
-    return null;
-  }
 }
 
 /** How many fresh codes `claimRoomCode` tries before it gives up. */

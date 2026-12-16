@@ -1,11 +1,10 @@
-// An online room once entered (issue #283): waiting for the guest with the code to share, then team select (stage 2).
+// An online room once entered (issue #283): waiting for the guest with the code to tell (a code only, no share URL: issue #345), then team select (stage 2).
 // Each player picks their own squad in the game's own team select; the room shows both sides as the other picks,
 // and the second ready starts the match. The room on the server is the truth: every change is a transaction on it
 // (changeRoom), and this screen only draws the room it is given.
 
-import * as Clipboard from 'expo-clipboard';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Share, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { Text } from './AppText';
 import { CharacterIcon } from './CharacterIcon';
@@ -13,7 +12,6 @@ import { CharacterSelect } from './CharacterSelect';
 import {
   AwayIcon,
   CheckIcon,
-  CopyIcon,
   DIM_BUTTON,
   FlagIcon,
   Header,
@@ -24,13 +22,11 @@ import {
   PlayIcon,
   SEAT_COLOR,
   SeatIcon,
-  ShareIcon,
   online,
   parts,
 } from './OnlineParts';
 import { CHARACTERS, SQUAD_SIZE, Squad } from '../game/characters';
 import { Team } from '../game/rules';
-import { shareUrlFor } from '../online/link';
 import { HEARTBEAT_MS, SeenTrack, isAway } from '../online/presence';
 import { Room, Seat, otherSeat, teamOfSeat } from '../online/room';
 import { SideState, parseSquad, sideState, started, withHeartbeat, withReady, withSquad } from '../online/teamSelect';
@@ -167,22 +163,6 @@ function useNow(): number {
 }
 
 function Waiting({ room, seat }: { room: Room; seat: Seat }) {
-  const url = shareUrlFor(room.code);
-  const [copied, setCopied] = useState(false);
-
-  async function copy() {
-    await Clipboard.setStringAsync(url);
-    setCopied(true);
-  }
-  async function share() {
-    try {
-      await Share.share({ message: url, url });
-    } catch {
-      // No share sheet (a desktop browser): copy instead.
-      await copy();
-    }
-  }
-
   return (
     <View style={parts.section}>
       <View style={styles.codeRow} accessibilityLabel={`部屋番号 ${room.code}`}>
@@ -192,17 +172,6 @@ function Waiting({ room, seat }: { room: Room; seat: Seat }) {
           </Text>
         ))}
       </View>
-      <View style={parts.row}>
-        <IconButton label={copied ? 'コピー済み' : 'コピー'} color={DIM_BUTTON} onPress={() => void copy()}>
-          {copied ? <CheckIcon /> : <CopyIcon />}
-        </IconButton>
-        <IconButton label="共有" color={DIM_BUTTON} onPress={() => void share()}>
-          <ShareIcon />
-        </IconButton>
-      </View>
-      <Text style={styles.url} numberOfLines={1} selectable>
-        {url}
-      </Text>
       <View style={styles.seats}>
         <SeatIcon color={SEAT_COLOR.host} filled you={seat === 'host'} />
         <Text style={styles.vs}>対</Text>
@@ -325,7 +294,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   code: { color: 'rgba(255,255,255,0.6)', fontSize: 13, letterSpacing: 3 },
-  url: { color: 'rgba(255,255,255,0.6)', fontSize: 11, alignSelf: 'stretch', textAlign: 'center' },
   seats: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   vs: { color: 'rgba(255,255,255,0.7)', fontSize: 16 },
   side: { alignSelf: 'stretch', borderRadius: 12, borderWidth: 2, padding: 8, gap: 8, backgroundColor: 'rgba(255,255,255,0.05)' },

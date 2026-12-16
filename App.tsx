@@ -64,7 +64,6 @@ import { DEFAULT_STAGE, GROUNDS, STAGES, StageId, randomStage } from './src/game
 import { quickPlaySquads } from './src/game/quickPlay';
 import { LESSONS, NEXT_MS, RETRY_MS, progress as judge, lessonSpread, practiceMatch } from './src/game/tutorial';
 import { kingCue, turnStart } from './src/game/turnStart';
-import { launchRoomCode, showRoomInAddress } from './src/online/link';
 import { OnlineGame } from './src/online/OnlineGame';
 import { openingOf, squadsOf } from './src/online/play';
 import { Room, Seat } from './src/online/room';
@@ -164,12 +163,12 @@ function Game() {  const windowSize = useWindowDimensions();  const hudBox = hud
    */
   const [menuOpen, setMenuOpen] = useState(true);
   /**
-   * The room the online lobby enters as it opens (issue #283): the one in the page's address (a share URL, or a reload
-   * in a room), or the room of a match handed back to its team select (a rematch) or to be entered again.
+   * The room the online lobby enters as it opens (issue #283): the room of a match handed back to its team select (a
+   * rematch) or to be entered again. Rooms are joined by their code only (issue #345): the page's address plays no part.
    */
-  const [roomToOpen, setRoomToOpen] = useState<RoomCode | null>(launchRoomCode);
+  const [roomToOpen, setRoomToOpen] = useState<RoomCode | null>(null);
   /** Whether the online lobby is over the title menu (issue #283). */
-  const [online, setOnline] = useState(roomToOpen !== null);
+  const [online, setOnline] = useState(false);
   /** Whether the settings opened by the ⚙ button are over everything else (issue #126). */
   const [settingsOpen, setSettingsOpen] = useState(false);
   const lesson = practice && LESSONS[practice.step];
@@ -479,7 +478,6 @@ function Game() {  const windowSize = useWindowDimensions();  const hudBox = hud
     if (onlineGame) {
       const { room } = onlineGame;
       onlineGame.stop();
-      showRoomInAddress(null);
       void loadOnline()
         .then(({ leaveRoom }) => leaveRoom(room))
         .catch(() => undefined);

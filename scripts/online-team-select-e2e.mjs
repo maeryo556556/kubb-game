@@ -1,5 +1,5 @@
 // Online team select end to end (issue #283, stage 2): two browsers against the Auth + Firestore emulators. The host
-// makes a room, the guest joins by its share URL, both pick squads (one edits and backs out, one takes ready back),
+// makes a room, the guest joins by typing its code (issue #345: no share URL), both pick squads (one edits and backs out, one takes ready back),
 // both go ready and the match starts on both (what follows in the match: scripts/online-match-web-e2e.mjs). Not part
 // of `npm test`.
 //
@@ -48,9 +48,12 @@ await host.getByLabel('部屋を作る').click();
 const code = (await host.getByLabel(/^部屋番号 [A-Z0-9]{6}$/).getAttribute('aria-label')).slice(-6);
 step(`host made room ${code}`);
 
-await guest.goto(`${BASE}?room=${code}`);
+await guest.goto(BASE);
+await guest.getByText('オンライン対戦', { exact: true }).click();
+await guest.getByLabel('部屋番号', { exact: true }).fill(code);
+await guest.getByLabel('参加', { exact: true }).click();
 await state(guest, 'me', 'picking'); await state(guest, 'them', 'picking'); await state(host, 'them', 'picking');
-step('guest joined by URL; both see both picking');
+step('guest joined by code; both see both picking');
 
 await pick(host);
 await state(host, 'me', 'picked'); await state(guest, 'them', 'picked');

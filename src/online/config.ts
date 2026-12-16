@@ -47,12 +47,6 @@ export const FIREBASE_SETUP: FirebaseSetup = firebaseSetup({
 });
 
 /**
- * The address a share URL points at. On the web it is the page itself; a native build has no page of its own, so
- * it points at the GitHub Pages build unless EXPO_PUBLIC_ONLINE_SHARE_URL says otherwise.
- */
-export const DEFAULT_SHARE_BASE = process.env.EXPO_PUBLIC_ONLINE_SHARE_URL || 'https://maeryo556556.github.io/kubb-game/';
-
-/**
  * For trying online play locally: with EXPO_PUBLIC_FIREBASE_EMULATOR_HOST set (e.g. 127.0.0.1), Auth and Firestore
  * talk to the Firebase emulators on that host (ports 9099 and 8080) instead of the project.
  */
