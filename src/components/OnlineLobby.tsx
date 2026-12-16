@@ -1,4 +1,4 @@
-// Online play's lobby (issue #283): make a room and share its code, or join one by its code or share URL. Once in a
+// Online play's lobby (issue #283): make a room and tell its code, or join one by its code (issue #345: no share URL). Once in a
 // room, OnlineRoom takes over: waiting for the other player, then team select. Icons first, few words. Once the match
 // starts (or is found under way on coming back), the room is handed to the match on screen with `onPlay`.
 
@@ -21,7 +21,6 @@ import {
 } from './OnlineParts';
 import { OnlineRoom } from './OnlineRoom';
 import { FIREBASE_SETUP } from '../online/config';
-import { showRoomInAddress } from '../online/link';
 import { SeenTrack, startTrack, trackSeen } from '../online/presence';
 import { Room, Seat, otherSeat } from '../online/room';
 import { ROOM_CODE_LENGTH, RoomCode, parseRoomCode } from '../online/roomCode';
@@ -43,7 +42,7 @@ type Screen =
   | { kind: 'room'; room: Room; seat: Seat; seen: SeenTrack };
 
 interface Props {
-  /** A code the page was opened with (`?room=`): joined straight away. */
+  /** A room to enter straight away: the one of a match handed back to its team select or entered again. */
   initialCode: RoomCode | null;
   onClose: () => void;
   /** The room's match has started: play it as `seat`. */
@@ -106,24 +105,16 @@ function Lobby({ initialCode, onClose, onPlay }: Props) {
     if (playing) play();
   }, [playing]);
 
-  function show(next: Screen) {
-    showRoomInAddress(next.kind === 'room' ? next.room.code : null);
-    setScreen(next);
-  }
-
   function open(next: () => Promise<Screen>) {
     setScreen({ kind: 'busy' });
-    void outcome(next).then(show);
+    void outcome(next).then(setScreen);
   }
 
-  // Opened from a share URL: join that room once, as the lobby opens (the screen starts busy for it).
+  // Opened on a room: enter it once, as the lobby opens (the screen starts busy for it).
   const [launchCode] = useState(initialCode);
   useEffect(() => {
     if (!launchCode) return;
-    void outcome(() => joined(launchCode)).then((next) => {
-      showRoomInAddress(next.kind === 'room' ? next.room.code : null);
-      setScreen(next);
-    });
+    void outcome(() => joined(launchCode)).then(setScreen);
   }, [launchCode]);
 
   // Follow the room while in it: the other player joining, picking, going ready or leaving shows up here.
@@ -137,7 +128,6 @@ function Lobby({ initialCode, onClose, onPlay }: Props) {
         roomCode,
         (room) => {
           if (!room || room.status === 'abandoned') {
-            showRoomInAddress(null);
             setScreen({ kind: 'failed', failure: 'closed' });
             return;
           }
@@ -158,7 +148,6 @@ function Lobby({ initialCode, onClose, onPlay }: Props) {
   async function leave() {
     if (screen.kind !== 'room') return;
     const { room } = screen;
-    showRoomInAddress(null);
     setScreen({ kind: 'home' });
     // Leaving closes the room for the other player too; if the network is down it expires on its own.
     await online()

@@ -9,19 +9,17 @@ import { OnlineRoom, READY_LABEL, SIDE_NAME, STATE_TEXT } from '../OnlineRoom';
 
 // Render through react-native-web, as the web build does, to read the words the room really shows.
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
-jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn() }));
 // The icons are drawn, not written: they hold no word to read, so they are drawn as nothing here.
 jest.mock('react-native-svg', () => {
   const none = () => null;
   return { __esModule: true, default: none, Svg: none, Circle: none, Path: none, Rect: none, G: none, Line: none };
 });
 
-/** All the text in `html`, tags stripped, the shared URL left out: it is an address, not a word of the UI. */
+/** All the text in `html`, tags stripped. */
 const wordsOf = (html: string) =>
   html
     .replace(/<!-- -->/g, '')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/https?:\/\/\S+/g, ' ');
+    .replace(/<[^>]+>/g, ' ');
 
 const A: Squad = ['papa', 'mama', 'kid', 'viking', 'lumberjack', 'robot'];
 const T0 = 1_800_000_000_000;
@@ -55,6 +53,13 @@ describe('the online room speaks Japanese only (issue #316)', () => {
     expect(words).not.toMatch(/\b(YOU|VS|READY|OK)\b/i);
     // The room code is the one run of Latin letters left, and it is a code, not a word.
     expect(words.replace('ABC234', '').replace(/A\s*B\s*C\s*2\s*3\s*4/, '')).not.toMatch(/[A-Za-z]{2,}/);
+  });
+
+  it('the waiting room shows the code only: no share URL, nothing to copy or share (issue #345)', () => {
+    const words = render(waiting());
+    expect(words).toMatch(/A\s*B\s*C\s*2\s*3\s*4/);
+    expect(words).not.toMatch(/https?:|\?room=/);
+    expect(words).not.toMatch(/コピー|共有/);
   });
 
   it('the waiting seats say whose is whose in Japanese', () => {

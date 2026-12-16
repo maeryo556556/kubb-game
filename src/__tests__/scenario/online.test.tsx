@@ -3,7 +3,7 @@
  */
 // Scenario 3 (issue #340): オンライン対戦 between this device (the app) and another (a headless OnlineGame, as the
 // other phone would run it), through an in-memory room server in place of Firebase (./fakeFirebase): the real project is
-// never reached. Room made → code and share URL → the other joins → both pick a team and go ready → the match, each
+// never reached. Room made → its code (no share URL: issue #345) → the other joins → both pick a team and go ready → the match, each
 // throw shown on the other device → rematch, and leaving.
 import { AppDriver, seedRandom } from './appDriver';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
@@ -25,17 +25,6 @@ import { fakeStore, watchMoves, watchRoom } from './fakeFirebase';
 
 const CODE = 'KBB234' as RoomCode;
 
-/**
- * The page's address. link.ts reads and writes it only on the web, and the test preset builds for node, where
- * `typeof window` is inlined as undefined: what the page was opened with (`?room=`) and what is put in the address bar
- * are kept here instead. Reading a code out of a URL is roomCode.test's.
- */
-const mockAddress = { launch: null as RoomCode | null, room: null as RoomCode | null };
-jest.mock('../../online/link', () => ({
-  ...jest.requireActual<object>('../../online/link'),
-  launchRoomCode: () => mockAddress.launch,
-  showRoomInAddress: (code: RoomCode | null) => void (mockAddress.room = code),
-}));
 const PEER_UID = 'peer-uid';
 const PEER_SQUAD: Squad = ['witch', 'chef', 'rabbit', 'slugger', 'angel', 'macho'];
 const DT = 1 / 60;
@@ -104,7 +93,7 @@ beforeEach(() => {
   seedRandom(9);
   fakeStore.reset();
   fakeStore.nextCode = CODE;
-  mockAddress.launch = mockAddress.room = null;
+  window.history.replaceState(null, '', '/');
 });
 afterEach(() => {
   d?.close();
@@ -162,15 +151,17 @@ async function playOnline(peer: OtherDevice, mySeat: Seat): Promise<{ mine: numb
 }
 
 describe('オンライン対戦 (シナリオ3・Firebaseはインメモリの代替)', () => {
-  it('部屋作成→コード/共有URL→参加→編成→ready→投擲同期→結果→再戦→退室', async () => {
+  it('部屋作成→コード→参加→編成→ready→投擲同期→結果→再戦→退室', async () => {
     d = await AppDriver.open();
     await d.press('オンライン対戦');
     await d.press('部屋を作る');
-    // The code to tell, and the URL to send, with the room in this page's address for a reload.
+    // The code to tell, and only the code: no share URL, nothing to copy or share, and the page's address left alone.
     expect(d.has(`部屋番号 ${CODE}`)).toBe(true);
-    expect(d.text).toContain(`https://maeryo556556.github.io/kubb-game/?room=${CODE}`);
+    expect(d.text).not.toMatch(/https?:|\?room=/);
+    expect(d.has('コピー')).toBe(false);
+    expect(d.has('共有')).toBe(false);
     expect(d.text).toContain('相手を待っています');
-    expect(mockAddress.room).toBe(CODE);
+    expect(window.location.search).toBe('');
     expect(room().status).toBe('waiting');
 
     // The other device joins with the code: both sides' team select shows here.
@@ -209,25 +200,36 @@ describe('オンライン対戦 (シナリオ3・Firebaseはインメモリの�
     expect(room().status).toBe('teamSelect');
     expect(d.has('編成')).toBe(true);
 
-    // Leaving closes the room for both, and this device is back in the lobby with no room in its address.
+    // Leaving closes the room for both, and this device is back in the lobby.
     await d.press('部屋を出る');
     expect(room().status).toBe('abandoned');
     expect(d.has('部屋を作る')).toBe(true);
-    expect(mockAddress.room).toBeNull();
     await d.press('閉じる');
     expect(d.has('ランダム対戦')).toBe(true);
   }, 240_000);
 
-  it('共有URLから開くとその部屋に参加し、ゲストとして編成→ready→試合開始', async () => {
-    // The other device made the room.
+  it('?room=付きURLで開いても自動参加せず、通常のメニューが出る (issue #345)', async () => {
+    // The other device made the room, and this page is opened on an old share URL for it.
     fakeStore.uid = PEER_UID;
     const { createRoom } = jest.requireActual<typeof import('./fakeFirebase')>('./fakeFirebase');
     await createRoom();
     fakeStore.uid = 'device-uid';
-    mockAddress.launch = CODE;
+    window.history.replaceState(null, '', `/kubb-game/?room=${CODE}`);
+    expect(window.location.search).toBe(`?room=${CODE}`);
 
     d = await AppDriver.open();
-    // Straight into the room as its guest: no title menu, no code to type.
+    await d.frames(200);
+    // The title menu, as on any start: no lobby, no room entered, the room still waiting for its guest.
+    expect(d.has('オンライン対戦')).toBe(true);
+    expect(d.has('ランダム対戦')).toBe(true);
+    expect(d.has('部屋を作る')).toBe(false);
+    expect(room().guestUid).toBeNull();
+    expect(room().status).toBe('waiting');
+
+    // The code typed in still joins it, as its guest, through team select to the match.
+    await d.press('オンライン対戦');
+    await d.type('部屋番号', CODE);
+    await d.press('参加');
     expect(room().guestUid).toBe('device-uid');
     expect(d.has('state-them-picking')).toBe(true);
     await pickAndReady();

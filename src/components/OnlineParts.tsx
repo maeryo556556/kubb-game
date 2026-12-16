@@ -3,7 +3,7 @@
 
 import { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
 
 import { Text } from './AppText';
 import { Pressable } from './TapPressable';
@@ -97,20 +97,9 @@ export const BackIcon = () => (
     <Path d="M15 5l-7 7 7 7" {...STROKE} />
   </Icon>
 );
-export const CopyIcon = () => (
-  <Icon>
-    <Rect x={8} y={8} width={12} height={12} rx={2} {...STROKE} />
-    <Path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" {...STROKE} />
-  </Icon>
-);
 export const CheckIcon = ({ size = 24 }: { size?: number }) => (
   <Icon size={size}>
     <Path d="M5 12.5l4.5 4.5L19 7" {...STROKE} stroke="#7ee08f" strokeWidth={3} />
-  </Icon>
-);
-export const ShareIcon = () => (
-  <Icon>
-    <Path d="M12 15V4M8 8l4-4 4 4M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7" {...STROKE} />
   </Icon>
 );
 export const LeaveIcon = () => (

@@ -1,10 +1,10 @@
 // Online match screens end to end (issue #283, stages 3–4): two browsers against the Auth + Firestore emulators. Both go
 // ready and land in the match; the host throws while the guest's input stays shut, the guest is shown the host's
 // throw flying, and both stand on the board the host's device wrote; the turn passes and the guest throws while the
-// host watches. Then the guest's page closes, the host shows it away, the guest reloads back into the match on the
-// same board. The guest then throws and reloads with the throw in the air: back in, the throw is undone and the turn
+// host watches. Then the guest's page closes, the host shows it away, the guest reloads and types the code back into
+// the match on the same board (issue #345: no share URL). The guest then throws and reloads with the throw in the air: back in, the throw is undone and the turn
 // is the guest's again on both screens. The match is then ended through the emulator (a whole match by hand would
-// take long; scripts/online-match-e2e.ts plays whole ones), both reload onto the result, both ask for a rematch and
+// take long; scripts/online-match-e2e.ts plays whole ones), both reload and type the code back onto the result, both ask for a rematch and
 // land in team select with their squads, go ready, and the rematch starts with the guest first. The guest then
 // leaves, which closes the room for the host. Not part of `npm test`.
 //
@@ -88,12 +88,20 @@ async function pullAndThrow(p) {
   await p.mouse.up();
 }
 const theirMove = (p) => p.getByTestId('online-their-move');
+/** Opens the game afresh on `p` (a new page, or a reload) and joins room `code` by typing it, as a player does. */
+async function joinByCode(p, code, reload = false) {
+  if (reload) await p.reload();
+  else await p.goto(BASE);
+  await p.getByText('オンライン対戦', { exact: true }).click();
+  await p.getByLabel('部屋番号', { exact: true }).fill(code);
+  await p.getByLabel('参加', { exact: true }).click();
+}
 
 await host.goto(BASE);
 await host.getByText('オンライン対戦', { exact: true }).click();
 await host.getByLabel('部屋を作る').click();
 const code = (await host.getByLabel(/^部屋番号 [A-Z0-9]{6}$/).getAttribute('aria-label')).slice(-6);
-await guest.goto(`${BASE}?room=${code}`);
+await joinByCode(guest, code);
 await pick(host);
 await host.getByRole('button', { name: 'READY', exact: true }).click();
 await pick(guest);
@@ -146,7 +154,7 @@ await shot(host, '6-host-sees-away');
 
 const back = await guestCtx.newPage();
 back.on('pageerror', (e) => console.log('[guest pageerror]', e.message));
-await back.goto(`${BASE}?room=${code}`);
+await joinByCode(back, code);
 await back.getByText('あなたの番', { exact: true }).waitFor({ timeout: T });
 await host.getByTestId('online-away').waitFor({ state: 'detached', timeout: T });
 step('guest reloaded back into the match on its turn; host sees it back');
@@ -159,7 +167,7 @@ const before = await doc(code);
 const seqBefore = before.lastMoveSeq;
 await pullAndThrow(back);
 await waitDoc(code, (x) => x.lastMoveSeq === seqBefore + 1, 'the guest\'s throw never went out');
-await back.reload();
+await joinByCode(back, code, true);
 d = await waitDoc(code, (x) => x.boardSeq === seqBefore + 1, 'the lost throw was never settled');
 if (d.rules !== before.rules) throw new Error('the lost throw was not undone: the board moved on');
 await back.getByText('あなたの番', { exact: true }).waitFor({ timeout: T });
@@ -176,8 +184,8 @@ await patch(code, {
   'board.match.phase': { stringValue: 'over' },
   'board.match.rules.winner': { mapValue: { fields: { team: { integerValue: 0 }, by: { stringValue: 'king' } } } },
 });
-await host.reload();
-await back.reload();
+await joinByCode(host, code, true);
+await joinByCode(back, code, true);
 const rematchButton = (p) => p.getByRole('button', { name: '再戦', exact: true });
 await rematchButton(host).waitFor({ timeout: T });
 await rematchButton(back).waitFor({ timeout: T });

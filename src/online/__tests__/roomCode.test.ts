@@ -3,12 +3,9 @@ import { describe, expect, test } from '@jest/globals';
 import {
   ROOM_CODE_ALPHABET,
   ROOM_CODE_LENGTH,
-  RoomCode,
   claimRoomCode,
   generateRoomCode,
   parseRoomCode,
-  roomCodeFromUrl,
-  roomShareUrl,
 } from '../roomCode';
 
 /** A random source that plays back `values` in turn. */
@@ -53,32 +50,6 @@ describe('room codes', () => {
     expect(parseRoomCode('ABCO23')).toBeNull();
     expect(parseRoomCode('ABC2I3')).toBeNull();
     expect(parseRoomCode('ABC2!3')).toBeNull();
-  });
-});
-
-describe('share URLs', () => {
-  const code = 'ABC234' as RoomCode;
-
-  test('carry the code in the query of the game page', () => {
-    expect(roomShareUrl('https://example.com/kubb-game/', code)).toBe('https://example.com/kubb-game/?room=ABC234');
-  });
-
-  test('replace a code already there and drop the fragment', () => {
-    expect(roomShareUrl('https://example.com/kubb-game/?room=ZZZZZZ#x', code)).toBe(
-      'https://example.com/kubb-game/?room=ABC234',
-    );
-  });
-
-  test('give their code back', () => {
-    expect(roomCodeFromUrl(roomShareUrl('https://example.com/kubb-game/', code))).toBe(code);
-    expect(roomCodeFromUrl('https://example.com/kubb-game/?room=abc234')).toBe(code);
-  });
-
-  test('without a valid code give none', () => {
-    expect(roomCodeFromUrl('https://example.com/kubb-game/')).toBeNull();
-    expect(roomCodeFromUrl('https://example.com/kubb-game/?room=nope')).toBeNull();
-    expect(roomCodeFromUrl('not a url')).toBeNull();
-    expect(roomCodeFromUrl(null)).toBeNull();
   });
 });
 
