@@ -15,8 +15,7 @@ export const SEAT_COLOR: Record<Seat, string> = { host: HOST_COLOR, guest: GUEST
 export const DIM_BUTTON = 'rgba(255,255,255,0.18)';
 export const LEAVE_BUTTON = 'rgba(160,60,20,0.85)';
 
-/** The Firebase side, fetched the first time online play needs it: the game starts without downloading it. */
-export const online = () => import('../online/firebase');
+export { online } from '../online/load';
 
 export function Header({ onClose }: { onClose: () => void }) {
   return (

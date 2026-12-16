@@ -5,10 +5,9 @@ import { OnlineGame } from '../online/OnlineGame';
 import { HEARTBEAT_MS, Peer, SeenTrack, peerOf, startTrack, trackSeen } from '../online/presence';
 import { rematched } from '../online/rematch';
 import { otherSeat } from '../online/room';
+import { online as firebase } from '../online/load';
 import { withHeartbeat } from '../online/teamSelect';
 import { CPU_MS } from './useCpuPlayer';
-
-const firebase = () => import('../online/firebase');
 
 export interface OnlineView {
   /** The other player: here, gone quiet (waited for), or out of the room. */
