@@ -63,7 +63,7 @@ export function FavoriteButtons({ canSave, saved, canRecall, hasFavorite, onSave
 }
 
 const styles = StyleSheet.create({
-  row: { position: 'absolute', top: 8, left: 10, flexDirection: 'row', gap: 6 },
+  row: { flexDirection: 'row', gap: 6 },
   button: {
     width: 38,
     height: 30,
