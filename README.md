@@ -158,3 +158,7 @@ Web 版をローカルで書き出すには次のコマンドを使います（`
 ```bash
 npx expo export --platform web
 ```
+
+### iOS アプリ（TestFlight）
+
+iOS アプリとしてビルドして TestFlight に出す手順は [docs/ios-release.md](docs/ios-release.md) を参照してください。
