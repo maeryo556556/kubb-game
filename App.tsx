@@ -1,4 +1,5 @@
 import { useFonts } from 'expo-font';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import {
   useCallback,
@@ -135,14 +136,42 @@ function onlineLabels(mine: Team): Labels {
   };
 }
 
+/** How long the first screen waits for the models and pictures before opening anyway (issue #355). */
+const ASSET_WAIT_MS = 5000;
+
 export default function App() {
   const [fontsLoaded, fontError] = useFonts(FONTS);
   const [assetsLoaded, setAssetsLoaded] = useState(false);
-  useEffect(() => void Promise.all([loadModels(), loadStagePictures(), loadCharacterPictures()]).then(() => setAssetsLoaded(true)), []);
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      setAssetsLoaded(true);
+    };
+    // Issue #355: on a device the asset reads under loadModels can neither resolve nor reject, and the app then
+    // never starts, stuck on the splash screen. The wait is capped, and a failure opens the menu too: a model
+    // that is not in is built in code, and one that arrives late is drawn from then on.
+    void Promise.all([loadModels(), loadStagePictures(), loadCharacterPictures()]).then(finish, finish);
+    const timer = setTimeout(() => {
+      finish();
+      setWaited(true);
+    }, ASSET_WAIT_MS);
+    return () => {
+      done = true;
+      clearTimeout(timer);
+    };
+  }, []);
   // Hold the first frame until the typeface is in, so no screen flashes in the system font. If it fails to load, the
   // game still runs in the system font. Likewise the Blender-made models (issue #197): one that fails is built in code.
-  // And the stage pictures (issue #229), so the stage select draws them as it opens.
-  if ((!fontsLoaded && !fontError) || !assetsLoaded) return null;
+  // And the stage pictures (issue #229), so the stage select draws them as it opens. The font wait is capped by the
+  // same timer, so no part of the start can hold the splash screen for good (issue #355).
+  const ready = assetsLoaded && (fontsLoaded || fontError || waited);
+  useEffect(() => {
+    if (ready) void SplashScreen.hideAsync().catch(() => undefined);
+  }, [ready]);
+  if (!ready) return <View style={styles.loading} />;
   return <Game />;
 }
 
@@ -995,6 +1024,8 @@ const BOTTOM_GAP = 10;
 const styles = StyleSheet.create({
   // userSelect: stops a mouse drag on web from selecting the HUD text.
   root: { flex: 1, backgroundColor: '#9fd3f5', userSelect: 'none' },
+  // The splash screen's background colour (app.json), held while the first assets load (issue #355).
+  loading: { flex: 1, backgroundColor: '#E6F4FE' },
   topBar: {
     position: 'absolute',
     top: HUD_TOP,
