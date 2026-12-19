@@ -46,6 +46,12 @@
     ],
     "experiments": {
       "baseUrl": "/kubb-game"
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "58a5d40d-d3a0-4bad-8549-1ff77d8c25cb"
+      }
+    },
+    "owner": "maeryo556556"
   }
 }
