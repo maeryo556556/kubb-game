@@ -171,7 +171,13 @@ export default function App() {
   useEffect(() => {
     if (ready) void SplashScreen.hideAsync().catch(() => undefined);
   }, [ready]);
-  if (!ready) return <View style={styles.loading} />;
+  // Named, so a startup failure on a device says whether it happened while the models loaded or after (issue #361).
+  if (!ready)
+    return (
+      <View style={styles.loading}>
+        <Text style={styles.loadingText}>よみこみちゅう…（モデル）</Text>
+      </View>
+    );
   return <Game />;
 }
 
@@ -1025,7 +1031,8 @@ const styles = StyleSheet.create({
   // userSelect: stops a mouse drag on web from selecting the HUD text.
   root: { flex: 1, backgroundColor: '#9fd3f5', userSelect: 'none' },
   // The splash screen's background colour (app.json), held while the first assets load (issue #355).
-  loading: { flex: 1, backgroundColor: '#E6F4FE' },
+  loading: { flex: 1, backgroundColor: '#E6F4FE', alignItems: 'center', justifyContent: 'center' },
+  loadingText: { color: '#23405e', fontSize: 16 },
   topBar: {
     position: 'absolute',
     top: HUD_TOP,

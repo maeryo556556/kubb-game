@@ -78,9 +78,21 @@ export function subscribeSoundSettings(listener: () => void): () => void {
   return () => settingsListeners.delete(listener);
 }
 
-/** Makes the players. Safe to call again; does nothing after the first time. */
+/**
+ * Makes the players. Safe to call again; does nothing after the first time. A device that refuses the players
+ * plays silently rather than not at all: this runs as the first screen opens, and an error here would take the
+ * whole app down with it (issue #361).
+ */
 export function startAudio(): void {
   if (players) return;
+  try {
+    makePlayers();
+  } catch (error) {
+    console.warn('The audio players did not start; the game plays silently.', error);
+  }
+}
+
+function makePlayers(): void {
   // Plays alongside the player's own music, and keeps quiet when the phone is on silent, as games do.
   setAudioModeAsync({ playsInSilentMode: false, interruptionMode: 'mixWithOthers' }).catch(() => {});
   mixWithOthersOnWeb();

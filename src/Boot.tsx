@@ -1,4 +1,4 @@
-// The first thing drawn, before the game itself is loaded (issue #359).
+// The first thing drawn, before the game itself is loaded (issues #359, #361).
 //
 // App.tsx pulls in three.js, @react-three/fiber, expo-gl and every screen, so
 // evaluating it is the slowest and riskiest part of starting up. While it was
@@ -7,54 +7,129 @@
 // native splash screen stayed up for good and there was nothing to look at.
 //
 // Boot depends only on react, react-native and expo-splash-screen. It draws
-// straight away, takes the splash screen down, and only then loads App. If
-// loading App fails, the error is shown on screen instead of leaving the
-// splash up, so a startup failure can be read off the device.
+// straight away, takes the splash screen down, and only then loads the game,
+// one heavy module at a time, naming each step on screen before taking it.
+// If a step throws — or takes the whole app down with it, as a native crash
+// in a module's first evaluation would — the step on screen is the one that
+// failed, so a startup failure can be read off the device.
+//
+// Loading is not the only place startup can fail: rendering App, and the
+// effects it runs as it opens (the 3D canvas, the audio players), can throw
+// too, and a release build has no error overlay to catch that — an uncaught
+// error is a crash. So App is drawn inside an error boundary, and a global
+// handler turns any other fatal JavaScript error into the same screen.
 
 import * as SplashScreen from 'expo-splash-screen';
-import { ComponentType, useEffect, useState } from 'react';
+import { Component, ComponentType, ReactNode, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+/**
+ * The heavy modules App stands on, loaded one at a time before App itself so
+ * that a failure names its module. Each is already in App's graph; loading it
+ * here first only moves when it is evaluated, not what ends up in the bundle.
+ */
+const STEPS: readonly { label: string; load: () => Promise<unknown> }[] = [
+  { label: 'three', load: () => import('three') },
+  { label: 'fiber', load: () => import('@react-three/fiber/native') },
+  { label: 'gl', load: () => import('expo-gl') },
+  { label: 'svg', load: () => import('react-native-svg') },
+  { label: 'audio', load: () => import('expo-audio') },
+  { label: 'files', load: () => import('expo-file-system') },
+  { label: 'game', load: () => import('../App') },
+];
+
+/** Lets the step just named reach the screen before the step itself runs. */
+const paint = () => new Promise<void>((resolve) => setTimeout(resolve, 60));
+
 type Loaded =
-  | { kind: 'loading' }
+  | { kind: 'loading'; step: string }
   | { kind: 'ready'; App: ComponentType }
-  | { kind: 'failed'; message: string };
+  | { kind: 'failed'; step: string; message: string };
+
+const describe = (error: unknown) =>
+  error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+
+/** Shows a startup failure instead of letting it take the app down (issue #361). */
+class Boundary extends Component<{ children: ReactNode }, { message: string | null }> {
+  state = { message: null as string | null };
+
+  static getDerivedStateFromError(error: unknown) {
+    return { message: describe(error) };
+  }
+
+  render() {
+    if (this.state.message !== null) return <Failure step="render" message={this.state.message} />;
+    return this.props.children;
+  }
+}
+
+function Failure({ step, message }: { step: string; message: string }) {
+  return (
+    <View style={styles.screen}>
+      <Text style={styles.text}>{`起動に失敗しました（${step}）\n${message}`}</Text>
+    </View>
+  );
+}
+
+interface ErrorUtils {
+  getGlobalHandler: () => (error: unknown, isFatal?: boolean) => void;
+  setGlobalHandler: (handler: (error: unknown, isFatal?: boolean) => void) => void;
+}
 
 export default function Boot() {
-  const [loaded, setLoaded] = useState<Loaded>({ kind: 'loading' });
+  const [loaded, setLoaded] = useState<Loaded>({ kind: 'loading', step: STEPS[0].label });
+  const [fatal, setFatal] = useState<string | null>(null);
 
   useEffect(() => {
     // The splash screen has done its job once this screen is up: whatever
     // happens while the game loads, it must not come back or stay up.
     void SplashScreen.hideAsync().catch(() => undefined);
+
+    // A fatal JavaScript error outside React's render (an effect, a timer, a
+    // native callback) crashes a release build outright. Show it instead.
+    const errorUtils = (globalThis as { ErrorUtils?: ErrorUtils }).ErrorUtils;
+    const previous = errorUtils?.getGlobalHandler();
+    errorUtils?.setGlobalHandler((error, isFatal) => {
+      if (isFatal) setFatal(describe(error));
+      else previous?.(error, isFatal);
+    });
+
     let cancelled = false;
-    import('../App').then(
-      (module) => {
-        if (!cancelled) setLoaded({ kind: 'ready', App: module.default });
-      },
-      (error: unknown) => {
-        if (!cancelled) {
-          setLoaded({
-            kind: 'failed',
-            message: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
-          });
+    void (async () => {
+      for (const step of STEPS) {
+        if (cancelled) return;
+        setLoaded({ kind: 'loading', step: step.label });
+        await paint();
+        try {
+          const module = await step.load();
+          if (step.label === 'game' && !cancelled) {
+            setLoaded({ kind: 'ready', App: (module as { default: ComponentType }).default });
+          }
+        } catch (error) {
+          if (!cancelled) setLoaded({ kind: 'failed', step: step.label, message: describe(error) });
+          return;
         }
-      },
-    );
+      }
+    })();
     return () => {
       cancelled = true;
+      if (previous) errorUtils?.setGlobalHandler(previous);
     };
   }, []);
 
+  if (fatal !== null) return <Failure step="fatal" message={fatal} />;
   if (loaded.kind === 'ready') {
     const App = loaded.App;
-    return <App />;
+    return (
+      <Boundary>
+        <App />
+      </Boundary>
+    );
   }
+  if (loaded.kind === 'failed') return <Failure step={loaded.step} message={loaded.message} />;
   return (
     <View style={styles.screen}>
-      <Text style={styles.text}>
-        {loaded.kind === 'loading' ? 'よみこみちゅう…' : `起動に失敗しました\n${loaded.message}`}
-      </Text>
+      <Text style={styles.text}>{`よみこみちゅう…（${loaded.step}）`}</Text>
     </View>
   );
 }
