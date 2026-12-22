@@ -15,7 +15,7 @@ const TEAMS: readonly Team[] = [0, 1];
 /** Diameter of a member's face, ring included, pixels (issue #281). */
 const MEMBER_ICON = 30;
 /** The widest the card gets, and the room around it on the screen (the screen's scroll padding), pixels. */
-const CARD_MAX_WIDTH = 380;
+const CARD_MAX_WIDTH = 560;
 const SCREEN_PADDING = 12;
 /** The card's side padding, the gap between the teams, a team's padding, and the gap between a member's parts. */
 const CARD_PADDING = 16;

@@ -1,5 +1,6 @@
 import { StyleSheet } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { THROW_KIND_BANNER_HEIGHT } from './ThrowKindBanner';
 import { Pressable } from './TapPressable';
@@ -12,9 +13,10 @@ const SIZE = 52;
  * once. An icon alone, as a video player's fast-forward: the player knows it without a word.
  */
 export function SkipButton({ onPress }: { onPress: () => void }) {
+  const insets = useSafeAreaInsets();
   return (
     <Pressable
-      style={styles.button}
+      style={[styles.button, { right: 16 + insets.right, bottom: 40 + THROW_KIND_BANNER_HEIGHT + 12 + insets.bottom }]}
       onPress={onPress}
       hitSlop={10}
       accessibilityRole="button"
