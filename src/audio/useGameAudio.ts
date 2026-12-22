@@ -3,8 +3,8 @@ import { useEffect, useSyncExternalStore } from 'react';
 import type { KubbWorld } from '../game/KubbWorld';
 import type { Hit } from '../game/rules';
 import type { TurnStart } from '../game/turnStart';
-import { Effect, Music, getSoundSettings, playEffect, playMusic, startAudio, subscribeSoundSettings } from './sound';
-import { SoundSettings } from './settings';
+import { Effect, Music, getSettings, playEffect, playMusic, startAudio, subscribeSettings } from './sound';
+import { GameSettings } from './settings';
 
 interface GameAudio {
   /** The world being played: every sound its physics makes is played. */
@@ -38,7 +38,7 @@ export function useGameAudio({ world, cheered, outcome, music, turn }: GameAudio
   }, [turnKey, cue]);
 }
 
-/** The sound settings, re-rendering when they change. */
-export function useSoundSettings(): SoundSettings {
-  return useSyncExternalStore(subscribeSoundSettings, getSoundSettings);
+/** The settings, re-rendering when they change. */
+export function useSettings(): GameSettings {
+  return useSyncExternalStore(subscribeSettings, getSettings);
 }

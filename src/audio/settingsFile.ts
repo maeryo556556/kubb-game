@@ -2,7 +2,7 @@ import { File, Paths } from 'expo-file-system';
 
 const file = () => new File(Paths.document, 'sound-settings.json');
 
-/** The sound settings as last saved, or null if they never were or cannot be read. */
+/** The settings as last saved, or null if they never were or cannot be read. */
 export function readSettings(): string | null {
   try {
     const f = file();
@@ -12,7 +12,7 @@ export function readSettings(): string | null {
   }
 }
 
-/** Saves the sound settings; failing to keep them is not worth troubling the player with. */
+/** Saves the settings; failing to keep them is not worth troubling the player with. */
 export function writeSettings(text: string): void {
   try {
     const f = file();
