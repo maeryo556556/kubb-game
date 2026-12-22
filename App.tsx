@@ -1,6 +1,7 @@
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   useCallback,
   useEffect,
@@ -178,10 +179,24 @@ export default function App() {
         <Text style={styles.loadingText}>よみこみちゅう…（モデル）</Text>
       </View>
     );
-  return <Game />;
+  return (
+    <SafeAreaProvider>
+      <Game />
+    </SafeAreaProvider>
+  );
 }
 
-function Game() {  const windowSize = useWindowDimensions();  const hudBox = hudLayout(windowSize.width, windowSize.height);
+function Game() {
+  const windowSize = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const hudBox = hudLayout(windowSize.width, windowSize.height, insets);
+  // オーバーレイ（メニュー・設定・結果等）はセーフエリアの内側に収める（#365）。
+  const layerPad = {
+    paddingTop: insets.top + 12,
+    paddingBottom: insets.bottom + 12,
+    paddingLeft: insets.left + 12,
+    paddingRight: insets.right + 12,
+  };
   const [game] = useState(() => new Match());
   /** The guided practice, opened by the 「？」 button before a match; null while it is closed. */
   const [practice, setPractice] = useState<Practice | null>(null);
@@ -729,7 +744,7 @@ useEffect(() => {
           onRetry={() => practise(practice.step)}
           onNext={nextLesson}
           onClose={() => setPractice(null)}
-          panelAt={styles.practicePanel}
+          panelAt={[styles.practicePanel, { top: hudBox.top, left: hudBox.left, right: hudBox.right }]}
         >
           {/* The practice's batons are endless (issue #298): no count of them, only the kubbs to throw in. */}
           {inkast && <InkastIcons count={rules.inkast.length} color={TEAM_COLOR[other(turn)]} />}
@@ -737,7 +752,7 @@ useEffect(() => {
       ) : backdropShown ? null : (
         // Only what the throw at hand needs (issue #125): whose turn, who throws, what is left to throw, and
         // the kubbs standing in each half. Not over the backdrop: there is no match to show yet (issue #186).
-        <View style={[styles.topBar, { top: hudBox.top, left: hudBox.inset, right: hudBox.inset + hudBox.cornerWidth + HUD_CORNER_GAP }]} pointerEvents="box-none">
+        <View style={[styles.topBar, { top: hudBox.top, left: hudBox.left, right: hudBox.right + hudBox.cornerWidth + HUD_CORNER_GAP }]} pointerEvents="box-none">
           <View style={[styles.hudColumn, { maxWidth: hudBox.hudMaxWidth }]} pointerEvents="box-none">
             <View style={styles.hud}>
               <TurnHeader
@@ -807,12 +822,12 @@ useEffect(() => {
         <SkipButton onPress={() => setSkipped(cpuTurnKey)} />
       )}
       {kindShown && (
-        <View style={styles.kindSlot} pointerEvents="none">
+        <View style={[styles.kindSlot, { bottom: hudBox.bottom, left: hudBox.left, right: hudBox.right }]} pointerEvents="none">
           <ThrowKindBanner kind={match.throwing} />
         </View>
       )}
       {controlsShown && (
-      <View style={[styles.bottom, kindShown && styles.aboveKind]} pointerEvents="box-none">
+      <View style={[styles.bottom, { bottom: hudBox.bottom, left: hudBox.left, right: hudBox.right }, kindShown && { bottom: hudBox.bottom + THROW_KIND_BANNER_HEIGHT + BOTTOM_GAP }]} pointerEvents="box-none">
         {match.notice && <Text style={[styles.hint, styles.notice]}>{match.notice}</Text>}
         {canThrow && hint !== null && <Text style={styles.hint}>{hint}</Text>}
         {canPlace && (
@@ -869,7 +884,7 @@ useEffect(() => {
       )}
 
       {result && (
-        <View style={styles.resultLayer}>
+        <View style={[styles.resultLayer, layerPad]}>
           <View style={styles.resultCard}>
             <Text numberOfLines={1} style={[styles.resultTitle, { color: result.team === null ? '#ffffff' : TEAM_COLOR[result.team] }]}>
               {result.team === null ? '引き分け！' : `${label.team[result.team]}の勝ち！`}
@@ -894,7 +909,7 @@ useEffect(() => {
       )}
 
       {onlineOn && onlineView.broken !== null && phase !== 'over' && (
-        <View style={styles.resultLayer} testID={`online-${onlineView.broken}`}>
+        <View style={[styles.resultLayer, layerPad]} testID={`online-${onlineView.broken}`}>
           <View style={styles.resultCard}>
             <Text style={styles.resultTitle}>!</Text>
             <Text style={styles.resultSub}>{onlineView.broken === 'closed' ? '部屋は閉じられました' : '接続できません'}</Text>
@@ -913,9 +928,9 @@ useEffect(() => {
       )}
 
       {!practice && !menuOpen && mode !== null && !stageChosen && (
-        <View style={styles.resultLayer}>
+        <View style={[styles.resultLayer, layerPad]}>
           {/* Scrolls when the screen is too short for the cards and their pictures. */}
-          <ScrollView style={styles.scrollLayer} contentContainerStyle={styles.scrollContent}>
+          <ScrollView style={styles.scrollLayer} contentContainerStyle={[styles.scrollContent, layerPad]}>
             <StageSelect
               stage={stage}
               onChange={pickStage}
@@ -927,9 +942,9 @@ useEffect(() => {
       )}
 
       {!practice && !menuOpen && mode !== null && stageChosen && cast === null && !reviewing && (
-        <View style={styles.resultLayer}>
+        <View style={[styles.resultLayer, layerPad]}>
           {/* Scrolls when the screen is too short for the whole select. */}
-          <ScrollView style={styles.scrollLayer} contentContainerStyle={styles.scrollContent}>
+          <ScrollView style={styles.scrollLayer} contentContainerStyle={[styles.scrollContent, layerPad]}>
             <CharacterSelect
               team={PLAYER_TEAM}
               teamName={label.team}
@@ -943,8 +958,8 @@ useEffect(() => {
       )}
 
       {!practice && !menuOpen && mode !== null && stageChosen && cast === null && reviewing && picked && (
-        <View style={styles.resultLayer}>
-          <ScrollView style={styles.scrollLayer} contentContainerStyle={styles.scrollContent}>
+        <View style={[styles.resultLayer, layerPad]}>
+          <ScrollView style={styles.scrollLayer} contentContainerStyle={[styles.scrollContent, layerPad]}>
             <Lineup
               squads={picked}
               teamName={label.team}
@@ -958,8 +973,8 @@ useEffect(() => {
       )}
 
       {menuOpen && !practice && screen === 'lobby' && (
-        <View style={styles.resultLayer}>
-          <ScrollView style={styles.scrollLayer} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+        <View style={[styles.resultLayer, layerPad]}>
+          <ScrollView style={styles.scrollLayer} contentContainerStyle={[styles.scrollContent, layerPad]} keyboardShouldPersistTaps="handled">
             <OnlineLobby
               key={roomToOpen ?? '-'}
               initialCode={roomToOpen}
@@ -974,7 +989,7 @@ useEffect(() => {
       )}
 
       {menuOpen && !practice && screen !== 'lobby' && (
-        <View style={styles.resultLayer}>
+        <View style={[styles.resultLayer, layerPad]}>
           <View style={styles.resultCard}>
             <Text style={styles.resultTitle}>Kubb</Text>
             {resumable ? (
@@ -1001,7 +1016,7 @@ useEffect(() => {
 
       {/* The practice has its own panel up here; elsewhere ⚙ opens the settings (issues #126, #141). */}
       {!practice && (
-        <View style={[styles.corner, { top: hudBox.top, right: hudBox.inset }]}>
+        <View style={[styles.corner, { top: hudBox.top, right: hudBox.right }]}>
           {settingsShown && <RoundButton icon="settings" onPress={openSettings} />}
           {title && !online && <RoundButton icon="help" onPress={() => practise(0)} />}
           {/* Before a match the menu is already up; in play or on the result ☰ opens it. */}
@@ -1010,7 +1025,7 @@ useEffect(() => {
       )}
 
       {settingsOpen && (
-        <View style={styles.resultLayer}>
+        <View style={[styles.resultLayer, layerPad]}>
           <SettingsPanel onClose={() => setSettingsOpen(false)} />
         </View>
       )}
@@ -1111,7 +1126,8 @@ const styles = StyleSheet.create({
     paddingVertical: 20,
     alignItems: 'center',
     gap: 12,
-    maxWidth: 340,
+    width: '100%',
+    maxWidth: 520,
   },
   resultTitle: { color: '#fff', fontSize: 32 },
   row: { flexDirection: 'row', gap: 10 },

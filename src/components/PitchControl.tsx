@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { GestureResponderEvent, StyleSheet, View, ViewStyle } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from './AppText';
 import { THROW } from '../game/court';
@@ -54,9 +55,10 @@ interface Props {
  * beside it: drag round the arc to raise or lower the throw. Pressing it again closes it.
  */
 export function PitchControl({ pitch, onChange, open, onToggle }: Props) {
+  const insets = useSafeAreaInsets();
   const hint = note(pitch);
   return (
-    <View style={styles.panel} pointerEvents="box-none">
+    <View style={[styles.panel, { right: 12 + insets.right }]} pointerEvents="box-none">
       {open && (
         <View style={styles.gauge}>
           <PitchFan pitch={pitch} onChange={onChange} />

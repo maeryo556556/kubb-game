@@ -58,12 +58,18 @@ const FACE_TURN = Math.PI + 0.16;
 
 /** Where the slots and the faces go on a screen `screen` in size. */
 function layoutFor(screen: { width: number; height: number }) {
-  const width = Math.min(MAX_WIDTH, screen.width - SIDE_ROOM);
+  // 横画面（iOSアプリ）では横幅を活かして広げ、縦のクロームを詰める（#365）。
+  const landscape = screen.width > screen.height;
+  const maxWidth = landscape ? 600 : MAX_WIDTH;
+  const slotHeight = landscape ? 60 : SLOT_HEIGHT;
+  const panelHeight = landscape ? 108 : PANEL_HEIGHT;
+  const chrome = landscape ? 300 : CHROME_HEIGHT;
+  const width = Math.min(maxWidth, screen.width - SIDE_ROOM);
   const slot = (width - SLOT_GAP * (SQUAD_SIZE - 1)) / SQUAD_SIZE;
   const grid = faceGrid(
     CHARACTER_LIST.map((c) => c.name),
     width,
-    screen.height - CHROME_HEIGHT,
+    screen.height - chrome,
   );
   const slotIcon = Math.min(SLOT_ICON, slot - SLOT_ICON_SIDE * 2);
   return {
@@ -74,11 +80,15 @@ function layoutFor(screen: { width: number; height: number }) {
     /** The width and height a slot leaves for the name under its face (issue #286). */
     slotName: {
       width: slot - SLOT_BORDER * 2 - SLOT_NAME_SIDE * 2,
-      height: SLOT_HEIGHT - SLOT_BORDER * 2 - SLOT_TOP - slotIcon - SLOT_NAME_GAP,
+      height: slotHeight - SLOT_BORDER * 2 - SLOT_TOP - slotIcon - SLOT_NAME_GAP,
     },
     grid,
     /** Height of the canvas under the faces and the ratings card together. */
-    stage: grid.height + CARD_GAP + PANEL_HEIGHT,
+    stage: grid.height + CARD_GAP + panelHeight,
+    slotHeight,
+    panelHeight,
+    cardMaxWidth: maxWidth + 20,
+    landscape,
     /** Pixels per metre in the faces' canvas. */
     zoom: (grid.icon * FACE_SHARE) / (HEAD.radius * 2),
   };
@@ -143,7 +153,7 @@ export function CharacterSelect({ team, teamName, teamColor, initial, onDone, on
   };
 
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, { maxWidth: layout.cardMaxWidth }]}>
       <Text style={styles.title}>
         <Text style={{ color }}>{teamName[team]}</Text>のチーム
       </Text>
@@ -169,7 +179,7 @@ export function CharacterSelect({ team, teamName, teamColor, initial, onDone, on
       <View style={{ width: layout.width, height: layout.stage, gap: CARD_GAP }}>
         <Models focus={shown} layout={layout} />
         <Faces squad={squad} focus={shown} color={color} layout={layout} onTap={toggle} onFocus={setShown} />
-        <StatsPanel character={shown && CHARACTERS[shown]} picked={!!shown && squad.includes(shown)} color={color} />
+        <StatsPanel character={shown && CHARACTERS[shown]} picked={!!shown && squad.includes(shown)} color={color} height={layout.panelHeight} />
       </View>
       <View style={styles.row}>
         <Pressable style={styles.button} onPress={onBack}>
@@ -259,7 +269,7 @@ function Slots({ squad, focus, color, layout, onFocus, onMove }: SlotsProps) {
             key={i}
             style={[
               styles.slot,
-              { width: layout.slot },
+              { width: layout.slot, height: layout.slotHeight },
               c && styles.filledSlot,
               member?.id === focus && { borderColor: color },
               held && styles.heldSlot,
@@ -328,7 +338,7 @@ function Models({ focus, layout }: { focus: CharacterId | null; layout: Layout }
           <Fitted
             key={focus}
             at={modelSpot(layout)}
-            fit={[(MODEL_WIDTH - 8) / zoom, (PANEL_HEIGHT - 12) / zoom]}
+            fit={[(MODEL_WIDTH - 8) / zoom, (layout.panelHeight - 12) / zoom]}
             active
             character={CHARACTERS[focus]}
           >
@@ -406,7 +416,7 @@ function canvasSpot(x: number, y: number, layout: Layout): [number, number] {
 
 /** Where the middle of the model on the ratings card's left is in the canvas. */
 function modelSpot(layout: Layout): [number, number] {
-  return canvasSpot(MODEL_WIDTH / 2, layout.grid.height + CARD_GAP + PANEL_HEIGHT / 2, layout);
+  return canvasSpot(MODEL_WIDTH / 2, layout.grid.height + CARD_GAP + layout.panelHeight / 2, layout);
 }
 
 interface FittedProps {
@@ -464,10 +474,10 @@ function Fitted({ character, at, fit: [fitX, fitY], active, children }: FittedPr
  * ratings packed on the right. With nobody tapped it is left blank at the same height, so the screen does not jump
  * when someone is (issues #163, #172).
  */
-function StatsPanel({ character, picked, color }: { character: Character | null; picked: boolean; color: string }) {
-  if (!character) return <View style={styles.panel} aria-hidden testID="stats-empty" />;
+function StatsPanel({ character, picked, color, height }: { character: Character | null; picked: boolean; color: string; height: number }) {
+  if (!character) return <View style={[styles.panel, { height }]} aria-hidden testID="stats-empty" />;
   return (
-    <View style={styles.panel} testID="stats-panel">
+    <View style={[styles.panel, { height }]} testID="stats-panel">
       <View style={styles.panelRatings}>
         <View style={styles.panelHeader}>
           <Text style={styles.panelTitle} numberOfLines={1}>
