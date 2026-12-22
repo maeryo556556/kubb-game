@@ -18,6 +18,7 @@ import {
 } from './court';
 import { KnockSounds } from './knockSound';
 import { LandSounds } from './landSound';
+import { RollSounds } from './rollSound';
 import { PEBBLE, Pebble } from './pebbles';
 import type { Obstacle } from './rules';
 import { DEFAULT_STAGE, GROUNDS, Ground, RollModel, STAGES } from './stages';
@@ -260,6 +261,8 @@ export class KubbWorld {
   /** Which landings of what was thrown, a baton (issue #297) or a kubb thrown in (issue #308), are heard this throw. */
   private readonly thrownLands = new LandSounds();
   private readonly knocks = new KnockSounds();
+  /** Rolling heard once a throw, not at every ground contact of the tumble. */
+  private readonly rolls = new RollSounds();
   /** Sounds and impacts are not told while true: see `quietly`. */
   private quiet = false;
 
@@ -435,7 +438,7 @@ export class KubbWorld {
     const strength = speed / SOUND_SPEED.loudest.land;
     if (this.thrownLands.hear(this.simTime, Math.min(1, strength))) this.emit('land', strength);
     const rolling = Math.hypot(ground.velocity.x, ground.velocity.z);
-    if (ground !== this.baton && !this.inkastTouched && rolling >= ROLL_SPEED.least) {
+    if (ground !== this.baton && !this.inkastTouched && rolling >= ROLL_SPEED.least && this.rolls.hear()) {
       this.emit('roll', rolling / ROLL_SPEED.loudest);
     }
   }
@@ -762,6 +765,7 @@ export class KubbWorld {
     this.heldOnGround = false;
     this.thrownLands.reset();
     this.knocks.reset();
+    this.rolls.reset();
     this.thudded.clear();
     for (const p of this.onField()) if (upY(p.body) <= THUD_UP_Y) this.thudded.add(p.body);
     this.emit('swish', this.held === this.baton ? aim.power : aim.power * 0.6);
