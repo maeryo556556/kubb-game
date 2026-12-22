@@ -48,6 +48,8 @@ test('a kubb thrown in swishes, lands and rolls on, and knocks on nothing', () =
   expect(kinds(sounds)[0]).toBe('swish');
   expect(kinds(sounds)).toEqual(expect.arrayContaining(['land', 'roll']));
   expect(kinds(sounds)).not.toContain('knock');
+  // However often the tumbling kubb meets the ground, its rolling is heard once.
+  expect(kinds(sounds).filter((s) => s === 'roll')).toHaveLength(1);
 });
 
 test('no one listening, or stopped listening, hears nothing', () => {

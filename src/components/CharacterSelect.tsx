@@ -58,18 +58,57 @@ const FACE_TURN = Math.PI + 0.16;
 
 /** Where the slots and the faces go on a screen `screen` in size. */
 function layoutFor(screen: { width: number; height: number }) {
-  // 横画面（iOSアプリ）では横幅を活かして広げ、縦のクロームを詰める（#365）。
   const landscape = screen.width > screen.height;
-  const maxWidth = landscape ? 600 : MAX_WIDTH;
-  const slotHeight = landscape ? 60 : SLOT_HEIGHT;
-  const panelHeight = landscape ? 108 : PANEL_HEIGHT;
-  const chrome = landscape ? 300 : CHROME_HEIGHT;
+  if (landscape) {
+    // One screen, no scrolling: the fifteen faces in a fixed 5x3 grid on the left, the ratings panel
+    // always on the right, sized from the height so the whole card fits however short the screen is.
+    const slotHeight = 52;
+    // Card padding, header, slots and gaps around the grid, measured from the render below.
+    const chrome = 148;
+    const gridHeight = Math.max(150, screen.height - chrome);
+    const iconByHeight = (gridHeight - CELL.gap * 2 - CELL.twoLineLabel * 3) / 3;
+    const inner = Math.min(940, screen.width - 32) - 20;
+    const icon = Math.max(40, Math.min(72, iconByHeight, (inner - 248 - CELL.gap * 4) / 5));
+    const gridWidth = icon * 5 + CELL.gap * 4;
+    const grid = faceGrid(
+      CHARACTER_LIST.map((c) => c.name),
+      gridWidth,
+      gridHeight,
+      5,
+    );
+    const panelWidth = Math.max(220, Math.min(340, inner - gridWidth - CARD_GAP));
+    const width = gridWidth;
+    const slot = (width - SLOT_GAP * (SQUAD_SIZE - 1)) / SQUAD_SIZE;
+    const slotIcon = Math.min(SLOT_ICON, slot - SLOT_ICON_SIDE * 2, slotHeight - 22);
+    return {
+      width,
+      slot,
+      slotPitch: slot + SLOT_GAP,
+      slotIcon,
+      slotName: {
+        width: slot - SLOT_BORDER * 2 - SLOT_NAME_SIDE * 2,
+        height: slotHeight - SLOT_BORDER * 2 - SLOT_TOP - slotIcon - SLOT_NAME_GAP,
+      },
+      grid,
+      stage: grid.height,
+      stageWidth: gridWidth + CARD_GAP + panelWidth,
+      panelWidth,
+      slotHeight,
+      panelHeight: grid.height,
+      cardMaxWidth: gridWidth + CARD_GAP + panelWidth + 20,
+      landscape,
+      zoom: (grid.icon * FACE_SHARE) / (HEAD.radius * 2),
+    };
+  }
+  const maxWidth = MAX_WIDTH;
+  const slotHeight = SLOT_HEIGHT;
+  const panelHeight = PANEL_HEIGHT;
   const width = Math.min(maxWidth, screen.width - SIDE_ROOM);
   const slot = (width - SLOT_GAP * (SQUAD_SIZE - 1)) / SQUAD_SIZE;
   const grid = faceGrid(
     CHARACTER_LIST.map((c) => c.name),
     width,
-    screen.height - chrome,
+    screen.height - CHROME_HEIGHT,
   );
   const slotIcon = Math.min(SLOT_ICON, slot - SLOT_ICON_SIDE * 2);
   return {
@@ -85,6 +124,8 @@ function layoutFor(screen: { width: number; height: number }) {
     grid,
     /** Height of the canvas under the faces and the ratings card together. */
     stage: grid.height + CARD_GAP + panelHeight,
+    stageWidth: width,
+    panelWidth: width,
     slotHeight,
     panelHeight,
     cardMaxWidth: maxWidth + 20,
@@ -152,6 +193,73 @@ export function CharacterSelect({ team, teamName, teamColor, initial, onDone, on
     onDone((team === 0 ? { 0: squad, 1: other } : { 0: other, 1: squad }) as Record<Team, Squad>);
   };
 
+  const tools = (
+    <View style={[styles.tools, { width: layout.landscape ? layout.stageWidth : layout.width }]} testID="team-tools">
+      <FavoriteButtons {...favoriteState} onSave={keepFavorite} onRecall={recallFavorite} />
+      <Pressable onPress={() => setRanking(true)} style={styles.rankingButton} accessibilityRole="button">
+        <Text style={styles.rankingButtonText} numberOfLines={1}>
+          性能ランキングを見る
+        </Text>
+      </Pressable>
+    </View>
+  );
+  const slots = (
+    <Slots
+      squad={squad}
+      focus={shown}
+      color={color}
+      layout={layout}
+      onFocus={setShown}
+      onMove={(from, to) => setSquad(moveMember(squad, from, to))}
+    />
+  );
+  const buttons = (
+    <View style={[styles.row, layout.landscape && styles.rowEnd]}>
+      <Pressable style={styles.button} onPress={onBack}>
+        <Text style={styles.buttonText}>戻る</Text>
+      </Pressable>
+      {full ? (
+        <Pressable style={[styles.button, { backgroundColor: color }]} onPress={confirm}>
+          <Text style={styles.buttonText}>{doneLabel}</Text>
+        </Pressable>
+      ) : (
+        <Pressable style={styles.button} onPress={autoFill}>
+          <Text style={styles.buttonText}>おまかせ（あと{SQUAD_SIZE - squad.length}人）</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+
+  if (layout.landscape) {
+    return (
+      <View style={[styles.card, styles.cardLandscape, { maxWidth: layout.cardMaxWidth }]}>
+        <View style={[styles.headerRow, { width: layout.stageWidth }]}>
+          <Text style={styles.title}>
+            <Text style={{ color }}>{teamName[team]}</Text>のチーム
+          </Text>
+          <Text style={styles.sub}>インカスト担当：精度最高のメンバー</Text>
+        </View>
+        {tools}
+        <StatRanking visible={ranking} onClose={() => setRanking(false)} />
+        <View style={{ width: layout.stageWidth, alignItems: 'flex-start' }}>{slots}</View>
+        <View style={{ width: layout.stageWidth, height: layout.stage, flexDirection: 'row', gap: CARD_GAP }}>
+          <Models focus={shown} layout={layout} />
+          <Faces squad={squad} focus={shown} color={color} layout={layout} onTap={toggle} onFocus={setShown} />
+          <View style={{ width: layout.panelWidth, height: layout.panelHeight, gap: CARD_GAP }}>
+            <StatsPanel
+              character={shown && CHARACTERS[shown]}
+              picked={!!shown && squad.includes(shown)}
+              color={color}
+              height={layout.panelHeight - 52}
+              landscape
+            />
+            {buttons}
+          </View>
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={[styles.card, { maxWidth: layout.cardMaxWidth }]}>
       <Text style={styles.title}>
@@ -159,42 +267,15 @@ export function CharacterSelect({ team, teamName, teamColor, initial, onDone, on
       </Text>
       <Text style={styles.sub}>インカスト担当：精度最高のメンバー</Text>
       {/* A row of its own under the title, so no button ever lies over it, however narrow the screen (issue #342). */}
-      <View style={[styles.tools, { width: layout.width }]} testID="team-tools">
-        <FavoriteButtons {...favoriteState} onSave={keepFavorite} onRecall={recallFavorite} />
-        <Pressable onPress={() => setRanking(true)} style={styles.rankingButton} accessibilityRole="button">
-          <Text style={styles.rankingButtonText} numberOfLines={1}>
-            性能ランキングを見る
-          </Text>
-        </Pressable>
-      </View>
+      {tools}
       <StatRanking visible={ranking} onClose={() => setRanking(false)} />
-      <Slots
-        squad={squad}
-        focus={shown}
-        color={color}
-        layout={layout}
-        onFocus={setShown}
-        onMove={(from, to) => setSquad(moveMember(squad, from, to))}
-      />
+      {slots}
       <View style={{ width: layout.width, height: layout.stage, gap: CARD_GAP }}>
         <Models focus={shown} layout={layout} />
         <Faces squad={squad} focus={shown} color={color} layout={layout} onTap={toggle} onFocus={setShown} />
         <StatsPanel character={shown && CHARACTERS[shown]} picked={!!shown && squad.includes(shown)} color={color} height={layout.panelHeight} />
       </View>
-      <View style={styles.row}>
-        <Pressable style={styles.button} onPress={onBack}>
-          <Text style={styles.buttonText}>戻る</Text>
-        </Pressable>
-        {full ? (
-          <Pressable style={[styles.button, { backgroundColor: color }]} onPress={confirm}>
-            <Text style={styles.buttonText}>{doneLabel}</Text>
-          </Pressable>
-        ) : (
-          <Pressable style={styles.button} onPress={autoFill}>
-            <Text style={styles.buttonText}>おまかせ（あと{SQUAD_SIZE - squad.length}人）</Text>
-          </Pressable>
-        )}
-      </View>
+      {buttons}
     </View>
   );
 }
@@ -338,7 +419,7 @@ function Models({ focus, layout }: { focus: CharacterId | null; layout: Layout }
           <Fitted
             key={focus}
             at={modelSpot(layout)}
-            fit={[(MODEL_WIDTH - 8) / zoom, (layout.panelHeight - 12) / zoom]}
+            fit={layout.landscape ? [(layout.panelWidth - 16) / zoom, 80 / zoom] : [(MODEL_WIDTH - 8) / zoom, (layout.panelHeight - 12) / zoom]}
             active
             character={CHARACTERS[focus]}
           >
@@ -411,11 +492,13 @@ function Faces({ squad, focus, color, layout, onTap, onFocus }: FacesProps) {
 
 /** Where a point `x`, `y` pixels from the top left of the canvas is, in the units its camera draws, origin at the centre. */
 function canvasSpot(x: number, y: number, layout: Layout): [number, number] {
-  return [(x - layout.width / 2) / layout.zoom, (layout.stage / 2 - y) / layout.zoom];
+  return [(x - layout.stageWidth / 2) / layout.zoom, (layout.stage / 2 - y) / layout.zoom];
 }
 
 /** Where the middle of the model on the ratings card's left is in the canvas. */
 function modelSpot(layout: Layout): [number, number] {
+  // Landscape: the model stands at the top of the right-hand panel, above the ratings.
+  if (layout.landscape) return canvasSpot(layout.width + CARD_GAP + layout.panelWidth / 2, 44, layout);
   return canvasSpot(MODEL_WIDTH / 2, layout.grid.height + CARD_GAP + layout.panelHeight / 2, layout);
 }
 
@@ -474,10 +557,10 @@ function Fitted({ character, at, fit: [fitX, fitY], active, children }: FittedPr
  * ratings packed on the right. With nobody tapped it is left blank at the same height, so the screen does not jump
  * when someone is (issues #163, #172).
  */
-function StatsPanel({ character, picked, color, height }: { character: Character | null; picked: boolean; color: string; height: number }) {
-  if (!character) return <View style={[styles.panel, { height }]} aria-hidden testID="stats-empty" />;
+function StatsPanel({ character, picked, color, height, landscape }: { character: Character | null; picked: boolean; color: string; height: number; landscape?: boolean }) {
+  if (!character) return <View style={[styles.panel, landscape && styles.panelLandscape, { height }]} aria-hidden testID="stats-empty" />;
   return (
-    <View style={[styles.panel, { height }]} testID="stats-panel">
+    <View style={[styles.panel, landscape && styles.panelLandscape, { height }]} testID="stats-panel">
       <View style={styles.panelRatings}>
         <View style={styles.panelHeader}>
           <Text style={styles.panelTitle} numberOfLines={1}>
@@ -501,6 +584,8 @@ const styles = StyleSheet.create({
     gap: CARD_GAP,
     maxWidth: MAX_WIDTH + 20,
   },
+  cardLandscape: { paddingVertical: 8, gap: 6 },
+  headerRow: { flexDirection: 'row', alignItems: 'baseline', gap: 12 },
   title: { color: '#fff', fontSize: 20 },
   sub: { color: '#fff', fontSize: 11, textAlign: 'center' },
   tools: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
@@ -589,6 +674,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: 'rgba(255,255,255,0.06)',
   },
+  panelLandscape: { paddingLeft: 10, paddingTop: 88 },
   panelRatings: { flex: 1, justifyContent: 'center', gap: 4 },
   panelHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   panelTitle: { color: '#fff', fontSize: 14, flexShrink: 1 },
@@ -601,6 +687,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   row: { flexDirection: 'row', gap: 10 },
+  rowEnd: { justifyContent: 'flex-end' },
   button: { backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 12, paddingHorizontal: 18, paddingVertical: 10 },
   buttonText: { color: '#fff', fontSize: 16 },
 });

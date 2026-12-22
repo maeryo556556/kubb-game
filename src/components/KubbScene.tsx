@@ -53,6 +53,7 @@ import { HEAD } from './thrower/rig';
 import { ThrowerModel, ThrowerRig, handOffset, shownCrouch } from './ThrowerModel';
 import { AIM_DITHER_COVERAGE, setThrowerDither } from './ditherFade';
 import { THROW_KIND } from './ThrowKindBanner';
+import { SWING_ARC, SWING_S, isTurnJump, swingOffset } from './sceneTransition';
 
 const WOOD = '#d8b27a';
 const KING_WOOD = '#c48a45';
@@ -278,6 +279,10 @@ const Simulation = memo(function Simulation({
   const thrownAt = useRef<number | null>(null);
   const stance = useMemo(() => new Stance(), []);
   const look = useRef(HOME_LOOK.clone());
+  /** The camera's swing round the court on a scene change: when it started, how long, how wide. */
+  const swing = useRef<{ start: number; seconds: number; arc: { side: number; rise: number } } | null>(null);
+  const prevHome = useRef<Vector3 | null>(null);
+  const prevKind = useRef<string | null>(null);
   const hitMarks = useRef<HitMarksControl | null>(null);
   /**
    * Issue #233: the hit stop and the view's shake, the frame clock as of this frame, and how far the shake moved the
@@ -447,6 +452,28 @@ const Simulation = memo(function Simulation({
     if (dragging && !following) {
       camera.position.x = goal.x;
       look.current.x = goalLook.x;
+    }
+    // Scene changes swing the camera round instead of cutting: the full arc as the turn passes to the
+    // other side, a smaller one between inkast and baton throws. It rides on the easing above and
+    // blocks nothing, so a skip or a quick throw is never held up by it.
+    if (!following && !placing && !paused) {
+      if (prevHome.current && isTurnJump(prevHome.current, home)) {
+        swing.current = { start: clock.elapsedTime, seconds: SWING_S.turn, arc: SWING_ARC.turn };
+      } else if (holding && prevKind.current !== null && prevKind.current !== projectile) {
+        swing.current = { start: clock.elapsedTime, seconds: SWING_S.kind, arc: SWING_ARC.kind };
+      }
+      prevHome.current = (prevHome.current ?? new Vector3()).copy(home);
+      if (holding) prevKind.current = projectile;
+    }
+    if (swing.current) {
+      const progress = (clock.elapsedTime - swing.current.start) / swing.current.seconds;
+      if (progress >= 1) swing.current = null;
+      else {
+        const offset = swingOffset(progress, swing.current.arc);
+        const pushed = new Vector3(offset.x, offset.y, 0);
+        camera.position.add(pushed);
+        feel.moved.add(pushed);
+      }
     }
     camera.lookAt(look.current);
     if (camera instanceof PerspectiveCamera) {

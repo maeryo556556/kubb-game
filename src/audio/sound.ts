@@ -45,6 +45,12 @@ const MUSIC: Record<Music, { source: number; gain: number }> = {
 
 /** The same effect again sooner than this, in ms, is not played: the physics can report one contact twice. */
 const REPEAT_MS = 45;
+/**
+ * Rolling is the exception: the clip itself runs about a second, and inkast throws come one after
+ * another, so a fresh roll starting over the last one's tail was heard as rolling on and on. A new
+ * one waits until the last has finished.
+ */
+const REPEAT_MS_BY_EFFECT: Partial<Record<Effect, number>> = { roll: 1200 };
 /** The quietest a reported sound plays, as a share of its loudest: a faint knock is still heard. */
 const SOFTEST = 0.2;
 
@@ -150,7 +156,7 @@ export function playEffect(effect: Effect, strength = 1): void {
   const voices = players?.effects.get(effect);
   if (!voices || away || !effectsOn || volume === 0) return;
   const now = Date.now();
-  if (now - voices.lastAt < REPEAT_MS) return;
+  if (now - voices.lastAt < (REPEAT_MS_BY_EFFECT[effect] ?? REPEAT_MS)) return;
   voices.lastAt = now;
   const player = voices.players[voices.next];
   voices.next = (voices.next + 1) % voices.players.length;

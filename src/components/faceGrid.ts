@@ -32,7 +32,9 @@ function gridOf(names: readonly string[], width: number, columns: number): FaceG
  * It stops at ICON.min, below which a face is too small to tell apart, and lets the grid run taller instead. When the
  * icons get too narrow for a long name on one line, every name gets room for two.
  */
-export function faceGrid(names: readonly string[], width: number, maxHeight: number): FaceGrid {
+export function faceGrid(names: readonly string[], width: number, maxHeight: number, columns?: number): FaceGrid {
+  // A fixed column count (the landscape select's 5x3) is taken as given: the caller sized the width to fit.
+  if (columns !== undefined) return gridOf(names, width, columns);
   let grid = gridOf(names, width, Math.max(1, Math.floor((width + CELL.gap) / (ICON.max + CELL.gap))));
   while (grid.height > maxHeight) {
     const next = gridOf(names, width, grid.columns + 1);

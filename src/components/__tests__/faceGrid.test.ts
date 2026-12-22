@@ -32,6 +32,12 @@ describe('the face grid', () => {
     expect(grid.icon).toBeGreaterThanOrEqual(ICON.min);
   });
 
+  test('a fixed five columns is taken as given, for the landscape 5x3 grid', () => {
+    const grid = faceGrid(NAMES, 334, 240, 5);
+    expect(grid).toMatchObject({ columns: 5, rows: 3 });
+    expect(grid.height).toBeLessThanOrEqual(240);
+  });
+
   test('icons stop shrinking at the smallest size and the grid runs taller instead', () => {
     const grid = faceGrid(roster(200), WIDTH, 260);
     expect(grid.icon).toBeGreaterThanOrEqual(ICON.min);

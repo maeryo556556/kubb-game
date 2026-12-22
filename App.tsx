@@ -934,46 +934,34 @@ useEffect(() => {
 
       {!practice && !menuOpen && mode !== null && !stageChosen && (
         <View style={[styles.resultLayer, layerPad]}>
-          {/* Scrolls when the screen is too short for the cards and their pictures. */}
-          <ScrollView style={styles.scrollLayer} contentContainerStyle={[styles.scrollContent, layerPad]}>
-            <StageSelect
-              stage={stage}
-              onChange={pickStage}
-              onDone={() => setStageChosen(true)}
-              onBack={toMenu}
-            />
-          </ScrollView>
+          {/* One screen, no scrolling: the cards size themselves to the height. */}
+          <StageSelect stage={stage} onChange={pickStage} onDone={() => setStageChosen(true)} onBack={toMenu} />
         </View>
       )}
 
       {!practice && !menuOpen && mode !== null && stageChosen && cast === null && !reviewing && (
         <View style={[styles.resultLayer, layerPad]}>
-          {/* Scrolls when the screen is too short for the whole select. */}
-          <ScrollView style={styles.scrollLayer} contentContainerStyle={[styles.scrollContent, layerPad]}>
-            <CharacterSelect
-              team={PLAYER_TEAM}
-              teamName={[label.team[0], label.team[1]]}
-              teamColor={TEAM_COLOR}
-              initial={picked}
-              onDone={review}
-              onBack={() => setStageChosen(false)}
-            />
-          </ScrollView>
+          <CharacterSelect
+            team={PLAYER_TEAM}
+            teamName={[label.team[0], label.team[1]]}
+            teamColor={TEAM_COLOR}
+            initial={picked}
+            onDone={review}
+            onBack={() => setStageChosen(false)}
+          />
         </View>
       )}
 
       {!practice && !menuOpen && mode !== null && stageChosen && cast === null && reviewing && picked && (
         <View style={[styles.resultLayer, layerPad]}>
-          <ScrollView style={styles.scrollLayer} contentContainerStyle={[styles.scrollContent, layerPad]}>
-            <Lineup
-              squads={picked}
-              teamName={[label.team[0], label.team[1]]}
-              teamColor={TEAM_COLOR}
-              stage={STAGES[stage]}
-              onStart={start}
-              onBack={() => setReviewing(false)}
-            />
-          </ScrollView>
+          <Lineup
+            squads={picked}
+            teamName={[label.team[0], label.team[1]]}
+            teamColor={TEAM_COLOR}
+            stage={STAGES[stage]}
+            onStart={start}
+            onBack={() => setReviewing(false)}
+          />
         </View>
       )}
 
