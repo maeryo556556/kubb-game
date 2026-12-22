@@ -42,22 +42,6 @@ function mix(out: Float32Array, src: Float32Array, at: number, gain = 1, wrap = 
   }
 }
 
-/** A partial of a struck tone: `ratio` × the pitch, at `amp`, dying away to 1/e in `decay` seconds. */
-type Partial = readonly [ratio: number, amp: number, decay: number];
-
-/** A struck tone: decaying sine partials after an `attack`-second fade in that stops it clicking. */
-function strike(seconds: number, hz: number, partials: readonly Partial[], attack = 0.002): Float32Array {
-  const out = silence(seconds);
-  for (const [ratio, amp, decay] of partials) {
-    const w = (TAU * hz * ratio) / RATE;
-    if (hz * ratio >= RATE / 2) continue;
-    for (let i = 0; i < out.length; i++) {
-      const t = i / RATE;
-      out[i] += amp * Math.sin(w * i) * Math.exp(-t / decay) * Math.min(1, t / attack);
-    }
-  }
-  return out;
-}
 
 /** White noise shaped by `envelope(t)`. */
 function noise(seconds: number, seed: number, envelope: (t: number) => number): Float32Array {
@@ -86,8 +70,6 @@ function filter(x: Float32Array, kind: 'low' | 'band' | 'high', hz: (t: number) 
   return out;
 }
 
-const fixed = (hz: number) => () => hz;
-const decaying = (seconds: number) => (t: number) => Math.exp(-t / seconds);
 
 /** Scales `x` so its loudest sample is `peak`. */
 function normalise(x: Float32Array, peak = 0.9): Float32Array {
@@ -98,196 +80,149 @@ function normalise(x: Float32Array, peak = 0.9): Float32Array {
 }
 
 // ── Instruments ──────────────────────────────────────────────────────────────────────────────────
+// Issue #211: the whole set was remade as "minimal glass" — a sub sine for the body of an impact, a short
+// click for its edge, and FM bells for anything melodic. Clean and modern, and easy on the ears over a match.
 
-/** A wooden bar: the marimba's strong fourth partial and a quick tenth for the mallet. */
-const marimba = (hz: number, seconds = 0.9) =>
-  strike(seconds, hz, [
-    [1, 1, 0.35],
-    [3.9, 0.22, 0.06],
-    [9.2, 0.05, 0.015],
-  ]);
+/** The audition envelope: a linear attack to `peak`, then an exponential fall to near silence at `seconds`. */
+const glassEnv = (peak: number, attack: number, seconds: number) => (t: number) =>
+  t < attack ? (peak * t) / attack : peak * (0.0001 / peak) ** ((t - attack) / Math.max(seconds - attack, 1e-4));
 
-/** A small bell, for the winning jingle's sparkle. */
-const bell = (hz: number, seconds = 1.6) =>
-  strike(seconds, hz, [
-    [1, 0.7, 0.6],
-    [2.76, 0.35, 0.3],
-    [5.4, 0.15, 0.12],
-  ]);
-
-/** A plucked bass note. */
-const bass = (hz: number, seconds = 0.7) =>
-  strike(seconds, hz, [
-    [1, 1, 0.28],
-    [2, 0.35, 0.12],
-  ], 0.004);
-
-/** A gentle sung tone with vibrato, for the losing jingle. */
-function hum(hz: number, seconds: number): Float32Array {
-  const out = silence(seconds + 0.25);
+/** A pure sine gliding from `hz` to `to` Hz: the sub body under impacts, and the losing jingle's plain notes. */
+function sub(seconds: number, hz: number, to: number, peak: number, attack = 0.003): Float32Array {
+  const out = silence(seconds);
+  const env = glassEnv(peak, attack, seconds);
   let phase = 0;
   for (let i = 0; i < out.length; i++) {
     const t = i / RATE;
-    phase += (TAU * hz * (1 + 0.006 * Math.sin(TAU * 5 * t) * Math.min(1, t / 0.3))) / RATE;
-    const env = Math.min(1, t / 0.03) * (t < seconds ? 1 - 0.3 * (t / seconds) : Math.max(0, 0.7 * (1 - (t - seconds) / 0.25)));
-    out[i] = (Math.sin(phase) + 0.3 * Math.sin(3 * phase) + 0.1 * Math.sin(5 * phase)) * env;
+    phase += (TAU * hz * (to / hz) ** (t / seconds)) / RATE;
+    out[i] = Math.sin(phase) * env(t);
   }
   return out;
 }
 
+/** An FM bell: a carrier at `hz` modulated at `ratio` × `hz`, the modulation dying away with the note. */
+function fmBell(seconds: number, hz: number, ratio: number, index: number, peak: number): Float32Array {
+  const out = silence(seconds);
+  const env = glassEnv(peak, 0.003, seconds);
+  let carrier = 0;
+  let modulator = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / RATE;
+    modulator += (TAU * hz * ratio) / RATE;
+    const depth = hz * index * (1 / (hz * index)) ** (t / seconds);
+    carrier += (TAU * hz + depth * Math.sin(modulator)) / RATE;
+    out[i] = Math.sin(carrier) * env(t);
+  }
+  return out;
+}
+
+/** Filtered noise with the glass envelope, its cutoff gliding from `hz` to `to` Hz. */
+function glassNoise(
+  seconds: number,
+  seed: number,
+  kind: 'low' | 'band' | 'high',
+  hz: number,
+  to: number,
+  q: number,
+  peak: number,
+  attack = 0.003,
+): Float32Array {
+  const env = glassEnv(peak, attack, seconds);
+  return filter(noise(seconds, seed, env), kind, (t) => hz * (to / hz) ** (t / seconds), q);
+}
+
 // ── Effects ──────────────────────────────────────────────────────────────────────────────────────
 
-/** The baton (or a kubb) leaving the hand: a rush of air that rises and falls in pitch. */
+/** The baton (or a kubb) leaving the hand: a clean rush of air sweeping up in pitch. */
 export function swish(): Float32Array {
-  const seconds = 0.34;
-  const swell = (t: number) => Math.sin((Math.PI * t) / seconds) ** 2;
-  return normalise(filter(noise(seconds, 11, swell), 'band', (t) => 500 + 2600 * swell(t), 2.5));
+  return normalise(glassNoise(0.28, 11, 'band', 600, 3200, 2.5, 0.25, 0.08));
 }
 
-/**
- * How fast an impact sound comes in (issue #233), s: half a millisecond is as sudden as a tone can start without
- * clicking. The hit is felt in the first few milliseconds, so impacts start at full strength and ring on briefly.
- */
-const HIT_ATTACK = 0.0005;
-/**
- * The peak impacts are scaled to. Their sharper start and shorter ring would leave them about 1 dB quieter than
- * before at 0.9; at this peak their first 20 ms are as loud as before, so the mix with the music is kept.
- */
-const HIT_PEAK = 0.99;
-
-/** A sharp crack of noise above `hz`, at the very start of an impact: what makes the hit heard as a hit. */
-const crack = (seed: number, hz: number, seconds = 0.003) =>
-  filter(noise(0.02, seed, decaying(seconds)), 'high', fixed(hz));
-
-/** Wood striking wood: a hard, short, hollow clack. */
+/** Wood striking wood, glassily: a sub thump, a bright click, and a short FM ring. */
 export function knock(): Float32Array {
-  const out = strike(0.25, 880, [
-    [1, 1, 0.042],
-    [2.32, 0.55, 0.03],
-    [3.97, 0.3, 0.018],
-    [5.61, 0.15, 0.011],
-  ], HIT_ATTACK);
-  mix(out, crack(3, 2500, 0.002), 0, 0.7);
-  // The wood's body: a low knock under the clack, gone in a few hundredths of a second.
-  mix(out, strike(0.08, 220, [[1, 0.45, 0.012]], HIT_ATTACK), 0);
-  return normalise(out, HIT_PEAK);
+  const out = silence(0.2);
+  mix(out, sub(0.12, 180, 90, 0.7, 0.0005), 0);
+  mix(out, glassNoise(0.03, 3, 'high', 3000, 3000, 0.7, 0.35, 0.0005), 0);
+  mix(out, fmBell(0.18, 1320, 3.01, 2, 0.18), 0);
+  return normalise(out, 0.99);
 }
 
-/** A kubb toppling onto the grass: a heavy hollow thump, then a smaller one as it settles. */
+/** A kubb toppling onto the grass: a deep sub fall, a soft wash, then a smaller settle. */
 export function fall(): Float32Array {
-  const thump = () => {
-    const out = strike(0.4, 200, [
-      [1, 1, 0.08],
-      [2.35, 0.5, 0.05],
-      [5.3, 0.2, 0.022],
-    ], HIT_ATTACK);
-    mix(out, filter(noise(0.2, 5, decaying(0.032)), 'low', fixed(450)), 0, 1.2);
-    mix(out, crack(19, 1200, 0.004), 0, 0.5);
-    return out;
-  };
-  const out = silence(0.42);
-  mix(out, thump(), 0);
-  mix(out, thump(), 0.09, 0.28);
-  return normalise(out, HIT_PEAK);
+  const out = silence(0.4);
+  mix(out, sub(0.35, 140, 60, 0.8, 0.0005), 0);
+  mix(out, glassNoise(0.18, 5, 'low', 500, 500, 0.7, 0.2, 0.0005), 0);
+  mix(out, sub(0.25, 110, 55, 0.35), 0.1);
+  return normalise(out, 0.99);
 }
 
-/** What was thrown landing on the grass: a dull, soft thud. */
+/** What was thrown landing on the grass: a soft sub thud under a muted wash. */
 export function land(): Float32Array {
-  const out = filter(noise(0.3, 7, decaying(0.042)), 'low', fixed(320));
-  mix(out, strike(0.3, 85, [[1, 0.35, 0.06]], HIT_ATTACK), 0);
-  mix(out, strike(0.1, 620, [[1, 0.08, 0.025]], HIT_ATTACK), 0);
-  mix(out, crack(29, 900, 0.003), 0, 0.25);
-  return normalise(out, HIT_PEAK);
+  const out = silence(0.25);
+  mix(out, sub(0.22, 120, 55, 0.55, 0.0005), 0);
+  mix(out, glassNoise(0.12, 7, 'low', 400, 400, 0.7, 0.15, 0.0005), 0);
+  return normalise(out, 0.99);
 }
 
-/** A kubb tumbling on across the grass after it lands: soft knocks, slowing, over a rustle. */
+/** A kubb tumbling on across the grass: five soft sub taps, slowing, over a faint rustle. Heard once per throw. */
 export function roll(): Float32Array {
-  const seconds = 0.9;
-  const out = filter(noise(seconds, 13, (t) => 0.25 * Math.exp(-t / 0.35)), 'band', fixed(1400), 0.8);
-  const next = random(17);
-  let at = 0;
-  let gap = 0.07;
-  for (let k = 0; at < seconds - 0.15; k++) {
-    const tumble = strike(0.15, 300 + 160 * next(), [
-      [1, 1, 0.04],
-      [2.4, 0.4, 0.02],
-    ]);
-    mix(out, filter(tumble, 'low', fixed(1800)), at, Math.exp(-at / 0.35));
-    at += gap;
-    gap *= 1.22;
+  const out = silence(0.85);
+  for (let i = 0; i < 5; i++) {
+    mix(out, sub(0.09, 160 - i * 12, 90, 0.28 * 0.75 ** i), i * 0.13 + i * i * 0.012);
   }
+  mix(out, glassNoise(0.7, 13, 'band', 900, 900, 0.7, 0.05, 0.05), 0);
   return normalise(out);
 }
 
-/** The few watchers applauding a hit, timed to the applause they act out. */
+/** The few watchers applauding a hit, timed to the applause they act out: short, bright, glassy claps. */
 export function applause(): Float32Array {
   const { seconds, rise, fall: lower, claps } = APPLAUSE;
   const out = silence(seconds + 0.2);
   const next = random(23);
   const clappers = WATCHERS.most;
   for (let who = 0; who < clappers; who++) {
-    // Each pair of hands claps `claps` times or so while held up, at its own pace.
     const count = claps + Math.floor(next() * 3);
     const span = seconds - rise - lower;
     for (let c = 0; c < count; c++) {
       const at = rise + ((c + 0.5) / count) * span + (next() - 0.5) * 0.06;
-      const centre = 900 + 1400 * next();
-      const clap = filter(noise(0.05, 100 * who + c, decaying(0.008)), 'band', fixed(centre), 1.3);
-      mix(out, clap, at, 0.6 + 0.4 * next());
+      const centre = 1200 + 1400 * next();
+      mix(out, glassNoise(0.04, 100 * who + c, 'band', centre, centre, 1.5, 0.12), at, 0.6 + 0.4 * next());
     }
   }
   return normalise(out);
 }
 
-/** The winners' jingle: a bright rising arpeggio on wood and bells, ending on the chord. */
+/** The winners' jingle: a bright FM-bell arpeggio over a low sub root. */
 export function win(): Float32Array {
-  const out = silence(2.2);
-  [72, 76, 79, 84].forEach((note, i) => mix(out, marimba(midi(note)), i * 0.11));
-  for (const note of [72, 76, 79, 84]) mix(out, marimba(midi(note), 1.6), 0.5, 0.6);
-  for (const note of [84, 88, 91, 96]) mix(out, bell(midi(note)), 0.5 + (note - 84) * 0.012, 0.25);
-  mix(out, bass(midi(48), 1.4), 0.5, 0.7);
+  const out = silence(1.8);
+  [72, 76, 79, 84].forEach((note, i) => mix(out, fmBell(1.2, midi(note), 2.99, 2.5, 0.3), i * 0.1));
+  mix(out, fmBell(1.2, midi(48), 1, 1, 0.3), 0.4);
   return normalise(out);
 }
 
-/** The losers' jingle: a soft hum sliding down by semitones. */
+/** The losers' jingle: three plain sine notes stepping down, nothing else. */
 export function lose(): Float32Array {
-  const out = silence(2.2);
-  [67, 66, 65].forEach((note, i) => mix(out, hum(midi(note), 0.22), i * 0.28, 0.8));
-  mix(out, hum(midi(64), 1.1), 0.84, 0.8);
-  mix(out, bass(midi(40), 1.3), 0.84, 0.6);
+  const out = silence(1.5);
+  [67, 65, 64].forEach((note, i) => mix(out, sub(0.7, midi(note), midi(note), 0.25, 0.02), i * 0.25));
   return normalise(out, 0.8);
 }
 
-/** A button pressed: a light wooden tick. */
+/** A button pressed: one tiny FM tick. */
 export function tap(): Float32Array {
-  const out = strike(0.08, 1300, [
-    [1, 1, 0.012],
-    [2.7, 0.3, 0.006],
-  ], 0.001);
-  return normalise(out);
+  return normalise(fmBell(0.12, 1560, 2.99, 1.5, 0.25));
 }
 
-/**
- * The player's turn starting (issue #190): two bright wooden notes rising a fifth, with a bell on the second, so
- * it says "your go" without sounding like the winning jingle.
- */
+/** The player's turn starting: two FM bells rising a fifth — "your go", without the winning jingle. */
 export function turn(): Float32Array {
   const out = silence(0.9);
-  mix(out, marimba(midi(74), 0.6), 0);
-  mix(out, marimba(midi(81), 0.8), 0.13);
-  mix(out, bell(midi(93), 0.8), 0.13, 0.18);
+  [74, 81].forEach((note, i) => mix(out, fmBell(0.7, midi(note), 2.99, 2, 0.3), i * 0.12));
   return normalise(out, 0.85);
 }
 
-/**
- * The computer's turn starting (issue #190): two lower, softer notes falling a fourth, so the player hears at once
- * that the other side is up.
- */
+/** The computer's turn starting: two softer FM bells falling a fourth. */
 export function cpuTurn(): Float32Array {
   const out = silence(0.9);
-  mix(out, marimba(midi(67), 0.6), 0);
-  mix(out, marimba(midi(62), 0.8), 0.15);
-  mix(out, bass(midi(50), 0.7), 0.15, 0.35);
+  [67, 62].forEach((note, i) => mix(out, fmBell(0.6, midi(note), 2.99, 1.2, 0.22), i * 0.14));
   return normalise(out, 0.75);
 }
 
