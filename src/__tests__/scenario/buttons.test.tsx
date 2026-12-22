@@ -22,6 +22,8 @@ describe('ボタン一通り', () => {
   it('設定と遊び方を開いて閉じる', async () => {
     await d.press('設定');
     expect(d.has('設定')).toBe(true);
+    await d.press('CPUの強さ 強い');
+    await d.press('CPUの強さ 弱い');
     await d.press('初期設定にもどす');
     await d.press('閉じる');
     expect(d.has('ランダム対戦')).toBe(true);
