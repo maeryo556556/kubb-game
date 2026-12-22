@@ -14,8 +14,9 @@ import {
 } from 'react';
 import {  ScrollView,  StyleSheet,  useWindowDimensions,  View,} from 'react-native';
 
-import { playEffect } from './src/audio/sound';
-import { useGameAudio } from './src/audio/useGameAudio';
+import { getSettings, playEffect, setSettings } from './src/audio/sound';
+import { useGameAudio, useSettings } from './src/audio/useGameAudio';
+import { releaseBuzz, useHitBuzz } from './src/haptics/haptics';
 import { FONTS, Text } from './src/components/AppText';
 import { CharacterSelect } from './src/components/CharacterSelect';
 import { HitEffect, hitEffectMs } from './src/components/HitEffect';
@@ -33,7 +34,9 @@ import { PlaceOnCourt } from './src/components/PlaceOnCourt';
 import { PullAim, PullToThrow, StandDrag } from './src/components/PullToThrow';
 import { GRAB_SLOP, grabSlop } from './src/components/stanceGrab';
 import { PracticeGuide } from './src/components/PracticeGuide';
+import { FirstThrowGuide, firstThrowGuideShown } from './src/components/FirstThrowGuide';
 import { ResultRepresentatives } from './src/components/ResultRepresentatives';
+import { ResultStats } from './src/components/ResultStats';
 import { RoundButton } from './src/components/RoundButton';import { HUD_CORNER_GAP, hudLayout } from './src/components/hudLayout';
 import { SettingsPanel } from './src/components/SettingsPanel';
 import { StageSelect } from './src/components/StageSelect';
@@ -201,6 +204,7 @@ function Game() {
   const match = practice?.match ?? game;
   // Re-render whenever the match changes; the match itself is the state.
   const version = useSyncExternalStore(match.subscribe, () => match.version);
+  const settings = useSettings();
   const { world, rules, phase } = match;
   /** The mode of the match being set up or played; null before the first one is chosen. */
   const [mode, setMode] = useState<Mode | null>(null);
@@ -268,7 +272,8 @@ function Game() {
    */
   const [skipped, setSkipped] = useState<string | null>(null);
   const cpuTurnKey = cpuTurn && cast !== null ? `${matchNo}:${rules.turnNumber}` : null;
-  const skipping = cpuTurnKey !== null && skipped === cpuTurnKey;
+  // The settings can skip every CPU turn by themselves; ⏭ skips the one under way.
+  const skipping = cpuTurnKey !== null && (skipped === cpuTurnKey || settings.cpuAutoSkip);
   const cpuPreview = useCpuPlayer(game, mode === 'cpu' && cast && !paused && !practice ? CPU_TEAM : null, skipping);
   /** Each team's members as thrown on screen: the practice's own, or the game's once chosen. */
   const teams = practice ? PRACTICE_TEAMS : cast;
@@ -413,6 +418,9 @@ function Game() {
   const throwWith = (aim: PullAim) => {
     const meant = { ...setup, ...aim };
     const thrown = inkast ? meant : scatter(meant, spreadFor(meant));
+    releaseBuzz(inkast);
+    // One baton thrown — in a match or the practice — and the pull guide has done its work for good.
+    if (!inkast && !getSettings().throwGuideDone) setSettings({ ...getSettings(), throwGuideDone: true });
     if (onlineOn) onlineGame.throw(thrown);
     else match.throw(thrown);
   };
@@ -638,8 +646,12 @@ useEffect(() => {
   /** The turn of the match under way, signalled with a banner and a chime as it starts (issue #190); not in the practice. */
   const turnUnderWay =
     !practice && cast !== null ? turnStart(rules, matchNo, mode === 'cpu' ? CPU_TEAM : mine !== null ? other(mine) : null) : null;
+  // A CPU turn the settings skip by themselves is not announced: its banner and chime would only flash past.
+  const turnShown = settings.cpuAutoSkip && mode === 'cpu' && turnUnderWay?.team === CPU_TEAM ? null : turnUnderWay;
+  // A hit lands in the hand as it settles: one's own throws, and a king falling either way.
+  useHitBuzz(match.hit, practice !== null || turn === (mine !== null ? mine : PLAYER_TEAM), version);
   useGameAudio({
-    turn: turnUnderWay,
+    turn: turnShown,
     world,
     cheered: spectators.length > 0 && applauds(match.hit) ? match.hit : null,
     // Against the computer, its win is the player's loss; between two players someone always wins.
@@ -698,16 +710,16 @@ useEffect(() => {
     color="#ffd54a"
   />
 )}
-{turnUnderWay && !king && (
+{turnShown && !king && (
         <TurnBanner
-          key={turnUnderWay.key}
-          title={`${label.team[turnUnderWay.team]}のターン`}
+          key={turnShown.key}
+          title={`${label.team[turnShown.team]}のターン`}
           sub={
-            turnUnderWay.cue === 'cpuTurn'
-              ? `ターン ${turnUnderWay.turnNumber}・${mode === 'online' ? '相手' : 'CPU'}が投げます`
-              : `ターン ${turnUnderWay.turnNumber}・あなたが投げる番です`
+            turnShown.cue === 'cpuTurn'
+              ? `ターン ${turnShown.turnNumber}・${mode === 'online' ? '相手' : 'CPU'}が投げます`
+              : `ターン ${turnShown.turnNumber}・あなたが投げる番です`
           }
-          color={TEAM_COLOR[turnUnderWay.team]}
+          color={TEAM_COLOR[turnShown.team]}
         />
       )}
       {canThrow && (
@@ -823,6 +835,13 @@ useEffect(() => {
           <ThrowKindBanner kind={match.throwing} />
         </View>
       )}
+      {firstThrowGuideShown({
+        done: settings.throwGuideDone,
+        canThrow,
+        inkast,
+        practice: practice !== null,
+        pitchOpen,
+      }) && <FirstThrowGuide busy={() => gripping.current || pull.current !== null || standing} />}
       {controlsShown && (
       <View style={[styles.bottom, { bottom: hudBox.bottom, left: hudBox.left, right: hudBox.right }, kindShown && { bottom: hudBox.bottom + THROW_KIND_BANNER_HEIGHT + BOTTOM_GAP }]} pointerEvents="box-none">
         {match.notice && <Text style={[styles.hint, styles.notice]}>{match.notice}</Text>}
@@ -887,14 +906,17 @@ useEffect(() => {
               {result.team === null ? '引き分け！' : `${label.team[result.team]}の勝ち！`}
             </Text>
             <Text style={styles.resultSub}>{resultReason(result, label.team, rules.turnNumber)}</Text>
-            {cast && (
-              <ResultRepresentatives
-                representatives={[cast[0][0], cast[1][0]]}
-                winner={result.team}
-                teamName={[label.team[0], label.team[1]]}
-                teamColor={[TEAM_COLOR[0], TEAM_COLOR[1]]}
-              />
-            )}
+            <View style={styles.resultMain}>
+              {cast && (
+                <ResultRepresentatives
+                  representatives={[cast[0][0], cast[1][0]]}
+                  winner={result.team}
+                  teamName={[label.team[0], label.team[1]]}
+                  teamColor={[TEAM_COLOR[0], TEAM_COLOR[1]]}
+                />
+              )}
+              <ResultStats stats={match.stats} teamName={[label.team[0], label.team[1]]} teamColor={[TEAM_COLOR[0], TEAM_COLOR[1]]} />
+            </View>
             <View style={styles.row}>
               {mode === 'online' ? (
                 onlineOn && <OnlineResult room={onlineGame.room} seat={onlineGame.seat} peer={onlineView.peer} onLeave={abandon} />
@@ -1082,7 +1104,7 @@ const styles = StyleSheet.create({
   notice: { backgroundColor: 'rgba(160,60,20,0.8)' },
   // The font has one weight, so the hint that names who acts stands out by size and colour.
   placer: { fontSize: 16, color: '#ffd27a' },
-  button: { backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 12, paddingHorizontal: 18, paddingVertical: 10 },
+  button: { backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 12, paddingHorizontal: 18, paddingVertical: 10, minHeight: 44, justifyContent: 'center' },
   primary: { backgroundColor: '#e0662f' },
   disabled: { opacity: 0.45 },
   resume: { backgroundColor: '#2f9e5a' },
@@ -1118,7 +1140,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     width: '100%',
-    maxWidth: 520,
+    maxWidth: 660,
+  },
+  // The representatives and the match record side by side, so the card is no taller for the record;
+  // on a narrow screen the record wraps under them.
+  resultMain: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 16,
+    alignSelf: 'stretch',
   },
   resultTitle: { color: '#fff', fontSize: 32 },
   row: { flexDirection: 'row', gap: 10 },

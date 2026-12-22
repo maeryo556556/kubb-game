@@ -43,10 +43,10 @@ export function PracticeGuide({ lesson, step, total, next, progress, children, o
             <Text style={styles.step}>
               {step + 1} / {total}
             </Text>
-            <Pressable style={styles.small} onPress={onRetry} hitSlop={6}>
+            <Pressable style={styles.small} onPress={onRetry} hitSlop={8}>
               <Text style={styles.smallText}>やり直す</Text>
             </Pressable>
-            <Pressable style={styles.small} onPress={onClose} hitSlop={6}>
+            <Pressable style={styles.small} onPress={onClose} hitSlop={8}>
               <Text style={styles.smallText}>やめる</Text>
             </Pressable>
           </View>
@@ -119,8 +119,8 @@ const styles = StyleSheet.create({
   small: {
     backgroundColor: 'rgba(255,255,255,0.15)',
     borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
   },
   smallText: { color: '#fff', fontSize: 13 },
   goal: {
@@ -155,7 +155,7 @@ const styles = StyleSheet.create({
   noteText: { color: '#ffb36b', fontSize: 18 },
   noteSub: { color: '#fff', fontSize: 12 },
   row: { flexDirection: 'row', gap: 10 },
-  button: { backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 12, paddingHorizontal: 18, paddingVertical: 10 },
+  button: { backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 12, paddingHorizontal: 18, paddingVertical: 10, minHeight: 44, justifyContent: 'center' },
   primary: { backgroundColor: '#e0662f' },
   buttonText: { color: '#fff', fontSize: 16 },
 });

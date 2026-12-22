@@ -7,7 +7,7 @@ import { AudioPlayer, createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import { AppState, Platform } from 'react-native';
 
 import type { WorldSound } from '../game/KubbWorld';
-import { SoundSettings, parseSoundSettings, serializeSoundSettings } from './settings';
+import { GameSettings, parseSettings, serializeSettings } from './settings';
 import { readSettings, writeSettings } from './settingsFile';
 
 export type Effect = WorldSound | 'applause' | 'win' | 'lose' | 'tap' | 'turn' | 'cpuTurn';
@@ -60,27 +60,27 @@ interface Voices {
   lastAt: number;
 }
 
-let settings: SoundSettings | null = null;
+let settings: GameSettings | null = null;
 const settingsListeners = new Set<() => void>();
 let players: { effects: Map<Effect, Voices>; music: Map<Music, AudioPlayer> } | null = null;
 let wanted: Music | null = null;
 /** True while the app is not in front: in the background, inactive, or its browser tab hidden. */
 let away = false;
 
-export function getSoundSettings(): SoundSettings {
-  settings ??= parseSoundSettings(readSettings());
+export function getSettings(): GameSettings {
+  settings ??= parseSettings(readSettings());
   return settings;
 }
 
-/** Changes the sound settings, saves them, and applies them at once. */
-export function setSoundSettings(next: SoundSettings): void {
+/** Changes the settings, saves them, and applies the sound ones at once. */
+export function setSettings(next: GameSettings): void {
   settings = next;
-  writeSettings(serializeSoundSettings(next));
+  writeSettings(serializeSettings(next));
   applyMusic();
   for (const l of settingsListeners) l();
 }
 
-export function subscribeSoundSettings(listener: () => void): () => void {
+export function subscribeSettings(listener: () => void): () => void {
   settingsListeners.add(listener);
   return () => settingsListeners.delete(listener);
 }
@@ -152,7 +152,7 @@ function checkAway(): void {
 
 /** Plays `effect`, `strength` 0 to 1 saying how hard what made it was. */
 export function playEffect(effect: Effect, strength = 1): void {
-  const { effectsOn, effects: volume } = getSoundSettings();
+  const { effectsOn, effects: volume } = getSettings();
   const voices = players?.effects.get(effect);
   if (!voices || away || !effectsOn || volume === 0) return;
   const now = Date.now();
@@ -174,7 +174,7 @@ export function playMusic(music: Music | null): void {
 /** Plays the music wanted at the volume set, unless the app is away, and pauses every other tune. */
 function applyMusic(): void {
   if (!players) return;
-  const { musicOn, music: volume } = getSoundSettings();
+  const { musicOn, music: volume } = getSettings();
   for (const [name, player] of players.music) {
     if (name === wanted && !away && musicOn && volume > 0) {
       player.volume = MUSIC[name].gain * volume;

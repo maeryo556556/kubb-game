@@ -196,7 +196,12 @@ export function CharacterSelect({ team, teamName, teamColor, initial, onDone, on
   const tools = (
     <View style={[styles.tools, { width: layout.landscape ? layout.stageWidth : layout.width }]} testID="team-tools">
       <FavoriteButtons {...favoriteState} onSave={keepFavorite} onRecall={recallFavorite} />
-      <Pressable onPress={() => setRanking(true)} style={styles.rankingButton} accessibilityRole="button">
+      <Pressable
+        onPress={() => setRanking(true)}
+        style={styles.rankingButton}
+        hitSlop={{ top: 11, bottom: 11, left: 6, right: 6 }}
+        accessibilityRole="button"
+      >
         <Text style={styles.rankingButtonText} numberOfLines={1}>
           性能ランキングを見る
         </Text>
@@ -688,6 +693,6 @@ const styles = StyleSheet.create({
   },
   row: { flexDirection: 'row', gap: 10 },
   rowEnd: { justifyContent: 'flex-end' },
-  button: { backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 12, paddingHorizontal: 18, paddingVertical: 10 },
+  button: { backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 12, paddingHorizontal: 18, paddingVertical: 10, minHeight: 44, justifyContent: 'center' },
   buttonText: { color: '#fff', fontSize: 16 },
 });

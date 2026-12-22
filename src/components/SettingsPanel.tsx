@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react';
 import { GestureResponderEvent, StyleSheet, View } from 'react-native';
+import Svg, { Path, Rect } from 'react-native-svg';
 
 import { Text } from './AppText';
-import { DEFAULT_SOUND_SETTINGS, VOLUME_STEPS, stepVolume } from '../audio/settings';
-import { setSoundSettings } from '../audio/sound';
-import { useSoundSettings } from '../audio/useGameAudio';
+import { DEFAULT_SETTINGS, VOLUME_STEPS, stepVolume } from '../audio/settings';
+import { setSettings } from '../audio/sound';
+import { useSettings } from '../audio/useGameAudio';
 import { Pressable } from './TapPressable';
 
 interface Props {
@@ -12,37 +13,56 @@ interface Props {
 }
 
 /**
- * The settings opened by the ⚙ button (issue #126). Issue #139: a card each for the music and the effects,
- * with a switch and a volume slider, read from the icons rather than from words. The settings are saved as
- * they change.
+ * The settings opened by the ⚙ button (issue #126): a card each for the music and the effects, with a switch
+ * and a volume slider (issue #139), and a switch each for the buzz in the hand and skipping the computer's
+ * turns without being asked. Two columns, so the whole panel fits a landscape phone without scrolling. The
+ * settings are saved as they change.
  */
 export function SettingsPanel({ onClose }: Props) {
-  const settings = useSoundSettings();
+  const settings = useSettings();
 
   return (
     <View style={styles.panel}>
       <View style={styles.header}>
-        <Text style={styles.title}>サウンド</Text>
+        <Text style={styles.title}>設定</Text>
         <Pressable style={styles.close} onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="閉じる">
           <View style={[styles.closeBar, { transform: [{ rotate: '45deg' }] }]} />
           <View style={[styles.closeBar, { transform: [{ rotate: '-45deg' }] }]} />
         </Pressable>
       </View>
-      <SoundCard
-        label="BGM"
-        on={settings.musicOn}
-        volume={settings.music}
-        onToggle={() => setSoundSettings({ ...settings, musicOn: !settings.musicOn })}
-        onVolume={(music) => setSoundSettings({ ...settings, music })}
-      />
-      <SoundCard
-        label="SE"
-        on={settings.effectsOn}
-        volume={settings.effects}
-        onToggle={() => setSoundSettings({ ...settings, effectsOn: !settings.effectsOn })}
-        onVolume={(effects) => setSoundSettings({ ...settings, effects })}
-      />
-      <Pressable style={styles.reset} onPress={() => setSoundSettings(DEFAULT_SOUND_SETTINGS)} accessibilityRole="button">
+      <View style={styles.columns}>
+        <View style={styles.column}>
+          <SoundCard
+            label="BGM"
+            on={settings.musicOn}
+            volume={settings.music}
+            onToggle={() => setSettings({ ...settings, musicOn: !settings.musicOn })}
+            onVolume={(music) => setSettings({ ...settings, music })}
+          />
+          <SoundCard
+            label="SE"
+            on={settings.effectsOn}
+            volume={settings.effects}
+            onToggle={() => setSettings({ ...settings, effectsOn: !settings.effectsOn })}
+            onVolume={(effects) => setSettings({ ...settings, effects })}
+          />
+        </View>
+        <View style={styles.column}>
+          <ToggleCard
+            label="振動"
+            icon={<VibrateIcon on={settings.hapticsOn} />}
+            on={settings.hapticsOn}
+            onToggle={() => setSettings({ ...settings, hapticsOn: !settings.hapticsOn })}
+          />
+          <ToggleCard
+            label="CPU自動スキップ"
+            icon={<SkipIcon on={settings.cpuAutoSkip} />}
+            on={settings.cpuAutoSkip}
+            onToggle={() => setSettings({ ...settings, cpuAutoSkip: !settings.cpuAutoSkip })}
+          />
+        </View>
+      </View>
+      <Pressable style={styles.reset} onPress={() => setSettings(DEFAULT_SETTINGS)} accessibilityRole="button">
         <Text style={styles.resetText}>初期設定にもどす</Text>
       </Pressable>
     </View>
@@ -81,13 +101,68 @@ function SoundCard({
           accessibilityLabel={label}
         >
           <Speaker on={on} />
-          <View style={[styles.switch, { backgroundColor: on ? ON : OFF }]}>
-            <View style={[styles.switchThumb, on ? styles.switchThumbOn : styles.switchThumbOff]} />
-          </View>
+          <Switch on={on} />
         </Pressable>
       </View>
       <Slider label={label} value={volume} on={on} onChange={onVolume} />
     </View>
+  );
+}
+
+/**
+ * A switch-only card: its icon and name, and the switch. The whole card is the switch, well over 44 px tall,
+ * so it is easy to hit. Off greys it out.
+ */
+function ToggleCard({ label, icon, on, onToggle }: { label: string; icon: React.ReactNode; on: boolean; onToggle: () => void }) {
+  return (
+    <Pressable
+      style={styles.toggleCard}
+      onPress={onToggle}
+      accessibilityRole="switch"
+      aria-checked={on}
+      accessibilityLabel={label}
+    >
+      {icon}
+      <Text style={[styles.label, styles.toggleLabel, !on && styles.labelOff]} numberOfLines={1}>
+        {label}
+      </Text>
+      <Switch on={on} />
+    </Pressable>
+  );
+}
+
+/** The on/off switch itself, as every card draws it. */
+function Switch({ on }: { on: boolean }) {
+  return (
+    <View style={[styles.switch, { backgroundColor: on ? ON : OFF }]}>
+      <View style={[styles.switchThumb, on ? styles.switchThumbOn : styles.switchThumbOff]} />
+    </View>
+  );
+}
+
+/** A phone buzzing: a handset with waves either side, greyed and still when off. */
+function VibrateIcon({ on }: { on: boolean }) {
+  const color = on ? INK : GREY;
+  return (
+    <Svg width={28} height={24} viewBox="0 0 28 24">
+      <Rect x={10} y={3} width={8} height={18} rx={2} fill="none" stroke={color} strokeWidth={2} />
+      {on && (
+        <>
+          <Path d="M5 7v10M23 7v10" stroke={color} strokeWidth={2.4} strokeLinecap="round" />
+          <Path d="M1.5 9v6M26.5 9v6" stroke={color} strokeWidth={2.4} strokeLinecap="round" opacity={0.55} />
+        </>
+      )}
+    </Svg>
+  );
+}
+
+/** The skip-to-next mark of the ⏭ button, for skipping the computer's turns by itself. */
+function SkipIcon({ on }: { on: boolean }) {
+  const color = on ? INK : GREY;
+  return (
+    <Svg width={28} height={24} viewBox="0 0 28 24">
+      <Path d="M4 4l11 8-11 8zM19 4h4v16h-4z" fill={color} stroke={color} strokeWidth={1.5} strokeLinejoin="round" />
+    </Svg>
   );
 }
 
@@ -175,10 +250,10 @@ const styles = StyleSheet.create({
   panel: {
     backgroundColor: '#eef1f5',
     borderRadius: 20,
-    padding: 16,
-    gap: 12,
-    width: 340,
-    maxWidth: '92%',
+    padding: 14,
+    gap: 10,
+    width: 600,
+    maxWidth: '94%',
     boxShadow: '0 4px 16px rgba(0,0,0,0.35)',
   },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: 32 },
@@ -195,6 +270,19 @@ const styles = StyleSheet.create({
   },
   closeBar: { position: 'absolute', width: 14, height: 2.5, borderRadius: 1.25, backgroundColor: INK },
 
+  columns: { flexDirection: 'row', gap: 12 },
+  column: { flex: 1, gap: 10 },
+  toggleCard: {
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    minHeight: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    boxShadow: '0 1px 3px rgba(0,0,0,0.12)',
+  },
+  toggleLabel: { flex: 1 },
   card: {
     backgroundColor: '#fff',
     borderRadius: 16,
@@ -276,6 +364,8 @@ const styles = StyleSheet.create({
     marginTop: 4,
     paddingHorizontal: 22,
     paddingVertical: 10,
+    minHeight: 44,
+    justifyContent: 'center',
     borderRadius: 999,
     backgroundColor: '#fff',
     borderWidth: 2,

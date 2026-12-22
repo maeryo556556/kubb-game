@@ -162,7 +162,7 @@ const styles = StyleSheet.create({
   legend: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   legendText: { color: 'rgba(255,255,255,0.72)', fontSize: 11 },
   row: { flexDirection: 'row', gap: 10 },
-  button: { backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 12, paddingHorizontal: 18, paddingVertical: 10 },
+  button: { backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 12, paddingHorizontal: 18, paddingVertical: 10, minHeight: 44, justifyContent: 'center' },
   primary: { backgroundColor: '#e0662f' },
   buttonText: { color: '#fff', fontSize: 16 },
 });

@@ -2,7 +2,7 @@
 import { beforeAll, beforeEach, expect, jest, test } from '@jest/globals';
 import { AppState, AppStateStatus } from 'react-native';
 
-import { DEFAULT_SOUND_SETTINGS } from '../settings';
+import { DEFAULT_SETTINGS } from '../settings';
 import * as sound from '../sound';
 
 interface FakePlayer {
@@ -55,7 +55,7 @@ beforeAll(() => {
 /** Each test starts in front, with the default settings and nothing playing. */
 beforeEach(() => {
   moveTo('active');
-  sound.setSoundSettings(DEFAULT_SOUND_SETTINGS);
+  sound.setSettings(DEFAULT_SETTINGS);
   sound.playMusic(null);
   for (const player of mockCreated) player.pause();
 });
@@ -85,28 +85,28 @@ test('an inactive app is silent too', () => {
 
 test('coming back with the BGM off keeps the music off, and the settings are left as they were', () => {
   sound.playMusic('match');
-  const musicOff = { ...DEFAULT_SOUND_SETTINGS, musicOn: false };
-  sound.setSoundSettings(musicOff);
+  const musicOff = { ...DEFAULT_SETTINGS, musicOn: false };
+  sound.setSettings(musicOff);
   expect(music().playing).toBe(false);
   moveTo('background');
   moveTo('active');
   expect(music().playing).toBe(false);
-  expect(sound.getSoundSettings()).toEqual(musicOff);
+  expect(sound.getSettings()).toEqual(musicOff);
 });
 
 test('the BGM and the effects switch off and on each on their own', () => {
   sound.playMusic('match');
-  sound.setSoundSettings({ ...DEFAULT_SOUND_SETTINGS, effectsOn: false });
+  sound.setSettings({ ...DEFAULT_SETTINGS, effectsOn: false });
   expect(music().playing).toBe(true);
   sound.playEffect('applause');
   expect(playing()).toEqual([music()]);
 
-  sound.setSoundSettings({ ...DEFAULT_SOUND_SETTINGS, musicOn: false });
+  sound.setSettings({ ...DEFAULT_SETTINGS, musicOn: false });
   expect(music().playing).toBe(false);
   sound.playEffect('applause');
   expect(playing()).toHaveLength(1);
 
-  sound.setSoundSettings(DEFAULT_SOUND_SETTINGS);
+  sound.setSettings(DEFAULT_SETTINGS);
   expect(music().playing).toBe(true);
 });
 
@@ -127,6 +127,6 @@ test('no effect plays while away, and one already playing stops', () => {
 test('changing the settings while away does not start the music', () => {
   sound.playMusic('match');
   moveTo('background');
-  sound.setSoundSettings({ musicOn: true, music: 1, effectsOn: true, effects: 1 });
+  sound.setSettings({ ...DEFAULT_SETTINGS, music: 1, effects: 1 });
   expect(music().playing).toBe(false);
 });

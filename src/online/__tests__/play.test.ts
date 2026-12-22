@@ -197,6 +197,21 @@ describe('reading moves and boards back', () => {
     expect(parseBoard({ seq: -1, match: fresh() })).toBeNull();
   });
 
+  test('the match record rides the board; a board from before it reads back with an empty one', () => {
+    const stats = {
+      0: { kubbsFelled: 3, batonThrows: 6, batonHits: 2, bestThrow: 2 },
+      1: { kubbsFelled: 1, batonThrows: 4, batonHits: 1, bestThrow: 1 },
+    };
+    expect(parseSnapshot({ ...fresh(), stats })?.stats).toEqual(stats);
+    const { stats: _dropped, ...before } = fresh();
+    expect(parseSnapshot(before)?.stats).toEqual({
+      0: { kubbsFelled: 0, batonThrows: 0, batonHits: 0, bestThrow: 0 },
+      1: { kubbsFelled: 0, batonThrows: 0, batonHits: 0, bestThrow: 0 },
+    });
+    expect(parseSnapshot({ ...fresh(), stats: { 0: stats[0] } })).toBeNull();
+    expect(parseSnapshot({ ...fresh(), stats: { ...stats, 1: { ...stats[1], batonHits: -1 } } })).toBeNull();
+  });
+
   test('a move whose board does not read is a move not settled yet', () => {
     expect(parseMove({ ...move(1, 'host'), result: { nonsense: true } })?.result).toBeNull();
   });

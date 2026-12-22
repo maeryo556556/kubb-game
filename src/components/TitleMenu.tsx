@@ -37,7 +37,7 @@ export function TitleMenu({ onResume, onQuick, onCpu, onOnline }: Props) {
 }
 
 const styles = StyleSheet.create({
-  button: { alignSelf: 'stretch', alignItems: 'center', borderRadius: 12, paddingHorizontal: 18, paddingVertical: 10 },
+  button: { alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', minHeight: 44, borderRadius: 12, paddingHorizontal: 18, paddingVertical: 10 },
   quick: { backgroundColor: '#2f9e5a' },
   cpu: { backgroundColor: '#e0662f' },
   online: { backgroundColor: '#7a4fd0' },

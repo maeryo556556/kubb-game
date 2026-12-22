@@ -34,7 +34,7 @@ export function FavoriteButtons({ canSave, saved, canRecall, hasFavorite, onSave
         accessibilityRole="button"
         accessibilityLabel={saved ? 'お気に入りに保存済み' : 'お気に入りに保存'}
         accessibilityState={{ disabled: !canSave, checked: saved }}
-        hitSlop={6}
+        hitSlop={7}
         testID="favorite-save"
       >
         <Svg width={20} height={20} viewBox="0 0 24 24">
@@ -49,7 +49,7 @@ export function FavoriteButtons({ canSave, saved, canRecall, hasFavorite, onSave
           accessibilityRole="button"
           accessibilityLabel="お気に入りを呼び出す"
           accessibilityState={{ disabled: !canRecall }}
-          hitSlop={6}
+          hitSlop={7}
           testID="favorite-recall"
         >
           <Svg width={26} height={20} viewBox="0 0 31 24">

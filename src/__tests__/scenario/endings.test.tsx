@@ -68,6 +68,12 @@ describe('試合終了に至る特殊ケース (シナリオ8)', () => {
     expect(d.match.rules.winner).toEqual({ team: 0, by: 'king' });
     expect(d.has('あなたの勝ち！')).toBe(true);
     expect(d.text).toContain(`キングを倒した（ターン ${d.match.rules.turnNumber}）`);
+    // The match record is on the result card, beside the representatives.
+    expect(d.has('result-stats')).toBe(true);
+    expect(d.text).toContain('倒したクッブ');
+    expect(d.text).toContain('ベスト');
+    expect(d.match.stats[0].kubbsFelled).toBeGreaterThanOrEqual(5);
+    expect(d.match.stats[0].batonHits).toBeGreaterThan(0);
   }, 180_000);
 
   it('クッブが残っているのにキングを倒すと反則負け', async () => {
@@ -83,6 +89,12 @@ describe('試合終了に至る特殊ケース (シナリオ8)', () => {
     expect(d.match.rules.turnNumber).toBe(TURN_LIMIT * 2);
     expect(d.has('引き分け！')).toBe(true);
     expect(d.text).toContain('ターン制限・残りクッブ同数');
+    // Nobody felled anything: the record is all misses, 2-4-6 counted out over ten turns each.
+    expect(d.has('result-stats')).toBe(true);
+    expect(d.match.stats[0]).toEqual({ kubbsFelled: 0, batonThrows: 56, batonHits: 0, bestThrow: 0 });
+    expect(d.match.stats[1]).toEqual({ kubbsFelled: 0, batonThrows: 58, batonHits: 0, bestThrow: 0 });
+    expect(d.text).toContain('0/56');
+    expect(d.text).toContain('0/58');
     // The HUD counted the turns down to the last.
     expect(d.text).toContain('残り1ターン');
   }, 180_000);
