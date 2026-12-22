@@ -15,10 +15,10 @@ const labels = (html: string) =>
   [...html.replace(/<!-- -->/g, '').matchAll(/<div dir="auto"[^>]*>([^<]*)<\/div>/g)].map(([, t]) => t);
 
 describe('タイトルメニュー (issue #333)', () => {
-  it('2人対戦は無く、ランダム対戦・CPU対戦・オンライン対戦だけ', () => {
+  it('2人対戦は無く、ランダム対戦・CPU対戦・フレンド対戦だけ', () => {
     const html = renderToStaticMarkup(<TitleMenu onResume={null} onQuick={noop} onCpu={noop} onOnline={noop} />);
     const all = labels(html);
-    expect(all.filter((_, i) => i % 2 === 0)).toEqual(['ランダム対戦', 'CPU対戦', 'オンライン対戦']);
+    expect(all.filter((_, i) => i % 2 === 0)).toEqual(['ランダム対戦', 'CPU対戦', 'フレンド対戦']);
     expect(html).not.toContain('2人対戦');
     expect(html).not.toContain('端末を交互');
   });

@@ -1,4 +1,4 @@
-// Issue #103: 0 to 2 pebbles strewn on the court for each match, fixed in place, that turn a baton or kubb aside.
+// Issue #103: a few pebbles strewn on the court for each match, fixed in place, that turn a baton or kubb aside.
 import { describe, expect, test } from '@jest/globals';
 import * as CANNON from 'cannon-es';
 
@@ -11,10 +11,11 @@ import { seeded } from './headless';
 describe('scatterPebbles', () => {
   const draws = Array.from({ length: 600 }, (_, i) => scatterPebbles(seeded(i)));
 
-  test('draws 0, 1 or 2 pebbles, each count about as often', () => {
-    const counts = [0, 1, 2].map((n) => draws.filter((d) => d.length === n).length);
+  test('draws fewest to most pebbles, each count about as often', () => {
+    const kinds = PEBBLE.most - PEBBLE.fewest + 1;
+    const counts = Array.from({ length: kinds }, (_, i) => draws.filter((d) => d.length === PEBBLE.fewest + i).length);
     expect(counts.reduce((a, b) => a + b)).toBe(draws.length);
-    for (const c of counts) expect(c).toBeGreaterThan(draws.length / 3 - 60);
+    for (const c of counts) expect(c).toBeGreaterThan(draws.length / kinds - 60);
   });
 
   test('every pebble lies inside the court, clear of its lines, every starting piece and each other', () => {
@@ -26,10 +27,9 @@ describe('scatterPebbles', () => {
         expect(p.radius).toBeLessThanOrEqual(PEBBLE.maxRadius);
         for (const piece of PIECES) expect(Math.hypot(piece.x - p.x, piece.z - p.z)).toBeGreaterThanOrEqual(PEBBLE.pieceGap);
       }
-      if (pebbles.length === 2) {
-        const [a, b] = pebbles;
-        expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThanOrEqual(PEBBLE.apart);
-      }
+      for (let i = 0; i < pebbles.length; i++)
+        for (let j = i + 1; j < pebbles.length; j++)
+          expect(Math.hypot(pebbles[i].x - pebbles[j].x, pebbles[i].z - pebbles[j].z)).toBeGreaterThanOrEqual(PEBBLE.apart);
     }
   });
 
@@ -131,11 +131,11 @@ describe('pebbles in the physics', () => {
 describe('Match', () => {
   test('a new match draws its pebbles at the start and keeps them, turned with the field, all match long', () => {
     const m = new Match();
-    // Seed 3 draws two pebbles.
+    // Seed 3 draws five pebbles.
     m.restart(seeded(3));
     const start = m.world.pebbles;
     expect(start).toEqual(scatterPebbles(seeded(3)).map((p) => ({ ...p, y: -p.radius * PEBBLE.sunk })));
-    expect(start.length).toBe(2);
+    expect(start.length).toBe(5);
 
     const miss = { x: 0, yaw: 0, pitch: 0, power: 0 };
     while (m.phase !== 'turnOver') {
@@ -145,7 +145,7 @@ describe('Match', () => {
     }
     m.nextTurn();
     const turned = m.world.pebbles;
-    expect(turned.length).toBe(2);
+    expect(turned.length).toBe(5);
     turned.forEach((p, i) => {
       expect(p.x).toBeCloseTo(-start[i].x, 9);
       expect(p.z).toBeCloseTo(-start[i].z, 9);
@@ -156,7 +156,7 @@ describe('Match', () => {
     const m = new Match();
     expect(m.world.pebbles).toEqual([]);
     m.restart(seeded(3));
-    expect(m.world.pebbles.length).toBe(2);
+    expect(m.world.pebbles.length).toBe(5);
     m.load({ rules: m.rules, moved: {}, off: [] });
     expect(m.world.pebbles).toEqual([]);
     const counts = new Set(
@@ -165,6 +165,7 @@ describe('Match', () => {
         return m.world.pebbles.length;
       }),
     );
-    expect(counts).toEqual(new Set([0, 1, 2]));
+    expect([...counts].every((n) => n >= PEBBLE.fewest && n <= PEBBLE.most)).toBe(true);
+    expect(counts.size).toBeGreaterThan(2);
   });
 });

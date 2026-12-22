@@ -12,8 +12,9 @@ export interface Pebble {
 }
 
 export const PEBBLE = {
-  /** Most pebbles a match is played with; each match draws 0 to `most`, every count as likely. */
-  most: 2,
+  /** Pebbles a match is played with: each match draws `fewest` to `most`, every count as likely. */
+  fewest: 2,
+  most: 6,
   minRadius: 0.035,
   maxRadius: 0.06,
   /** How deep the stone's centre lies under the ground, as a share of its radius. */
@@ -30,12 +31,12 @@ export const PEBBLE = {
 const TRIES = 100;
 
 /**
- * The pebbles for one match: 0 to `PEBBLE.most` of them, each at a random spot inside the court and clear of
+ * The pebbles for one match: `PEBBLE.fewest` to `PEBBLE.most` of them, each at a random spot inside the court and clear of
  * the court's lines, of every piece's starting spot and of each other. The court and starting layout are
  * symmetric about the centre, so the same pebbles serve whichever team's frame they are laid out in.
  */
 export function scatterPebbles(random: () => number = Math.random): Pebble[] {
-  const count = Math.min(PEBBLE.most, Math.floor(random() * (PEBBLE.most + 1)));
+  const count = PEBBLE.fewest + Math.floor(random() * (PEBBLE.most - PEBBLE.fewest + 1));
   const halfW = COURT.width / 2 - PEBBLE.edge;
   const halfL = COURT.length / 2 - PEBBLE.edge;
   const pebbles: Pebble[] = [];

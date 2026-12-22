@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { rankCharacters, type RankingKey } from '../game/ranking';
 import { RATING_KEYS, RATING_NAME } from '../game/stats';
@@ -16,8 +16,10 @@ export function StatRanking({ visible, onClose }: { visible: boolean; onClose: (
   const [tab, setTab] = useState<RankingKey>('total');
   const ranked = rankCharacters(tab);
   const max = ranked[0]?.value ?? 1;
+  // An in-tree overlay, not RN's Modal: the app is landscape-only, and iOS crashes presenting a modal whose
+  // supported orientations (portrait by default) do not intersect the app's.
+  if (!visible) return null;
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.backdrop}>
         <View style={styles.panel}>
           <View style={styles.header}>
@@ -48,12 +50,11 @@ export function StatRanking({ visible, onClose }: { visible: boolean; onClose: (
           </ScrollView>
         </View>
       </View>
-    </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center', padding: 16 },
+  backdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 50, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center', padding: 16 },
   panel: { width: '100%', maxWidth: 420, maxHeight: '92%', backgroundColor: '#22303c', borderRadius: 16, padding: 14 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   title: { color: '#fff', fontSize: 18 },

@@ -61,7 +61,7 @@ function NotSetUp({ onClose }: { onClose: () => void }) {
       <Header onClose={onClose} />
       <View style={parts.notice}>
         <GlobeIcon crossed />
-        <Text style={parts.message}>オンライン対戦は未設定です</Text>
+        <Text style={parts.message}>フレンド対戦は未設定です</Text>
       </View>
     </View>
   );

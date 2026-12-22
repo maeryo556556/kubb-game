@@ -1,7 +1,7 @@
 /**
  * @jest-environment jsdom
  */
-// Scenario 3 (issue #340): オンライン対戦 between this device (the app) and another (a headless OnlineGame, as the
+// Scenario 3 (issue #340): フレンド対戦 between this device (the app) and another (a headless OnlineGame, as the
 // other phone would run it), through an in-memory room server in place of Firebase (./fakeFirebase): the real project is
 // never reached. Room made → its code (no share URL: issue #345) → the other joins → both pick a team and go ready → the match, each
 // throw shown on the other device → rematch, and leaving.
@@ -150,10 +150,10 @@ async function playOnline(peer: OtherDevice, mySeat: Seat): Promise<{ mine: numb
   return { mine, synced };
 }
 
-describe('オンライン対戦 (シナリオ3・Firebaseはインメモリの代替)', () => {
+describe('フレンド対戦 (シナリオ3・Firebaseはインメモリの代替)', () => {
   it('部屋作成→コード→参加→編成→ready→投擲同期→結果→再戦→退室', async () => {
     d = await AppDriver.open();
-    await d.press('オンライン対戦');
+    await d.press('フレンド対戦');
     await d.press('部屋を作る');
     // The code to tell, and only the code: no share URL, nothing to copy or share, and the page's address left alone.
     expect(d.has(`部屋番号 ${CODE}`)).toBe(true);
@@ -220,14 +220,14 @@ describe('オンライン対戦 (シナリオ3・Firebaseはインメモリの�
     d = await AppDriver.open();
     await d.frames(200);
     // The title menu, as on any start: no lobby, no room entered, the room still waiting for its guest.
-    expect(d.has('オンライン対戦')).toBe(true);
+    expect(d.has('フレンド対戦')).toBe(true);
     expect(d.has('ランダム対戦')).toBe(true);
     expect(d.has('部屋を作る')).toBe(false);
     expect(room().guestUid).toBeNull();
     expect(room().status).toBe('waiting');
 
     // The code typed in still joins it, as its guest, through team select to the match.
-    await d.press('オンライン対戦');
+    await d.press('フレンド対戦');
     await d.type('部屋番号', CODE);
     await d.press('参加');
     expect(room().guestUid).toBe('device-uid');
@@ -248,7 +248,7 @@ describe('オンライン対戦 (シナリオ3・Firebaseはインメモリの�
     fakeStore.uid = 'device-uid';
 
     d = await AppDriver.open();
-    await d.press('オンライン対戦');
+    await d.press('フレンド対戦');
     await d.type('部屋番号', 'ZZZ999');
     await d.press('参加');
     expect(d.has('もどる')).toBe(true);

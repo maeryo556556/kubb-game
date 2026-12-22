@@ -95,6 +95,17 @@ describe('where a slipped baton goes', () => {
     expect(lands.some((l) => l.z > 0.5)).toBe(true);
     expect(lands.some((l) => l.z < -0.1)).toBe(true);
   });
+
+  test('scattered across the front, not centred on the king', () => {
+    const random = seeded(11);
+    const yaws = Array.from({ length: 2000 }, () => slipAim({ ...INITIAL_AIM, x: 0 }, PLAYER_BASELINE_Z, king, random).yaw);
+    // From x = 0 the king is straight ahead; only a small share of slips head within 5 degrees of it.
+    const nearKing = yaws.filter((y) => Math.abs(y) < (5 * Math.PI) / 180).length / yaws.length;
+    expect(nearKing).toBeLessThan(0.2);
+    // And the outer parts of the front are well used.
+    const wide = yaws.filter((y) => Math.abs(y) > (25 * Math.PI) / 180).length / yaws.length;
+    expect(wide).toBeGreaterThan(0.25);
+  });
 });
 
 describe('a slip in the match', () => {
@@ -149,7 +160,7 @@ describe('a slip in the match', () => {
       runToRest(m);
       if (m.world.kingKnocked()) felled += 1;
     }
-    expect(felled / throws).toBeGreaterThan(0.02);
+    expect(felled / throws).toBeGreaterThan(0.002);
     expect(felled / throws).toBeLessThan(0.25);
   });
 });

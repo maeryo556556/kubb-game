@@ -178,16 +178,14 @@ export function scatter(aim: Aim, spread: ThrowSpread, random: () => number = Ma
 
 /**
  * A baton that slips from the hand (issues #195, #209): it leaves at a launch angle of its own, whatever was
- * aimed, but always forward: toward the king give or take `spread`, and never further than `maxYaw` from
- * straight ahead. It comes down short of or past the king's line by `reach`, a share of the way there, mostly
- * short, so it strikes the king only now and then (issue #230): about 3% of slips from the baseline and under 10%
- * from an advantage line, as `scripts/slip-king.ts` measures.
+ * aimed, but always forward, scattered across the whole front within `maxYaw` of straight ahead rather than
+ * centred on the king, so a slip heads for the king only as often as any other forward line. It comes down
+ * short of or past the king's line by `reach`, a share of the way there, mostly short, so it strikes the king
+ * only now and then (issue #230), as `scripts/slip-king.ts` measures.
  */
 export const SLIP = {
-  /** Furthest left or right of the line to the king, radians; most slips go much closer to it. */
-  spread: (25 * Math.PI) / 180,
-  /** Furthest left or right of straight ahead, radians, wherever the king is: never sideways. */
-  maxYaw: (30 * Math.PI) / 180,
+  /** Furthest left or right of straight ahead, radians: slips scatter evenly across this whole front. */
+  maxYaw: (38 * Math.PI) / 180,
   pitch: { min: (8 * Math.PI) / 180, max: (35 * Math.PI) / 180 },
   /** Where it first touches the grass, as a share of the way from the hand to the king's line. */
   reach: { min: 0.45, max: 1.05 },
@@ -195,7 +193,7 @@ export const SLIP = {
 
 /**
  * `aim` as it goes once the baton slips, thrown from the line at `lineZ` with the king at `king`: from where the
- * thrower stands, toward the king off by an angle `random` picks, with the power that brings it down `random`'s
+ * thrower stands, off in a forward direction `random` picks, with the power that brings it down `random`'s
  * share of `SLIP.reach` of the way to the king's line.
  */
 export function slipAim(
@@ -206,9 +204,8 @@ export function slipAim(
 ): Aim {
   const between = (range: { min: number; max: number }) => range.min + random() * (range.max - range.min);
   const hand = handSpot(aim.x, lineZ);
-  const toKing = Math.atan2(king.x - hand.x, hand.z - king.z);
-  const off = (random() + random() - 1) * SLIP.spread;
-  const yaw = Math.min(SLIP.maxYaw, Math.max(-SLIP.maxYaw, toKing + off));
+  // Evenly across the front, not centred on the king: any forward direction is as likely as the king's line.
+  const yaw = (random() * 2 - 1) * SLIP.maxYaw;
   const pitch = between(SLIP.pitch);
   const distance = ((hand.z - king.z) / Math.cos(yaw)) * between(SLIP.reach);
   return { x: aim.x, yaw, pitch, power: powerFor(distance, { x: aim.x, yaw, pitch, power: 0 }, lineZ) };
