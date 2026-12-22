@@ -2,10 +2,13 @@
 // (issues #99, #139), whether the device buzzes in the hand, whether the computer's turns are skipped without
 // being asked, and whether the first throw's guide has done its work.
 
+import type { CpuDifficulty } from '../game/cpu';
+
 /**
  * `music` and `effects` are volumes from 0 to 1, in steps of 1 / VOLUME_STEPS; each plays only while it is on.
  * `hapticsOn` buzzes on taps, throws and hits. `cpuAutoSkip` skips every CPU turn outright, as ⏭ does for one.
  * `throwGuideDone` is set by the player's first baton throw, after which the pull guide never shows again.
+ * `cpuDifficulty` is how strong the computer opponent is (issue #377).
  */
 export interface GameSettings {
   musicOn: boolean;
@@ -15,6 +18,7 @@ export interface GameSettings {
   hapticsOn: boolean;
   cpuAutoSkip: boolean;
   throwGuideDone: boolean;
+  cpuDifficulty: CpuDifficulty;
 }
 
 export const VOLUME_STEPS = 10;
@@ -28,6 +32,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   hapticsOn: true,
   cpuAutoSkip: false,
   throwGuideDone: false,
+  cpuDifficulty: 'normal',
 };
 
 /** `volume` snapped to the nearest step between 0 and 1. */
@@ -60,6 +65,8 @@ export function parseSettings(text: string | null): GameSettings {
     hapticsOn: flag(o.hapticsOn, DEFAULT_SETTINGS.hapticsOn),
     cpuAutoSkip: flag(o.cpuAutoSkip, DEFAULT_SETTINGS.cpuAutoSkip),
     throwGuideDone: flag(o.throwGuideDone, DEFAULT_SETTINGS.throwGuideDone),
+    cpuDifficulty:
+      o.cpuDifficulty === 'weak' || o.cpuDifficulty === 'strong' ? o.cpuDifficulty : DEFAULT_SETTINGS.cpuDifficulty,
   };
 }
 
