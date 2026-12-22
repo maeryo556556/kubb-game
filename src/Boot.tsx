@@ -23,6 +23,8 @@ import * as SplashScreen from 'expo-splash-screen';
 import { Component, ComponentType, ReactNode, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import LoadingScreen from './components/LoadingScreen';
+
 // three's CommonJS entry (what Metro resolves `require('three')` to, and what
 // @react-three/fiber/native requires) opens by calling process.emitWarning to
 // announce its own deprecation. React Native's process shim has no such
@@ -144,11 +146,8 @@ export default function Boot() {
     );
   }
   if (loaded.kind === 'failed') return <Failure step={loaded.step} message={loaded.message} />;
-  return (
-    <View style={styles.screen}>
-      <Text style={styles.text}>{`よみこみちゅう…（${loaded.step}）`}</Text>
-    </View>
-  );
+  const stepIndex = STEPS.findIndex((step) => step.label === loaded.step);
+  return <LoadingScreen progress={stepIndex / STEPS.length} step={loaded.step} />;
 }
 
 const styles = StyleSheet.create({
@@ -158,11 +157,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: '#E6F4FE',
     padding: 24,
-  },
-  text: {
-    color: '#23405e',
-    fontSize: 16,
-    textAlign: 'center',
   },
   failureText: {
     color: '#23405e',
