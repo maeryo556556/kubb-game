@@ -9,8 +9,9 @@ import { Pressable } from './TapPressable';
 const SIZE = 52;
 
 /**
- * ⏩ over the bottom right of the screen while the CPU throws (issue #330): one tap and the rest of its turn goes by at
- * once. An icon alone, as a video player's fast-forward: the player knows it without a word.
+ * ⏭ over the bottom right of the screen while the CPU throws (issues #330, #371): one tap and the rest of its
+ * turn is skipped outright — not fast-forwarded, none of it is shown. An icon alone, as a video player's
+ * skip-to-next: the player knows it without a word.
  */
 export function SkipButton({ onPress }: { onPress: () => void }) {
   const insets = useSafeAreaInsets();
@@ -20,11 +21,11 @@ export function SkipButton({ onPress }: { onPress: () => void }) {
       onPress={onPress}
       hitSlop={10}
       accessibilityRole="button"
-      accessibilityLabel="CPUのターンを早送り"
+      accessibilityLabel="CPUのターンをスキップ"
       testID="skip-cpu-turn"
     >
       <Svg width={28} height={22} viewBox="0 0 28 22">
-        <Path d="M2 2l11 9-11 9zM15 2l11 9-11 9z" fill="#fff" stroke="#fff" strokeWidth={1.5} strokeLinejoin="round" />
+        <Path d="M3 2l12 9-12 9zM19 2h4v18h-4z" fill="#fff" stroke="#fff" strokeWidth={1.5} strokeLinejoin="round" />
       </Svg>
     </Pressable>
   );
