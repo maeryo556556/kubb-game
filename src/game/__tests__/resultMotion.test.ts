@@ -1,5 +1,7 @@
 // Issue #371: every character has a winning and a losing motion of their own, and the poses they
 // compute stay bounded and readable.
+import { expect, test } from '@jest/globals';
+
 import { CHARACTER_LIST } from '../characters';
 import { LOSE_MOTION, WIN_MOTION, resultPose } from '../resultMotion';
 
