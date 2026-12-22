@@ -1,7 +1,7 @@
 /**
  * @jest-environment jsdom
  */
-// Issue #330: ⏩ has the computer's turn go by at once; without it, the turn is played at its watched tempo.
+// Issues #330, #371: ⏭ skips the rest of the computer's turn outright; without it, the turn is played at its watched tempo.
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
@@ -43,8 +43,8 @@ const pass = (ms: number) => {
   for (let t = 0; t < ms; t += 50) act(() => void jest.advanceTimersByTime(50));
 };
 
-describe('CPUのターンの早送り (issue #330)', () => {
-  it('早送りしなければ、CPUは考えて狙いを見せてから投げる', () => {
+describe('CPUのターンのスキップ (issues #330, #371)', () => {
+  it('スキップしなければ、CPUは考えて狙いを見せてから投げる', () => {
     const m = cpuToMove();
     act(() => root.render(<Cpu match={m} skip={false} />));
     pass(CPU_MS.think + CPU_MS.showAim - 100);
@@ -52,20 +52,19 @@ describe('CPUのターンの早送り (issue #330)', () => {
     expect(m.rules.turn).toBe(1);
   });
 
-  it('早送りすると、待ちも演出もなくCPUのターンがすぐ終わり、自分の番になる', () => {
+  it('スキップすると、タイマーを進めなくてもその場でCPUのターンが終わり、自分の番になる', () => {
     const m = cpuToMove();
     act(() => root.render(<Cpu match={m} skip />));
-    pass(300);
+    // No clock passes at all: a skip, not a fast-forward.
     expect(m.rules.turn === 0 || m.phase === 'over').toBe(true);
   });
 
-  it('見ている途中で早送りしても、残りがすぐ終わる', () => {
+  it('見ている途中でスキップしても、残りがその場で終わる', () => {
     const m = cpuToMove();
     act(() => root.render(<Cpu match={m} skip={false} />));
     pass(CPU_MS.think + CPU_MS.showAim + 100);
     expect(m.phase).toBe('flying');
     act(() => root.render(<Cpu match={m} skip />));
-    pass(300);
     expect(m.rules.turn === 0 || m.phase === 'over').toBe(true);
   });
 

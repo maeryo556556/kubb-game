@@ -32,8 +32,10 @@ export function waitAfter(hit: Hit | null, least: number): number {
  * Returns what to preview of the throw the computer is about to make, or null. Pass null as `cpu` for a game
  * between two people.
  *
- * While `skip` (issue #330), its turn goes by at once: no pauses, no aim shown, and each throw played to rest in an
- * instant (`playToRest`), the same throw with the same aim, judged the same way.
+ * While `skip` (issues #330, #371), the rest of its turn is skipped outright, not fast-forwarded: the whole
+ * remainder — every throw, settle and hand-over — is played through in one go, synchronously, so no
+ * intermediate throw, banner or camera move is ever shown. The same throws with the same aims, judged the
+ * same way; only the result is seen.
  */
 export function useCpuPlayer(match: Match, cpu: Team | null, skip = false): Preview | null {
   const version = useSyncExternalStore(match.subscribe, () => match.version);
@@ -41,22 +43,23 @@ export function useCpuPlayer(match: Match, cpu: Team | null, skip = false): Prev
   const cpuActs = cpu !== null && (match.phase === 'placing' ? match.placer : match.rules.turn) === cpu;
 
   useEffect(() => {
-    if (!cpuActs) return;
+    if (!cpuActs || cpu === null) return;
+    if (skip) {
+      skipRestOfTurn(match, cpu);
+      return;
+    }
     const timers: ReturnType<typeof setTimeout>[] = [];
-    const after = (ms: number, act: () => void) => void timers.push(setTimeout(act, skip ? 0 : ms));
+    const after = (ms: number, act: () => void) => void timers.push(setTimeout(act, ms));
     switch (match.phase) {
       case 'aiming':
         after(CPU_MS.think, () => {
           const { aim, preview } = planThrow(match);
           match.world.standAt(aim.x);
-          if (skip) return skipThrow(match, aim);
           setPreview(preview);
           after(CPU_MS.showAim, () => match.throw(aim));
         });
         break;
-      // Skipped while a throw is in the air: it comes to rest at once.
       case 'flying':
-        if (skip) after(0, () => playToRest(match));
         break;
       case 'placing':
         after(CPU_MS.think, () => match.place(planPenaltyPlacement(match.king)));
@@ -73,7 +76,40 @@ export function useCpuPlayer(match: Match, cpu: Team | null, skip = false): Prev
       timers.forEach(clearTimeout);
       setPreview(null);
     };
-  }, [match, cpuActs, version, skip]);
+  }, [match, cpu, cpuActs, version, skip]);
 
   return preview;
+}
+
+/**
+ * Skips the rest of the computer's turn in one synchronous pass (issue #371): throws what remains, settles
+ * each throw, places any penalty kubb that is the computer's to place, and hands the turn over, until the
+ * acting side is no longer the computer or the match is over. A penalty kubb left for the player to place
+ * stops the skip there, as it should. The guard is far more steps than a turn can hold.
+ */
+function skipRestOfTurn(match: Match, cpu: Team): void {
+  for (let guard = 0; guard < 200; guard++) {
+    const acting = match.phase === 'placing' ? match.placer : match.rules.turn;
+    if (acting !== cpu || match.phase === 'over') return;
+    switch (match.phase) {
+      case 'aiming': {
+        const { aim } = planThrow(match);
+        match.world.standAt(aim.x);
+        skipThrow(match, aim);
+        break;
+      }
+      case 'flying':
+        playToRest(match);
+        break;
+      case 'placing':
+        match.place(planPenaltyPlacement(match.king));
+        break;
+      case 'settled':
+        match.nextThrow();
+        break;
+      case 'turnOver':
+        match.nextTurn();
+        break;
+    }
+  }
 }

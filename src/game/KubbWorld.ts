@@ -129,8 +129,9 @@ export type Impact =
 
 /** Speeds, m/s: slower than the first, a contact is silent; at `loudest` or faster it sounds at full strength. */
 const SOUND_SPEED = { knock: 0.6, land: 1.5, loudest: { knock: 8, land: 10 } } as const;
-/** Ground speed, m/s, an inkast kubb needs on its first landing to be heard rolling on, and its loudest. */
-const ROLL_SPEED = { least: 1.5, loudest: 6 } as const;
+/** Ground speed, m/s, an inkast kubb needs on its first landing to be heard rolling on, and its loudest.
+ *  Issue #371: only a kubb still travelling properly is heard, and never at full strength. */
+const ROLL_SPEED = { least: 2.4, loudest: 9 } as const;
 /** A piece toppling is heard as it comes down: its up axis this close to lying flat. */
 const THUD_UP_Y = 0.25;
 

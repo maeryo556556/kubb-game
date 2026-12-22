@@ -5,12 +5,13 @@ Run it with the `bpy` 4.2 module from PyPI (Python 3.11), or with Blender 4.2:
     python tools/blender/chibi/slugger.py [--previews DIR]          # after `pip install bpy==4.2.0`
     blender --background --python tools/blender/chibi/slugger.py -- [--previews DIR]
 
-Design: a sturdy, cheerful ballplayer about 2.8 heads tall, in a white home uniform with royal blue (issue #161's
-colors): a plain royal blue cap with a curved peak, eye black under the eyes, a white button-front jersey piped in
-blue round the collar, down the front and round the sleeves, a blue number on the back, a blue undershirt, a navy
-belt with a brown glove hanging from it, white trousers over royal blue socks, and navy spikes. No team's name, logo
-or lettering anywhere. From behind (the match camera), the blue cap and the number over the white jersey. The colors
-are the slugger's own (src/game/characters.ts).
+Design: a tall, cheerful ballplayer about 2.9 heads tall, leaning toward a two-way star (issue #371), in a white
+home uniform with royal blue (issue #161's colors): a plain royal blue cap with a curved peak over short black
+hair, clean-shaven with no eye black, a white button-front jersey piped in blue round the collar, down the front
+and round the sleeves, the blue number 17 on the back, long blue undersleeves, a navy belt with a brown glove
+hanging from it, white trousers over royal blue socks, and navy spikes. No team's name, logo or lettering
+anywhere. From behind (the match camera), the blue cap and the 17 over the white jersey. The colors are the
+slugger's own (src/game/characters.ts).
 
 Everything that moves only with the body (piping, buttons, number, belt, glove, the whole head) is one mesh with the
 torso or head; the detail goes to the head.
@@ -33,19 +34,18 @@ BLUE = '#1f5fb8'
 BLUE_DARK = '#184c94'
 NAVY = '#15284d'
 BUTTON = '#e0e0e0'
-SKIN = '#d9a077'
+SKIN = '#e0a878'
 NOSE = '#c98c64'
 BLUSH = '#e58f78'
-HAIR = '#2a1d14'
-EYE_BLACK = '#1a1a1a'
+HAIR = '#14100c'
 GLOVE = '#8b4a1e'
 GLOVE_DARK = '#6e3814'
 LACE = '#5a2e12'
 SOLE = '#f4f4f4'
 BUCKLE = '#c9ced6'
 
-F = Figure(hips=0.42, knee=0.21, spread=0.1, shoulder=(0.24, 0.82, 0.0), upper_arm=0.195, forearm=0.22,
-           head=(0.0, 1.13, 0.0), hx=0.245, hy=0.232, hz=0.222)
+F = Figure(hips=0.45, knee=0.225, spread=0.1, shoulder=(0.24, 0.86, 0.0), upper_arm=0.2, forearm=0.225,
+           head=(0.0, 1.17, 0.0), hx=0.238, hy=0.232, hz=0.218)
 HEAD = v(F.head)
 
 # ---- Head ------------------------------------------------------------------------------------------------------------
@@ -131,10 +131,6 @@ def head():
     cap(F, p, HAIR, hairline, tilt=0.1, grow=0.012, thick=0.03, sides=32, rows=10)
     ball_cap(p)
     eyes(F, p)
-    # Eye black: a dark smear under each eye.
-    for s in (-1, 1):
-        c = F.on_face(0.09 * s, -0.074, 0.001)
-        p.add(ellipsoid(0.034, 0.01, 0.006, 12, 4, squash=3.0), EYE_BLACK, aim(c, F.normal(c)) @ place(rot=(math.pi / 2, 0, 0)))
     brows(F, p, HAIR, y=0.055, thick=1.25, tilt=-0.004)
     nose(F, p, NOSE, y=-0.04, size=0.95)
     cheeks(F, p, BLUSH, x=0.15, y=-0.09, size=0.75)
@@ -170,10 +166,17 @@ def torso():
 
 
 def number(p):
-    """A big royal blue 7 on the back: a bar across the top and a leg slanting down from it."""
-    top, foot = T.front(0.0, 0.72, 0.004, sign=1), T.front(-0.02, 0.54, 0.004, sign=1)
-    p.add(ellipsoid(0.065, 0.016, 0.006, 12, 4, squash=4.0), BLUE, place(top + v((0, 0, 0.002))))
-    corner = T.front(0.05, 0.72, 0.004, sign=1)
+    """A big royal blue 17 on the back: a plain 1, then a 7 with its top bar and slanting leg."""
+    # The 1, on the viewer's left from behind (the model's right, +X).
+    one = [T.front(0.085, 0.72, 0.004, sign=1), T.front(0.085, 0.63, 0.008, sign=1),
+           T.front(0.085, 0.54, 0.004, sign=1)]
+    p.add(tube(curve(one, 6), [0.015] * 6, 6, flat=0.4, up=v((0, 0, 1))), BLUE)
+    flag = [T.front(0.085, 0.72, 0.004, sign=1), T.front(0.115, 0.675, 0.006, sign=1)]
+    p.add(tube(curve(flag, 3), [0.013] * 3, 6, flat=0.4, up=v((0, 0, 1))), BLUE)
+    # The 7 beside it.
+    top, foot = T.front(-0.045, 0.72, 0.004, sign=1), T.front(-0.075, 0.54, 0.004, sign=1)
+    p.add(ellipsoid(0.052, 0.016, 0.006, 12, 4, squash=4.0), BLUE, place(top + v((0, 0, 0.002))))
+    corner = T.front(-0.005, 0.72, 0.004, sign=1)
     leg = [corner + v((0, -0.012, 0.002)), (corner + foot) / 2 + v((0, 0, 0.008)), foot + v((0, 0, 0.002))]
     p.add(tube(curve(leg, 6), [0.016] * 6, 6, flat=0.4, up=v((0, 0, 1))), BLUE)
     # A thin royal blue piping round the back of the collar.

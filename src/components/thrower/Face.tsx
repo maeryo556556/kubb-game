@@ -12,7 +12,6 @@ import { MachoGrin } from './Macho';
 import { PapaGlasses } from './Papa';
 import { RabbitMuzzle } from './Rabbit';
 import { RobotFace } from './Robot';
-import { SluggerEyeBlack } from './Slugger';
 import { HEAD } from './rig';
 import { VikingBeard } from './Viking';
 
@@ -151,7 +150,6 @@ function FaceExtras({ character }: { character: Character }) {
     case 'rabbit':
       return <RabbitMuzzle character={character} />;
     case 'slugger':
-      return <SluggerEyeBlack />;
     case 'doctor':
       return <DoctorMoustache character={character} />;
     case 'macho':

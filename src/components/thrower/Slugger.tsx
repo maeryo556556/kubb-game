@@ -1,7 +1,8 @@
-// The slugger, in the low-poly look (issue #161's colors, remade for issue #179): a royal blue cap with a curved peak
-// and no emblem, eye black, a white jersey with blue piping and a number front and back, a navy belt, a blue undershirt
-// under short sleeves, a glove on the free hand, blue socks under white trousers, and navy spikes. Coordinates are as
-// in the other thrower parts.
+// The slugger, in the low-poly look (issue #161's colors, remade for issue #179), leaning toward a tall
+// two-way star (issue #371): a plain royal blue cap with a curved peak and no emblem, black hair,
+// clean-shaven with no eye black, a white jersey with blue piping and the number 17 front and back, a navy
+// belt, long blue undersleeves, a glove on the free hand, blue socks under white trousers, and navy spikes.
+// No team's name, logo or lettering anywhere. Coordinates are as in the other thrower parts.
 
 import { Character } from '../../game/characters';
 import { ArmRing, Band, Ears, NeckBand, OnBack, OnFront, Shoe, TORSO_TURN } from './clothes';
@@ -9,26 +10,10 @@ import { Faceted } from './lowPoly';
 import { ARM, HEAD, LEG, TORSO } from './rig';
 
 const r = HEAD.radius;
-const EYE = { x: r * 0.36, y: -r * 0.12 } as const;
-const EYE_BLACK = '#1a1a1a';
 const BUTTON = '#e0e0e0';
 const GLOVE = '#8b4a1e';
 const LACE = '#5a2e12';
 const SOLE = '#f4f4f4';
-
-/** Eye black under each eye. */
-export function SluggerEyeBlack() {
-  return (
-    <>
-      {[-1, 1].map((side) => (
-        <mesh key={side} position={[side * EYE.x, EYE.y, -Math.sqrt(r * r - EYE.x * EYE.x - EYE.y * EYE.y) - 0.002]}>
-          <boxGeometry args={[r * 0.3, r * 0.08, r * 0.04]} />
-          <Faceted color={EYE_BLACK} />
-        </mesh>
-      ))}
-    </>
-  );
-}
 
 /** A cap of six panels with a button on top and a curved peak, plain at the front, over short hair. */
 export function SluggerCap({ character }: { character: Character }) {
@@ -71,20 +56,26 @@ export function SluggerCap({ character }: { character: Character }) {
   );
 }
 
-/** A "1" in blue piping, `size` m tall. */
+/** A "17" in blue piping, `size` m tall: a plain 1, then a 7 with its top bar and slanting leg. */
 function JerseyNumber({ size, color }: { size: number; color: string }) {
   return (
     <>
-      <mesh>
-        <boxGeometry args={[size * 0.2, size, 0.008]} />
+      {/* The 1. */}
+      <mesh position-x={-size * 0.34}>
+        <boxGeometry args={[size * 0.16, size, 0.008]} />
         <Faceted color={color} />
       </mesh>
-      <mesh position={[-size * 0.14, size * 0.36, 0]} rotation-z={-0.7}>
-        <boxGeometry args={[size * 0.18, size * 0.3, 0.008]} />
+      <mesh position={[-size * 0.44, size * 0.4, 0]} rotation-z={-0.7}>
+        <boxGeometry args={[size * 0.15, size * 0.28, 0.008]} />
         <Faceted color={color} />
       </mesh>
-      <mesh position-y={-size * 0.45}>
-        <boxGeometry args={[size * 0.55, size * 0.12, 0.008]} />
+      {/* The 7. */}
+      <mesh position={[size * 0.22, size * 0.44, 0]}>
+        <boxGeometry args={[size * 0.52, size * 0.16, 0.008]} />
+        <Faceted color={color} />
+      </mesh>
+      <mesh position={[size * 0.3, -size * 0.04, 0]} rotation-z={0.32}>
+        <boxGeometry args={[size * 0.16, size * 0.96, 0.008]} />
         <Faceted color={color} />
       </mesh>
     </>
