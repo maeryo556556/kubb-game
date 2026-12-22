@@ -7,6 +7,7 @@ import { DEFAULT_SETTINGS, VOLUME_STEPS, stepVolume } from '../audio/settings';
 import { setSettings } from '../audio/sound';
 import { useSettings } from '../audio/useGameAudio';
 import { Pressable } from './TapPressable';
+import { CPU_DIFFICULTIES, CpuDifficulty } from '../game/cpu';
 
 interface Props {
   onClose: () => void;
@@ -54,6 +55,10 @@ export function SettingsPanel({ onClose }: Props) {
             on={settings.hapticsOn}
             onToggle={() => setSettings({ ...settings, hapticsOn: !settings.hapticsOn })}
           />
+          <DifficultyCard
+            value={settings.cpuDifficulty}
+            onChange={(cpuDifficulty) => setSettings({ ...settings, cpuDifficulty })}
+          />
           <ToggleCard
             label="CPU自動スキップ"
             icon={<SkipIcon on={settings.cpuAutoSkip} />}
@@ -73,6 +78,50 @@ const ON = '#2fa86a';
 const OFF = '#c3c9d0';
 const INK = '#2b3440';
 const GREY = '#a3abb5';
+
+const DIFFICULTY_LABEL: Record<CpuDifficulty, string> = { weak: '弱い', normal: '普通', strong: '強い' };
+
+/**
+ * How strong the computer opponent is (issue #377): three choices with one, two and three bars, the chosen
+ * one filled. Each choice is well over 44 px tall, so it is easy to hit.
+ */
+function DifficultyCard({ value, onChange }: { value: CpuDifficulty; onChange: (value: CpuDifficulty) => void }) {
+  return (
+    <View style={styles.difficultyCard}>
+      <Text style={styles.label}>CPUの強さ</Text>
+      <View style={styles.difficultyRow}>
+        {CPU_DIFFICULTIES.map((d, i) => {
+          const chosen = d === value;
+          return (
+            <Pressable
+              key={d}
+              style={[styles.difficultyChoice, chosen && styles.difficultyChosen]}
+              onPress={() => onChange(d)}
+              accessibilityRole="radio"
+              aria-checked={chosen}
+              accessibilityLabel={`CPUの強さ ${DIFFICULTY_LABEL[d]}`}
+            >
+              <Svg width={26} height={18} viewBox="0 0 26 18">
+                {[0, 1, 2].map((bar) => (
+                  <Rect
+                    key={bar}
+                    x={1 + bar * 9}
+                    y={14 - bar * 5}
+                    width={6}
+                    height={4 + bar * 5}
+                    rx={1.5}
+                    fill={bar <= i ? (chosen ? '#fff' : INK) : chosen ? 'rgba(255,255,255,0.4)' : OFF}
+                  />
+                ))}
+              </Svg>
+              <Text style={[styles.difficultyText, chosen && styles.difficultyTextChosen]}>{DIFFICULTY_LABEL[d]}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
 
 /** One sound's card: its name, a speaker and an on/off switch, and below them its volume. Off greys it out. */
 function SoundCard({
@@ -283,6 +332,30 @@ const styles = StyleSheet.create({
     boxShadow: '0 1px 3px rgba(0,0,0,0.12)',
   },
   toggleLabel: { flex: 1 },
+  difficultyCard: {
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 12,
+    gap: 8,
+    boxShadow: '0 1px 3px rgba(0,0,0,0.12)',
+  },
+  difficultyRow: { flexDirection: 'row', gap: 8 },
+  difficultyChoice: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: '#d9dee5',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+    paddingVertical: 4,
+  },
+  difficultyChosen: { backgroundColor: ON, borderColor: ON },
+  difficultyText: { color: INK, fontSize: 15 },
+  difficultyTextChosen: { color: '#fff' },
   card: {
     backgroundColor: '#fff',
     borderRadius: 16,
