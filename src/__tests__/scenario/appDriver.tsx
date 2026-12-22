@@ -29,7 +29,9 @@ export const mockUi: {
   /** Where a tap on the court lands, as the scene's raycast would say. */
   ground: Spot;
   matches: Match[];
-} = { scene: null, pull: null, pitch: null, place: null, ground: { x: 0, z: -2 }, matches: [] };
+  /** The buzzes the app asked for, in order, as `selection`, `impact:medium`, `notification:success` and so on. */
+  haptics: string[];
+} = { scene: null, pull: null, pitch: null, place: null, ground: { x: 0, z: -2 }, matches: [], haptics: [] };
 
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
 jest.mock('react-native-svg', () => {
@@ -48,18 +50,54 @@ jest.mock('../../components/characterPictures', () => ({
   loadCharacterPictures: async () => {},
 }));
 jest.mock('../../components/thrower/loadModels', () => ({ loadModels: async () => {} }));
-jest.mock('../../audio/useGameAudio', () => ({
-  useGameAudio: () => {},
-  useSoundSettings: () => ({ musicOn: true, music: 0.5, effectsOn: true, effects: 0.8 }),
-}));
-jest.mock('../../audio/sound', () => ({
-  playEffect: () => {},
-  playMusic: () => {},
-  startAudio: () => {},
-  getSoundSettings: () => ({ musicOn: true, music: 0.5, effectsOn: true, effects: 0.8 }),
-  setSoundSettings: () => {},
-  subscribeSoundSettings: () => () => {},
-}));
+// The settings, kept in memory as the device would keep them in a file: a toggle pressed in a scenario
+// really changes them, and the app re-renders as it does on the device. `AppDriver.open` resets them.
+jest.mock('../../audio/sound', () => {
+  const actual = jest.requireActual<typeof import('../../audio/settings')>('../../audio/settings');
+  let settings = actual.DEFAULT_SETTINGS;
+  const listeners = new Set<() => void>();
+  return {
+    playEffect: () => {},
+    playMusic: () => {},
+    startAudio: () => {},
+    getSettings: () => settings,
+    setSettings: (next: typeof settings) => {
+      settings = next;
+      for (const l of listeners) l();
+    },
+    subscribeSettings: (l: () => void) => {
+      listeners.add(l);
+      return () => void listeners.delete(l);
+    },
+    resetSettings: () => {
+      settings = actual.DEFAULT_SETTINGS;
+      for (const l of listeners) l();
+    },
+  };
+});
+jest.mock('../../audio/useGameAudio', () => {
+  const { useSyncExternalStore } = jest.requireActual<typeof import('react')>('react');
+  const sound = jest.requireMock<{ getSettings: () => unknown; subscribeSettings: (l: () => void) => () => void }>(
+    '../../audio/sound',
+  );
+  return {
+    useGameAudio: () => {},
+    useSettings: () => useSyncExternalStore(sound.subscribeSettings, sound.getSettings),
+  };
+});
+// The buzz in the hand, recorded instead of felt.
+jest.mock('expo-haptics', () => {
+  const record = (what: string) => async () => {
+    jest.requireActual<typeof import('./appDriver')>('./appDriver').mockUi.haptics.push(what);
+  };
+  return {
+    ImpactFeedbackStyle: { Light: 'light', Medium: 'medium', Heavy: 'heavy', Soft: 'soft', Rigid: 'rigid' },
+    NotificationFeedbackType: { Success: 'success', Warning: 'warning', Error: 'error' },
+    selectionAsync: record('selection'),
+    impactAsync: (style: string) => record(`impact:${style}`)(),
+    notificationAsync: (type: string) => record(`notification:${type}`)(),
+  };
+});
 // The favorite team, kept in memory as the device would keep it in a file.
 jest.mock('../../game/favoriteFile', () => {
   let text: string | null = null;
@@ -159,6 +197,8 @@ export class AppDriver {
   static async open(): Promise<AppDriver> {
     mockUi.scene = mockUi.pull = mockUi.pitch = mockUi.place = null;
     mockUi.matches.length = 0;
+    mockUi.haptics.length = 0;
+    jest.requireMock<{ resetSettings: () => void }>('../../audio/sound').resetSettings();
     const d = new AppDriver();
     const App = jest.requireActual<{ default: ComponentType }>('../../../App').default;
     await act(async () => d.root.render(<App />));

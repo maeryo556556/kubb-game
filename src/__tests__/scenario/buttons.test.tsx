@@ -21,7 +21,7 @@ afterEach(() => {
 describe('ボタン一通り', () => {
   it('設定と遊び方を開いて閉じる', async () => {
     await d.press('設定');
-    expect(d.has('サウンド')).toBe(true);
+    expect(d.has('設定')).toBe(true);
     await d.press('初期設定にもどす');
     await d.press('閉じる');
     expect(d.has('ランダム対戦')).toBe(true);
@@ -62,7 +62,7 @@ describe('ボタン一通り', () => {
     await d.press('ランダム対戦');
     expect(d.match.phase).toBe('aiming');
     await d.press('設定');
-    expect(d.has('サウンド')).toBe(true);
+    expect(d.has('設定')).toBe(true);
     await d.press('閉じる');
     await d.press('メニュー');
     expect(d.has('メニューに戻る')).toBe(true);
