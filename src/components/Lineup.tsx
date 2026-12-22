@@ -55,9 +55,11 @@ interface Props {
  * throws every kubb in marked. The match starts from here.
  */
 export function Lineup({ squads, teamName, teamColor, stage, onStart, onBack }: Props) {
-  const width = nameWidth(useWindowDimensions().width);
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  const width = nameWidth(screenWidth);
+  const compact = screenWidth > screenHeight;
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, compact && styles.cardCompact]}>
       <Text style={styles.title}>対戦メンバー</Text>
       <View style={styles.place}>
         <Text style={[styles.sub, styles.placeName]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
@@ -116,6 +118,7 @@ export function Lineup({ squads, teamName, teamColor, stage, onStart, onBack }: 
 }
 
 const styles = StyleSheet.create({
+  cardCompact: { paddingVertical: 8, gap: 5, maxWidth: 720 },
   card: {
     backgroundColor: 'rgba(20,20,20,0.85)',
     borderRadius: 16,

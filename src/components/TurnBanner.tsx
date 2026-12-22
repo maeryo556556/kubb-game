@@ -41,9 +41,10 @@ export function TurnBanner({ title, sub, color }: Props) {
     return () => anim.stop();
   }, [shown, opacity]);
 
-  const translateX = shown.interpolate({ inputRange: [0, 1], outputRange: [-60, 0] });
+  const translateX = shown.interpolate({ inputRange: [0, 1], outputRange: [-340, 0] });
+  const scale = shown.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] });
   return (
-    <Animated.View pointerEvents="none" style={[styles.wrap, { opacity, transform: [{ translateX }] }]}>
+    <Animated.View pointerEvents="none" style={[styles.wrap, { opacity, transform: [{ translateX }, { scale }] }]}>
       <View style={[styles.band, { backgroundColor: color }]}>
         <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
           {title}

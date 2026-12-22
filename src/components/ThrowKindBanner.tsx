@@ -1,4 +1,5 @@
-import { StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
 
 import { Text } from './AppText';
 
@@ -26,13 +27,33 @@ interface Props {
  */
 export function ThrowKindBanner({ kind }: Props) {
   const { title, color } = THROW_KIND[kind];
+  // The banner flips in as the throw kind changes (inkast to baton and back), so the change is seen
+  // even out of the corner of the eye; it settles in a quarter second and never blocks a throw.
+  const [flip] = useState(() => new Animated.Value(1));
+  const lastKind = useRef(kind);
+  useEffect(() => {
+    if (lastKind.current === kind) return;
+    lastKind.current = kind;
+    flip.setValue(0);
+    Animated.timing(flip, {
+      toValue: 1,
+      duration: 260,
+      easing: Easing.out(Easing.back(1.6)),
+      useNativeDriver: Platform.OS !== 'web',
+    }).start();
+  }, [kind, flip]);
+  const rotateX = flip.interpolate({ inputRange: [0, 1], outputRange: ['70deg', '0deg'] });
+  const translateY = flip.interpolate({ inputRange: [0, 1], outputRange: [14, 0] });
   return (
-    <View style={[styles.banner, { backgroundColor: color }]} pointerEvents="none">
+    <Animated.View
+      style={[styles.banner, { backgroundColor: color, opacity: flip, transform: [{ perspective: 600 }, { rotateX }, { translateY }] }]}
+      pointerEvents="none"
+    >
       <View style={styles.iconBox}>
         <View style={kind === 'baton' ? styles.baton : styles.kubb} />
       </View>
       <Text style={styles.title}>{title}</Text>
-    </View>
+    </Animated.View>
   );
 }
 

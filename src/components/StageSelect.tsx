@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { Text } from './AppText';
 import { GROUND_IDS, GROUNDS, GroundId, STAGE_LIST, STAGES, StageId } from '../game/stages';
@@ -20,18 +20,21 @@ interface Props {
  */
 export function StageSelect({ stage, onChange, onDone, onBack }: Props) {
   const [groundsOpen, setGroundsOpen] = useState(false);
+  const { width, height } = useWindowDimensions();
+  // Landscape (the iOS app): all four stages in one row, sized to the height, so nothing scrolls.
+  const landscape = width > height;
 
   if (groundsOpen) return <GroundGuide current={STAGES[stage].ground} onClose={() => setGroundsOpen(false)} />;
 
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, landscape && styles.cardLandscape]}>
       <Text style={styles.title}>ステージ選択</Text>
       <View style={styles.list}>
         {STAGE_LIST.map((s) => (
           <Pressable
             key={s.id}
             testID={`stage-${s.id}`}
-            style={[styles.stage, { backgroundColor: s.sky }, s.id === stage && styles.selected]}
+            style={[styles.stage, landscape && styles.stageLandscape, { backgroundColor: s.sky }, s.id === stage && styles.selected]}
             onPress={() => onChange(s.id)}
           >
             <View style={styles.picture}>
@@ -50,10 +53,11 @@ export function StageSelect({ stage, onChange, onDone, onBack }: Props) {
           </Pressable>
         ))}
       </View>
-      <Pressable testID="ground-guide-open" style={styles.guideButton} onPress={() => setGroundsOpen(true)} accessibilityRole="button">
-        <Text style={styles.guideButtonText}>地面について</Text>
-      </Pressable>
-      <View style={styles.row}>
+      <View style={[styles.row, landscape && styles.rowLandscape]}>
+        <Pressable testID="ground-guide-open" style={styles.guideButton} onPress={() => setGroundsOpen(true)} accessibilityRole="button">
+          <Text style={styles.guideButtonText}>地面について</Text>
+        </Pressable>
+        {landscape && <View style={styles.spacer} />}
         <Pressable style={styles.button} onPress={onBack}>
           <Text style={styles.buttonText}>戻る</Text>
         </Pressable>
@@ -67,14 +71,16 @@ export function StageSelect({ stage, onChange, onDone, onBack }: Props) {
 
 /** How each of the four grounds plays, side by side; the ground of the picked stage is marked. */
 function GroundGuide({ current, onClose }: { current: GroundId; onClose: () => void }) {
+  const { width, height } = useWindowDimensions();
+  const landscape = width > height;
   return (
-    <View testID="ground-guide" style={styles.card}>
+    <View testID="ground-guide" style={[styles.card, landscape && styles.cardLandscape]}>
       <Text style={styles.title}>地面について</Text>
-      <View style={styles.guideList}>
+      <View style={[styles.guideList, landscape && styles.guideListLandscape]}>
         {GROUND_IDS.map((id) => {
           const g = GROUNDS[id];
           return (
-            <View key={id} testID={`ground-${id}`} style={[styles.guideItem, id === current && styles.selected]}>
+            <View key={id} testID={`ground-${id}`} style={[styles.guideItem, landscape && styles.guideItemLandscape, id === current && styles.selected]}>
               <View style={styles.guideHeader}>
                 <View style={[styles.swatch, { backgroundColor: g.colors.court }]} />
                 <Text style={styles.guideName}>{g.name}</Text>
@@ -102,6 +108,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 640,
   },
+  cardLandscape: { maxWidth: 920, paddingVertical: 12, gap: 8 },
   title: { color: '#fff', fontSize: 22 },
   list: { alignSelf: 'stretch', flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   stage: {
@@ -126,8 +133,11 @@ const styles = StyleSheet.create({
   groundRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
   swatch: { width: 14, height: 14, borderRadius: 4, borderWidth: 1, borderColor: 'rgba(0,0,0,0.25)' },
   groundText: { color: '#1d2a33', fontSize: 11 },
+  stageLandscape: { flexBasis: 0, flexGrow: 1, flexShrink: 1 },
   selected: { borderColor: '#e0662f' },
-  row: { flexDirection: 'row', gap: 10 },
+  row: { flexDirection: 'row', gap: 10, alignItems: 'center' },
+  rowLandscape: { alignSelf: 'stretch' },
+  spacer: { flex: 1 },
   guideButton: {
     borderRadius: 12,
     borderWidth: 1,
@@ -137,6 +147,8 @@ const styles = StyleSheet.create({
   },
   guideButtonText: { color: '#fff', fontSize: 13 },
   guideList: { alignSelf: 'stretch', gap: 8 },
+  guideListLandscape: { flexDirection: 'row' },
+  guideItemLandscape: { flex: 1 },
   guideItem: {
     backgroundColor: 'rgba(255,255,255,0.08)',
     borderRadius: 12,
