@@ -15,7 +15,7 @@ const WOOD = '#d9b77a';
  * Diameter of a member's face on the card, pixels; the touch area reaches further through hitSlop. The faces in the HUD
  * chip and the card's header are as tall as the text beside them, so neither row grows (issue #281).
  */
-const ICON = 26;
+const ICON = 24;
 const CHIP_ICON = 22;
 /** The ring round the chip's face, which lights up while its card is open. */
 const CHIP_RING = 1;
@@ -42,7 +42,8 @@ export function ThrowerChip({
       style={[styles.chip, open && styles.chipOpen]}
       onPress={onToggle}
       onLongPress={onToggle}
-      hitSlop={8}
+      // The chip is 24 px across; the slop takes its touch area to 44.
+      hitSlop={10}
       accessibilityRole="button"
       accessibilityLabel={`${character.name}の能力値`}
       accessibilityState={{ expanded: open }}
@@ -84,7 +85,8 @@ export function MatchRatings({ teams, teamName, teamColor, shown, thrower, onPic
         <Pressable
           style={styles.close}
           onPress={onClose}
-          hitSlop={10}
+          // The cross is 18 px across; the slop takes its touch area to 44.
+          hitSlop={13}
           accessibilityRole="button"
           accessibilityLabel="閉じる"
         >
@@ -106,7 +108,8 @@ export function MatchRatings({ teams, teamName, teamColor, shown, thrower, onPic
                   key={order}
                   style={[styles.member, selected && { borderColor: teamColor[team] }]}
                   onPress={() => onPick(at)}
-                  hitSlop={3}
+                  // The face's ring is 32 px across; the slop takes its touch area to 44.
+                  hitSlop={6}
                   accessibilityRole="button"
                   accessibilityLabel={`${teamName[team]} ${order}番手 ${c.name}`}
                   accessibilityState={{ selected }}
@@ -155,9 +158,9 @@ const styles = StyleSheet.create({
   roster: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   teamDot: { width: 8, height: 8, borderRadius: 4, marginRight: 2 },
   member: {
-    width: ICON + 4,
-    height: ICON + 4,
-    borderRadius: (ICON + 4) / 2,
+    width: ICON + 8,
+    height: ICON + 8,
+    borderRadius: (ICON + 8) / 2,
     borderWidth: 2,
     borderColor: 'transparent',
     alignItems: 'center',

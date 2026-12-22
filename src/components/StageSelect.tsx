@@ -54,7 +54,13 @@ export function StageSelect({ stage, onChange, onDone, onBack }: Props) {
         ))}
       </View>
       <View style={[styles.row, landscape && styles.rowLandscape]}>
-        <Pressable testID="ground-guide-open" style={styles.guideButton} onPress={() => setGroundsOpen(true)} accessibilityRole="button">
+        <Pressable
+          testID="ground-guide-open"
+          style={styles.guideButton}
+          onPress={() => setGroundsOpen(true)}
+          hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
+          accessibilityRole="button"
+        >
           <Text style={styles.guideButtonText}>地面について</Text>
         </Pressable>
         {landscape && <View style={styles.spacer} />}
@@ -161,7 +167,7 @@ const styles = StyleSheet.create({
   guideHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   guideName: { color: '#fff', fontSize: 16 },
   guideFeel: { color: '#fff', fontSize: 13 },
-  button: { backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 12, paddingHorizontal: 18, paddingVertical: 10 },
+  button: { backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 12, paddingHorizontal: 18, paddingVertical: 10, minHeight: 44, justifyContent: 'center' },
   primary: { backgroundColor: '#e0662f' },
   buttonText: { color: '#fff', fontSize: 16 },
 });

@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { rankCharacters, type RankingKey } from '../game/ranking';
 import { RATING_KEYS, RATING_NAME } from '../game/stats';
 import { Text } from './AppText';
 import { CharacterIcon } from './CharacterIcon';
+import { Pressable } from './TapPressable';
 
 const TABS: { key: RankingKey; label: string }[] = [
   { key: 'total', label: '合計' },
@@ -26,13 +27,20 @@ export function StatRanking({ visible, onClose }: { visible: boolean; onClose: (
         <View style={[styles.panel, landscape && styles.panelLandscape]}>
           <View style={styles.header}>
             <Text style={styles.title}>性能ランキング</Text>
-            <Pressable onPress={onClose} style={styles.close} accessibilityLabel="閉じる">
+            <Pressable onPress={onClose} style={styles.close} hitSlop={10} accessibilityRole="button" accessibilityLabel="閉じる">
               <Text style={styles.closeText}>✕</Text>
             </Pressable>
           </View>
           <View style={styles.tabs}>
             {TABS.map(({ key, label }) => (
-              <Pressable key={key} onPress={() => setTab(key)} style={[styles.tab, key === tab && styles.tabActive]}>
+              <Pressable
+                key={key}
+                onPress={() => setTab(key)}
+                style={[styles.tab, key === tab && styles.tabActive]}
+                hitSlop={{ top: 10, bottom: 10, left: 3, right: 3 }}
+                accessibilityRole="button"
+                accessibilityState={{ selected: key === tab }}
+              >
                 <Text style={[styles.tabText, key === tab && styles.tabTextActive]}>{label}</Text>
               </Pressable>
             ))}
