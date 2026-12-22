@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import { hitEffectMs } from '../components/HitEffect';
 import { Preview } from '../game/court';
-import { planPenaltyPlacement, planThrow } from '../game/cpu';
+import { CPU_SPREAD, CpuDifficulty, planPenaltyPlacement, planThrow } from '../game/cpu';
 import { playToRest, skipThrow } from '../game/fastForward';
 import { Match } from '../game/Match';
 import { Hit, Team } from '../game/rules';
@@ -37,7 +37,7 @@ export function waitAfter(hit: Hit | null, least: number): number {
  * intermediate throw, banner or camera move is ever shown. The same throws with the same aims, judged the
  * same way; only the result is seen.
  */
-export function useCpuPlayer(match: Match, cpu: Team | null, skip = false): Preview | null {
+export function useCpuPlayer(match: Match, cpu: Team | null, skip = false, difficulty: CpuDifficulty = 'normal'): Preview | null {
   const version = useSyncExternalStore(match.subscribe, () => match.version);
   const [preview, setPreview] = useState<Preview | null>(null);
   const cpuActs = cpu !== null && (match.phase === 'placing' ? match.placer : match.rules.turn) === cpu;
@@ -45,7 +45,7 @@ export function useCpuPlayer(match: Match, cpu: Team | null, skip = false): Prev
   useEffect(() => {
     if (!cpuActs || cpu === null) return;
     if (skip) {
-      skipRestOfTurn(match, cpu);
+      skipRestOfTurn(match, cpu, difficulty);
       return;
     }
     const timers: ReturnType<typeof setTimeout>[] = [];
@@ -53,7 +53,7 @@ export function useCpuPlayer(match: Match, cpu: Team | null, skip = false): Prev
     switch (match.phase) {
       case 'aiming':
         after(CPU_MS.think, () => {
-          const { aim, preview } = planThrow(match);
+          const { aim, preview } = planThrow(match, CPU_SPREAD[difficulty]);
           match.world.standAt(aim.x);
           setPreview(preview);
           after(CPU_MS.showAim, () => match.throw(aim));
@@ -76,7 +76,7 @@ export function useCpuPlayer(match: Match, cpu: Team | null, skip = false): Prev
       timers.forEach(clearTimeout);
       setPreview(null);
     };
-  }, [match, cpu, cpuActs, version, skip]);
+  }, [match, cpu, cpuActs, version, skip, difficulty]);
 
   return preview;
 }
@@ -87,13 +87,13 @@ export function useCpuPlayer(match: Match, cpu: Team | null, skip = false): Prev
  * acting side is no longer the computer or the match is over. A penalty kubb left for the player to place
  * stops the skip there, as it should. The guard is far more steps than a turn can hold.
  */
-function skipRestOfTurn(match: Match, cpu: Team): void {
+function skipRestOfTurn(match: Match, cpu: Team, difficulty: CpuDifficulty): void {
   for (let guard = 0; guard < 200; guard++) {
     const acting = match.phase === 'placing' ? match.placer : match.rules.turn;
     if (acting !== cpu || match.phase === 'over') return;
     switch (match.phase) {
       case 'aiming': {
-        const { aim } = planThrow(match);
+        const { aim } = planThrow(match, CPU_SPREAD[difficulty]);
         match.world.standAt(aim.x);
         skipThrow(match, aim);
         break;

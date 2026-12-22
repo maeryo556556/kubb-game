@@ -11,6 +11,7 @@ test('settings saved come back as they were', () => {
     hapticsOn: false,
     cpuAutoSkip: true,
     throwGuideDone: true,
+    cpuDifficulty: 'strong' as const,
   };
   expect(parseSettings(serializeSettings(settings))).toEqual(settings);
 });
@@ -56,4 +57,11 @@ test('settings saved before the buzz, the auto-skip and the guide take their def
   expect(saved.hapticsOn).toBe(true);
   expect(saved.cpuAutoSkip).toBe(false);
   expect(saved.throwGuideDone).toBe(false);
+});
+
+test('the CPU difficulty is kept, and a broken or missing one is normal (issue #377)', () => {
+  expect(parseSettings('{"cpuDifficulty":"weak"}').cpuDifficulty).toBe('weak');
+  expect(parseSettings('{"cpuDifficulty":"strong"}').cpuDifficulty).toBe('strong');
+  expect(parseSettings('{"cpuDifficulty":"impossible"}').cpuDifficulty).toBe('normal');
+  expect(parseSettings('{}').cpuDifficulty).toBe('normal');
 });

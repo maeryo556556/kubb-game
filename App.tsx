@@ -274,7 +274,7 @@ function Game() {
   const cpuTurnKey = cpuTurn && cast !== null ? `${matchNo}:${rules.turnNumber}` : null;
   // The settings can skip every CPU turn by themselves; ⏭ skips the one under way.
   const skipping = cpuTurnKey !== null && (skipped === cpuTurnKey || settings.cpuAutoSkip);
-  const cpuPreview = useCpuPlayer(game, mode === 'cpu' && cast && !paused && !practice ? CPU_TEAM : null, skipping);
+  const cpuPreview = useCpuPlayer(game, mode === 'cpu' && cast && !paused && !practice ? CPU_TEAM : null, skipping, settings.cpuDifficulty);
   /** Each team's members as thrown on screen: the practice's own, or the game's once chosen. */
   const teams = practice ? PRACTICE_TEAMS : cast;
   const [setup, setSetup] = useState<Setup>({ x: INITIAL_AIM.x, pitch: INITIAL_AIM.pitch });

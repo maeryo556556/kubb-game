@@ -11,6 +11,22 @@ const DEG = Math.PI / 180;
 /** How far a CPU's throw strays from what it meant. */
 export const CPU_NORMAL: ThrowSpread = { yaw: 1.2 * DEG, power: 0.02, pitch: 1 * DEG };
 
+/** How strong the computer opponent is (issue #377): the player picks in settings, normal is the old CPU. */
+export type CpuDifficulty = 'weak' | 'normal' | 'strong';
+
+export const CPU_DIFFICULTIES: readonly CpuDifficulty[] = ['weak', 'normal', 'strong'];
+
+/**
+ * How far each difficulty's throw strays (issue #377). Weak strays about twice as far as normal, so it
+ * misses often enough for a beginner to win; strong strays about half as far, so its aim is hard to beat.
+ * The same spread covers inkast kubbs, so a weak CPU also throws them in loosely.
+ */
+export const CPU_SPREAD: Record<CpuDifficulty, ThrowSpread> = {
+  weak: { yaw: 2.6 * DEG, power: 0.045, pitch: 2.2 * DEG },
+  normal: CPU_NORMAL,
+  strong: { yaw: 0.55 * DEG, power: 0.009, pitch: 0.45 * DEG },
+};
+
 /** The game's default launch angle; in simulation it hits kubbs at every distance on the court. */
 const BATON_PITCH = 14 * DEG;
 /** Where a baton should first touch the grass: just short of the target, so it strikes on landing. */

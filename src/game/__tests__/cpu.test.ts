@@ -1,7 +1,7 @@
 import { describe, expect, test } from '@jest/globals';
 
 import { Aim, BATON, PLAYER_BASELINE_Z, THROW, ThrowSpread, handSpot, previewTrajectory, scatter } from '../court';
-import { CPU_NORMAL, planPenaltyPlacement, planThrow } from '../cpu';
+import { CPU_NORMAL, CPU_SPREAD, planPenaltyPlacement, planThrow } from '../cpu';
 import { Match } from '../Match';
 import { Spot, inTargetHalf, penaltyAllowed } from '../rules';
 import { GROUNDS, GROUND_IDS } from '../stages';
@@ -205,5 +205,26 @@ describe('planPenaltyPlacement (issue #114)', () => {
     const king = { x: 0.3, z: -0.05 };
     const random = seeded(9);
     for (let i = 0; i < 200; i++) expect(penaltyAllowed(planPenaltyPlacement(king, random), king)).toBe(true);
+  });
+});
+
+describe('CPU difficulty (issue #377)', () => {
+  test('normal is the CPU as it was, weak strays further and strong strays less', () => {
+    expect(CPU_SPREAD.normal).toEqual(CPU_NORMAL);
+    for (const key of ['yaw', 'power', 'pitch'] as const) {
+      expect(CPU_SPREAD.weak[key]).toBeGreaterThan(CPU_SPREAD.normal[key]);
+      expect(CPU_SPREAD.strong[key]).toBeLessThan(CPU_SPREAD.normal[key]);
+    }
+  });
+
+  test('the same luck throws a weak CPU further off its aim than a strong one', () => {
+    const off = (spread: typeof CPU_NORMAL) => {
+      const m = new Match();
+      const exact = planThrow(m, EXACT, () => 1).aim;
+      const aim = planThrow(m, spread, () => 1).aim;
+      return Math.abs(aim.yaw - exact.yaw) + Math.abs(aim.power - exact.power);
+    };
+    expect(off(CPU_SPREAD.weak)).toBeGreaterThan(off(CPU_SPREAD.normal));
+    expect(off(CPU_SPREAD.strong)).toBeLessThan(off(CPU_SPREAD.normal));
   });
 });
