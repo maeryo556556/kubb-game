@@ -23,6 +23,18 @@ import * as SplashScreen from 'expo-splash-screen';
 import { Component, ComponentType, ReactNode, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+// three's CommonJS entry (what Metro resolves `require('three')` to, and what
+// @react-three/fiber/native requires) opens by calling process.emitWarning to
+// announce its own deprecation. React Native's process shim has no such
+// function, so on a device that call throws "undefined is not a function"
+// while three is first evaluated and the game never starts (issue #363).
+// The warning is only a notice; give it somewhere harmless to go. This runs
+// when Boot is evaluated, before any step below loads three.
+const processShim = (globalThis as { process?: { emitWarning?: unknown } }).process;
+if (processShim && typeof processShim.emitWarning !== 'function') {
+  processShim.emitWarning = () => undefined;
+}
+
 /**
  * The heavy modules App stands on, loaded one at a time before App itself so
  * that a failure names its module. Each is already in App's graph; loading it
@@ -46,8 +58,13 @@ type Loaded =
   | { kind: 'ready'; App: ComponentType }
   | { kind: 'failed'; step: string; message: string };
 
-const describe = (error: unknown) =>
-  error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+const describe = (error: unknown) => {
+  if (!(error instanceof Error)) return String(error);
+  // The stack's first frames name the module that threw, which the message
+  // alone often does not (issue #363: "undefined is not a function").
+  const frames = error.stack?.split('\n').slice(1, 6).join('\n');
+  return frames ? `${error.name}: ${error.message}\n${frames}` : `${error.name}: ${error.message}`;
+};
 
 /** Shows a startup failure instead of letting it take the app down (issue #361). */
 class Boundary extends Component<{ children: ReactNode }, { message: string | null }> {
@@ -66,7 +83,7 @@ class Boundary extends Component<{ children: ReactNode }, { message: string | nu
 function Failure({ step, message }: { step: string; message: string }) {
   return (
     <View style={styles.screen}>
-      <Text style={styles.text}>{`起動に失敗しました（${step}）\n${message}`}</Text>
+      <Text style={styles.failureText}>{`起動に失敗しました（${step}）\n${message}`}</Text>
     </View>
   );
 }
@@ -146,5 +163,10 @@ const styles = StyleSheet.create({
     color: '#23405e',
     fontSize: 16,
     textAlign: 'center',
+  },
+  failureText: {
+    color: '#23405e',
+    fontSize: 13,
+    textAlign: 'left',
   },
 });
