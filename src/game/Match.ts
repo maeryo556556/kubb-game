@@ -1,5 +1,6 @@
 import { Aim, PLAYER_BASELINE_Z, Team, ThrowSpread, slipAim, throwDistance } from './court';
 import { KubbWorld, Spot, WorldSnapshot } from './KubbWorld';
+import { MatchStats, emptyMatchStats, recordBaton } from './matchStats';
 import { Pebble, scatterPebbles } from './pebbles';
 import { Praise, inkastPraise, kingDodged } from './praise';
 import {
@@ -53,6 +54,8 @@ export interface MatchSnapshot {
   notice: string | null;
   praise: Praise | null;
   slipped: boolean;
+  /** Each team's record over the match so far, for the result card. */
+  stats: MatchStats;
   world: WorldSnapshot;
 }
 
@@ -89,6 +92,8 @@ export class Match {
   praise: Praise | null = null;
   /** Counts the praises given, so each new one is shown afresh even when it is the same as the last. */
   praiseNo = 0;
+  /** Each team's record over this match (kubbs felled, batons, hits, best throw), for the result card. */
+  stats: MatchStats = emptyMatchStats();
   /** Bumped on every change, for useSyncExternalStore. */
   version = 0;
   /** How the throw in the air, or the last one, left the hand; null before the first. */
@@ -291,6 +296,7 @@ export class Match {
       notice: this.notice,
       praise: this.praise,
       slipped: this.slipped,
+      stats: this.stats,
       world: this.world.snapshot(),
     };
   }
@@ -309,6 +315,8 @@ export class Match {
     this.notice = snap.notice;
     this.praiseWith(snap.praise);
     this.slipped = snap.slipped;
+    // A snapshot from before the record existed restores with an empty one.
+    this.stats = snap.stats ?? emptyMatchStats();
     this.phase = snap.phase;
     this.inkastTry = snap.inkastTry;
     if (snap.phase === 'aiming') {
@@ -333,6 +341,7 @@ export class Match {
     for (const [id, at] of Object.entries(position.moved)) this.world.standKubb(id, at);
     for (const id of position.off) this.world.park(id);
     this.rules = position.rules;
+    this.stats = emptyMatchStats();
     this.inkastPlacements = 0;
     this.hit = null;
     this.notice = null;
@@ -369,7 +378,9 @@ export class Match {
     const timed = new Set(order.flat());
     const felled: Falls = [...order, knocked.filter((id) => !timed.has(id)), pushedOut].filter((g) => g.length > 0);
     const kingAtRisk = standingIn(this.rules, other(this.rules.turn)).length > 0;
+    const downBefore = this.rules.down.length;
     const result = resolveBaton(this.rules, felled, this.world.kingKnocked());
+    this.stats = recordBaton(this.stats, this.rules.turn, result.state.down.length - downBefore, result.hit);
     if (kingDodged(kingAtRisk, this.world.kingKnocked(), this.world.kingNearMiss)) this.praiseWith({ kind: 'kingDodge' });
     for (const id of result.restand) {
       this.world.standKubb(id, this.standingBefore.get(id) ?? this.world.positionOf(id));
