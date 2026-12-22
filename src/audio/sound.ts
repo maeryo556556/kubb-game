@@ -22,7 +22,8 @@ const EFFECTS: Record<Effect, { source: number; gain: number; voices: number }> 
   knock: { source: require('../../assets/sounds/knock.wav'), gain: 0.9, voices: 4 },
   fall: { source: require('../../assets/sounds/fall.wav'), gain: 0.75, voices: 4 },
   land: { source: require('../../assets/sounds/land.wav'), gain: 0.5, voices: 3 },
-  roll: { source: require('../../assets/sounds/roll.wav'), gain: 0.4, voices: 1 },
+  // Issue #371: the rolling was too loud next to the knocks it follows; it sits well under them now.
+  roll: { source: require('../../assets/sounds/roll.wav'), gain: 0.15, voices: 1 },
   applause: { source: require('../../assets/sounds/applause.wav'), gain: 0.55, voices: 1 },
   win: { source: require('../../assets/sounds/win.wav'), gain: 0.8, voices: 1 },
   lose: { source: require('../../assets/sounds/lose.wav'), gain: 0.8, voices: 1 },
