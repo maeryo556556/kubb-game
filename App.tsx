@@ -20,6 +20,7 @@ import { FONTS, Text } from './src/components/AppText';
 import { CharacterSelect } from './src/components/CharacterSelect';
 import { HitEffect, hitEffectMs } from './src/components/HitEffect';
 import { Lineup } from './src/components/Lineup';
+import LoadingScreen from './src/components/LoadingScreen';
 import { MatchRatings, ThrowerChip } from './src/components/MatchRatings';
 import { AdvantageBar, BatonIcons, InkastIcons, KubbIcons, kubbsIn } from './src/components/HudIcons';
 import { GroundAt, KubbScene, SceneView, Spectator, ThrowerOnScreen, ToScreen } from './src/components/KubbScene';
@@ -173,12 +174,7 @@ export default function App() {
     if (ready) void SplashScreen.hideAsync().catch(() => undefined);
   }, [ready]);
   // Named, so a startup failure on a device says whether it happened while the models loaded or after (issue #361).
-  if (!ready)
-    return (
-      <View style={styles.loading}>
-        <Text style={styles.loadingText}>よみこみちゅう…（モデル）</Text>
-      </View>
-    );
+  if (!ready) return <LoadingScreen step="モデル" />;
   return (
     <SafeAreaProvider>
       <Game />
@@ -1046,8 +1042,6 @@ const styles = StyleSheet.create({
   // userSelect: stops a mouse drag on web from selecting the HUD text.
   root: { flex: 1, backgroundColor: '#9fd3f5', userSelect: 'none' },
   // The splash screen's background colour (app.json), held while the first assets load (issue #355).
-  loading: { flex: 1, backgroundColor: '#E6F4FE', alignItems: 'center', justifyContent: 'center' },
-  loadingText: { color: '#23405e', fontSize: 16 },
   topBar: {
     position: 'absolute',
     top: HUD_TOP,
