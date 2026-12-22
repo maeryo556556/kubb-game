@@ -33,6 +33,7 @@ import { PlaceOnCourt } from './src/components/PlaceOnCourt';
 import { PullAim, PullToThrow, StandDrag } from './src/components/PullToThrow';
 import { GRAB_SLOP, grabSlop } from './src/components/stanceGrab';
 import { PracticeGuide } from './src/components/PracticeGuide';
+import { ResultRepresentatives } from './src/components/ResultRepresentatives';
 import { RoundButton } from './src/components/RoundButton';import { HUD_CORNER_GAP, hudLayout } from './src/components/hudLayout';
 import { SettingsPanel } from './src/components/SettingsPanel';
 import { StageSelect } from './src/components/StageSelect';
@@ -800,7 +801,7 @@ useEffect(() => {
             {cast && shownMember && (
               <MatchRatings
                 teams={cast}
-                teamName={label.team}
+                teamName={[label.team[0], label.team[1]]}
                 teamColor={TEAM_COLOR}
                 shown={shownMember}
                 thrower={throwerAt}
@@ -886,6 +887,14 @@ useEffect(() => {
               {result.team === null ? '引き分け！' : `${label.team[result.team]}の勝ち！`}
             </Text>
             <Text style={styles.resultSub}>{resultReason(result, label.team, rules.turnNumber)}</Text>
+            {cast && (
+              <ResultRepresentatives
+                representatives={[cast[0][0], cast[1][0]]}
+                winner={result.team}
+                teamName={[label.team[0], label.team[1]]}
+                teamColor={[TEAM_COLOR[0], TEAM_COLOR[1]]}
+              />
+            )}
             <View style={styles.row}>
               {mode === 'online' ? (
                 onlineOn && <OnlineResult room={onlineGame.room} seat={onlineGame.seat} peer={onlineView.peer} onLeave={abandon} />
@@ -943,7 +952,7 @@ useEffect(() => {
           <ScrollView style={styles.scrollLayer} contentContainerStyle={[styles.scrollContent, layerPad]}>
             <CharacterSelect
               team={PLAYER_TEAM}
-              teamName={label.team}
+              teamName={[label.team[0], label.team[1]]}
               teamColor={TEAM_COLOR}
               initial={picked}
               onDone={review}
@@ -958,7 +967,7 @@ useEffect(() => {
           <ScrollView style={styles.scrollLayer} contentContainerStyle={[styles.scrollContent, layerPad]}>
             <Lineup
               squads={picked}
-              teamName={label.team}
+              teamName={[label.team[0], label.team[1]]}
               teamColor={TEAM_COLOR}
               stage={STAGES[stage]}
               onStart={start}
