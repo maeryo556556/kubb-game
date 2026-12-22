@@ -21,7 +21,7 @@ export function Header({ onClose }: { onClose: () => void }) {
   return (
     <View style={parts.header}>
       <GlobeIcon />
-      <Text style={parts.title}>オンライン対戦</Text>
+      <Text style={parts.title}>フレンド対戦</Text>
       <Pressable onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="閉じる" style={parts.close}>
         <CloseIcon />
       </Pressable>

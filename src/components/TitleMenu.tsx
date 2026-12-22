@@ -29,7 +29,7 @@ export function TitleMenu({ onResume, onQuick, onCpu, onOnline }: Props) {
         <Text style={styles.sub}>ステージとチームを選んで対戦</Text>
       </Pressable>
       <Pressable style={[styles.button, styles.online]} onPress={onOnline}>
-        <Text style={styles.text}>オンライン対戦</Text>
+        <Text style={styles.text}>フレンド対戦</Text>
         <Text style={styles.sub}>部屋番号で別の端末と遊ぶ</Text>
       </Pressable>
     </>
