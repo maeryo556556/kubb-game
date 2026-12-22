@@ -247,14 +247,15 @@ export const CHARACTERS: Record<CharacterId, Character> = {
     body: 'round',
     headwear: 'cap',
     stats: stats(8, 10, 1, 10, 7, 2, 'long', 'grass'),
-    // A white uniform with royal blue cap, piping, number, socks and belt (issue #161): the colours only, no team's marks.
+    // A white uniform with royal blue cap, piping, socks and belt (issue #161), worn the way a tall
+    // two-way star wears it (issue #371): black hair, clean-shaven, number 17. No team's name or marks.
     colors: {
       body: '#ffffff',
       legs: '#eef1f6',
-      skin: '#d9a077',
+      skin: '#e0a878',
       headwear: '#1f5fb8',
       trim: '#1f5fb8',
-      hair: '#2a1d14',
+      hair: '#14100c',
       shoes: '#15284d',
     },
   },
