@@ -6,6 +6,7 @@
 
 import { Aim, PIECES } from '../game/court';
 import { MatchSnapshot, Release, RestPhase } from '../game/Match';
+import { MatchStats, TeamStats, emptyMatchStats } from '../game/matchStats';
 import { Kubb, MatchState, Spot, Winner } from '../game/rules';
 import { PieceState, Pose, WorldSnapshot } from '../game/KubbWorld';
 import { Pebble } from '../game/pebbles';
@@ -74,6 +75,10 @@ function isRules(v: unknown): v is MatchState {
   );
 }
 
+const isTeamStats = (v: unknown): v is TeamStats =>
+  isRec(v) && has(v, ['kubbsFelled', 'batonThrows', 'batonHits', 'bestThrow'], (n) => isInt(n) && n >= 0);
+const isMatchStats = (v: unknown): v is MatchStats => isRec(v) && isTeamStats(v[0]) && isTeamStats(v[1]);
+
 const isPieceState = (v: unknown): v is PieceState =>
   isRec(v) && isPose(v) && isStr(v.id) && PIECE_IDS.has(v.id) && oneOf(['field', 'felled', 'parked'])(v.place);
 const isPebble = (v: unknown): v is Pebble => isRec(v) && has(v, ['x', 'z', 'radius', 'seed'], isNum);
@@ -108,11 +113,14 @@ export function parseSnapshot(v: unknown): MatchSnapshot | null {
     !(v.notice === null || isStr(v.notice)) ||
     !(v.praise === null || (isRec(v.praise) && oneOf(PRAISES)(v.praise.kind))) ||
     !isBool(v.slipped) ||
+    // A board written before the match record existed has none; it reads back with an empty one.
+    !(v.stats === undefined || isMatchStats(v.stats)) ||
     !isWorld(v.world)
   ) {
     return null;
   }
-  return v as unknown as MatchSnapshot;
+  const snap = v as unknown as MatchSnapshot;
+  return { ...snap, stats: snap.stats ?? emptyMatchStats() };
 }
 
 export function parseThrowParams(v: unknown): ThrowParams | null {
