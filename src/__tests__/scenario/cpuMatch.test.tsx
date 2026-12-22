@@ -36,7 +36,7 @@ const slots = () =>
   [...d.host.querySelectorAll('[data-testid^="slot-"]')].map((el) => el.getAttribute('aria-label') ?? '');
 
 describe('CPU対戦 (シナリオ2)', () => {
-  it('ステージ→編成→メンバー確認→開始→自分の投擲→CPUターン（見る／早送り）→試合終了', async () => {
+  it('ステージ→編成→メンバー確認→開始→自分の投擲→CPUターン（見る／スキップ）→試合終了', async () => {
     await toTeamSelect();
     for (const id of CHARACTER_IDS.slice(0, 6)) await d.press(`card-${id}`);
     await d.press('メンバー確認へ');
