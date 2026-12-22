@@ -17,6 +17,13 @@ export interface Ground {
   name: string;
   /** One line on how it plays. */
   feel: string;
+  /** The short version the stage card shows after the ground's name, e.g. 「よく滑る」. */
+  tagline: string;
+  /**
+   * The ground's colour on the white postcard card (watermark kanji and bottom bar). Not the court
+   * colour: snow's court is near-white and would vanish on the card, so snow takes a steel blue.
+   */
+  accent: string;
   /** Wood on this ground. */
   friction: number;
   restitution: number;
@@ -35,6 +42,8 @@ export const GROUNDS: Record<GroundId, Ground> = {
   grass: {
     id: 'grass',
     name: '芝',
+    tagline: '標準',
+    accent: '#4f9a3a',
     feel: '適度に跳ねて転がる、標準的な地面',
     friction: 0.35,
     restitution: 0.3,
@@ -47,6 +56,8 @@ export const GROUNDS: Record<GroundId, Ground> = {
   sand: {
     id: 'sand',
     name: '砂',
+    tagline: 'よく転がる',
+    accent: '#c9a959',
     feel: 'あまり跳ねないが、着地後はよく転がる',
     friction: 0.75,
     restitution: 0.05,
@@ -59,6 +70,8 @@ export const GROUNDS: Record<GroundId, Ground> = {
   snow: {
     id: 'snow',
     name: '雪',
+    tagline: 'よく滑る',
+    accent: '#6f9cc4',
     feel: 'ほとんど跳ねず、よく滑ってどこまでも転がる',
     friction: 0.01,
     restitution: 0,
@@ -71,6 +84,8 @@ export const GROUNDS: Record<GroundId, Ground> = {
   soil: {
     id: 'soil',
     name: '土',
+    tagline: 'よく跳ねる',
+    accent: '#a87b4f',
     feel: '固く締まっていてよく跳ね、よく転がる',
     friction: 0.25,
     restitution: 0.4,
@@ -94,6 +109,8 @@ export interface Stage {
   place: string;
   /** In English, as the stage select card shows it after the place: 「… in Japan」. */
   country: Country;
+  /** The place in spaced capitals under its name on the postcard card, e.g. 「TACHIKAWA」. */
+  roman: string;
   /** The ground the court is laid on here. */
   ground: GroundId;
   sky: string;
@@ -103,6 +120,7 @@ export const STAGES: Record<StageId, Stage> = {
   tachikawa: {
     id: 'tachikawa',
     place: '立川・昭和記念公園',
+    roman: 'TACHIKAWA',
     country: 'Japan',
     ground: 'grass',
     sky: '#9fd3f5',
@@ -110,6 +128,7 @@ export const STAGES: Record<StageId, Stage> = {
   gotland: {
     id: 'gotland',
     place: 'ゴットランド・フォーレ島',
+    roman: 'GOTLAND',
     country: 'Sweden',
     ground: 'sand',
     sky: '#b9d9ee',
@@ -117,6 +136,7 @@ export const STAGES: Record<StageId, Stage> = {
   snowfield: {
     id: 'snowfield',
     place: 'リレハンメル',
+    roman: 'LILLEHAMMER',
     country: 'Norway',
     ground: 'snow',
     sky: '#cfdbe6',
@@ -124,6 +144,7 @@ export const STAGES: Record<StageId, Stage> = {
   garden: {
     id: 'garden',
     place: '金沢・兼六園',
+    roman: 'KANAZAWA',
     country: 'Japan',
     ground: 'soil',
     sky: '#f3dcc0',
