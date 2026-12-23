@@ -16,7 +16,7 @@ import {  ScrollView,  StyleSheet,  useWindowDimensions,  View,} from 'react-nat
 
 import { getSettings, playEffect, setSettings } from './src/audio/sound';
 import { useGameAudio, useSettings } from './src/audio/useGameAudio';
-import { releaseBuzz, useHitBuzz } from './src/haptics/haptics';
+import { buzz, releaseBuzz, useHitBuzz } from './src/haptics/haptics';
 import { FONTS, Text } from './src/components/AppText';
 import { CharacterSelect } from './src/components/CharacterSelect';
 import { HitEffect, hitEffectMs } from './src/components/HitEffect';
@@ -73,7 +73,7 @@ import { Spot, Team, newMatch, other, turnsLeft } from './src/game/rules';
 import { chooseWatchers } from './src/game/spectators';
 import { DEFAULT_STAGE, GROUNDS, STAGES, StageId, randomStage } from './src/game/stages';
 import { quickPlaySquads } from './src/game/quickPlay';
-import { LESSONS, NEXT_MS, RETRY_MS, progress as judge, lessonSpread, practiceMatch } from './src/game/tutorial';
+import { INTRO_MOVE_MS, LESSONS, NEXT_MS, RETRY_MS, anchorPoint, progress as judge, lessonSpread, practiceMatch } from './src/game/tutorial';
 import { kingCue, turnStart } from './src/game/turnStart';
 import { OnlineGame } from './src/online/OnlineGame';
 import { openingOf, squadsOf } from './src/online/play';
@@ -205,6 +205,11 @@ function Game() {
   const [game] = useState(() => new Match());
   /** The guided practice, opened by the 「？」 button before a match; null while it is closed. */
   const [practice, setPractice] = useState<Practice | null>(null);
+  /**
+   * A lesson's opening close-ups under way: which shot is showing, or -1 on the way back to the throwing
+   * place. Null while the lesson is played. A tap skips to the way back; a retry never replays them.
+   */
+  const [intro, setIntro] = useState<{ step: number; shot: number } | null>(null);
   /** What is on screen and played: the practice while it is open, else the game, which waits under it. */
   const match = practice?.match ?? game;
   // Re-render whenever the match changes; the match itself is the state.
@@ -337,7 +342,7 @@ function Game() {
   /** The match on screen takes input: its buttons are shown, and only then (issue #341). */
   const controlsShown = matchShown && !paused;
   const canThrow =
-    teams !== null && !paused && phase === 'aiming' && !cpuTurn && !othersMove && (progress === null || progress.kind === 'playing');
+    teams !== null && !paused && intro === null && phase === 'aiming' && !cpuTurn && !othersMove && (progress === null || progress.kind === 'playing');
   /** A match was started and has not been won yet: the menu offers to go back to it. */
   const resumable = mode !== null && cast !== null && phase !== 'over';
   const canPull = canThrow && !pitchOpen;
@@ -346,7 +351,7 @@ function Game() {
    * without the 「次の投擲へ」 tap first (issue #234). The button stays for anyone who would rather tap.
    */
   const canPullNext =
-    teams !== null && !paused && phase === 'settled' && !cpuTurn && !othersMove && (progress === null || progress.kind === 'playing');
+    teams !== null && !paused && intro === null && phase === 'settled' && !cpuTurn && !othersMove && (progress === null || progress.kind === 'playing');
   const pullShown = canPull || canPullNext;
   // Taken away mid-pull (the menu opened over it), the pull ends with it.
   useEffect(() => {
@@ -388,9 +393,12 @@ function Game() {
     },
     [match, lesson],
   );
-  const live = useRef({ setup, canThrow, cpuPreview, standing, inkast, paused, placing, targets, spreadFor, match });
+  /** The close-up on screen now, for the scene's camera; null while playing or on the way back. */
+  const introShot =
+    intro && intro.shot >= 0 && lesson && practice?.step === intro.step ? (lesson.shots[intro.shot] ?? null) : null;
+  const live = useRef({ setup, canThrow, cpuPreview, standing, inkast, paused, placing, targets, spreadFor, match, introShot });
   useLayoutEffect(() => {
-    live.current = { setup, canThrow, cpuPreview, standing, inkast, paused, placing, targets, spreadFor, match };
+    live.current = { setup, canThrow, cpuPreview, standing, inkast, paused, placing, targets, spreadFor, match, introShot };
   });
   // Nothing is previewed until a pull starts; the arc appears once a pull chooses a power and
   // direction, and the camera narrows onto it. The arc is what the player aims for: batons stray
@@ -399,9 +407,18 @@ function Game() {
   // shown the same way: a baton's meant arc with its band and area, an inkast kubb's exact arc. Whether a
   // baton slips from the hand (issue #195) is only decided as it is let go, so no preview shows it.
   const view = useCallback((): SceneView => {
-    const { match, setup, canThrow, cpuPreview, standing, inkast, paused, placing, targets, spreadFor } = live.current;
+    const { match, setup, canThrow, cpuPreview, standing, inkast, paused, placing, targets, spreadFor, introShot } = live.current;
     const { slipped } = match;
-    const still = { zoom: false, dragging: false, paused, placing, slipped, targets };
+    const at = introShot ? anchorPoint(match.world, introShot.at) : null;
+    const still = {
+      zoom: false,
+      dragging: false,
+      paused,
+      placing,
+      slipped,
+      targets,
+      intro: introShot && at ? { at, dist: introShot.dist, warn: introShot.warn ?? false } : null,
+    };
     if (cpuPreview) return { ...still, preview: cpuPreview, gripping: true };
     if (!canThrow) return { ...still, preview: null, gripping: false };
     const held = gripping.current;
@@ -494,12 +511,15 @@ function Game() {
    * Sets the practice field up for lesson `step`, on the stage behind the title menu it was opened
    * from, so the scenery does not change under the player as the practice starts.
    */
-  const practise = (step: number) => {
+  const practise = (step: number, showIntro = true) => {
     const on = practice?.match ?? practiceMatch();
     on.world.setGround(GROUNDS[STAGES[backdrop].ground]);
     on.load(LESSONS[step].position());
     setPractice({ match: on, step });
+    setIntro(showIntro && LESSONS[step].shots.length > 0 ? { step, shot: 0 } : null);
   };
+  /** A tap during the close-ups: straight to the way back, never a throw. */
+  const skipIntro = () => setIntro((cur) => (cur && cur.shot >= 0 ? { ...cur, shot: -1 } : cur));
   const nextLesson = () => {
     if (practice && practice.step + 1 < LESSONS.length) practise(practice.step + 1);
     else setPractice(null);
@@ -508,7 +528,7 @@ function Game() {
   // read, and a cleared one is cheered and goes on to the next, unless it was the last.
   const outcome = practice && progress ? progress.kind : null;
   const lastLesson = practice !== null && practice.step + 1 >= LESSONS.length;
-  const retryLesson = useEffectEvent(() => practice && practise(practice.step));
+  const retryLesson = useEffectEvent(() => practice && practise(practice.step, false));
   const goOn = useEffectEvent(() => nextLesson());
   useEffect(() => {
     if (outcome === 'failed') {
@@ -521,6 +541,27 @@ function Game() {
     const timer = setTimeout(goOn, NEXT_MS);
     return () => clearTimeout(timer);
   }, [outcome, lastLesson, practice?.step]);
+
+  // The close-ups run themselves: go to the thing, stay while its name is read, on to the next, and
+  // back to the throwing place, where the hand takes over. The name lands with a light knock and buzz.
+  useEffect(() => {
+    if (!intro) return;
+    if (intro.shot >= 0) {
+      playEffect('tap', 0.5);
+      buzz({ kind: 'impact', style: 'light' });
+    }
+    const shots = LESSONS[intro.step]?.shots ?? [];
+    const wait =
+      intro.shot < 0 ? INTRO_MOVE_MS : INTRO_MOVE_MS + (shots[intro.shot]?.holdMs ?? 0);
+    const timer = setTimeout(() => {
+      setIntro((cur) => {
+        if (!cur || cur.step !== intro.step || cur.shot !== intro.shot) return cur;
+        if (cur.shot < 0) return null;
+        return cur.shot + 1 < shots.length ? { ...cur, shot: cur.shot + 1 } : { ...cur, shot: -1 };
+      });
+    }, wait);
+    return () => clearTimeout(timer);
+  }, [intro]);
 
   const choose = (next: Mode) => {
     // A new game: the match kept for ▶ goes (issue #332).
@@ -813,7 +854,7 @@ useEffect(() => {
         />
       )}
 
-      {practice && lesson && progress?.kind === 'playing' && (
+      {practice && lesson && intro === null && progress?.kind === 'playing' && (
         // The lesson's names over the things they name, and the move it is played with (issue #314).
         <LessonCallouts
           key={practice.step}
@@ -832,9 +873,12 @@ useEffect(() => {
           total={LESSONS.length}
           next={LESSONS[practice.step + 1] ?? null}
           progress={progress}
-          onRetry={() => practise(practice.step)}
+          onRetry={() => practise(practice.step, false)}
+          intro={introShot}
+          onSkipIntro={skipIntro}
+          onReplay={() => practise(practice.step)}
           onNext={nextLesson}
-          onClose={() => setPractice(null)}
+          onClose={() => { setPractice(null); setIntro(null); }}
           panelAt={[styles.practicePanel, { top: hudBox.top, left: hudBox.left, right: hudBox.right }]}
         >
           {/* The practice's batons are endless (issue #298): no count of them, only the kubbs to throw in. */}
