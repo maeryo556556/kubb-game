@@ -20,6 +20,7 @@ import {
   resolveBaton,
   standingIn,
   throwLine,
+  TURN_LIMIT,
 } from './rules';
 import { STANDARD_STATS, Stats, inkastSpecialist, luckChance, slipChance, throwSpread } from './stats';
 
@@ -328,10 +329,11 @@ export class Match {
 
   /**
    * Starts a new match from the opening position, with 0 to 2 pebbles strewn on the court by `random` (issue #103).
-   * They stay where they lie for the whole match, for both teams.
+   * They stay where they lie for the whole match, for both teams. `turnLimit` is the turns each team gets,
+   * chosen before the match starts; null plays without a limit.
    */
-  restart(random: () => number = Math.random): void {
-    this.load({ rules: newMatch(), moved: {}, off: [] }, scatterPebbles(random));
+  restart(random: () => number = Math.random, turnLimit: number | null = TURN_LIMIT): void {
+    this.load({ rules: newMatch(turnLimit), moved: {}, off: [] }, scatterPebbles(random));
   }
 
   /** Sets the field up as `position` says, with `pebbles` on the court, and starts the turn of the team to move from it. */
