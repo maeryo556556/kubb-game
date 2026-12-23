@@ -1,8 +1,8 @@
 /**
  * @jest-environment jsdom
  */
-// Every button a player can reach from the title, pressed once: settings, help, stage and team picking (the stat
-// ranking included, which crashed on iOS as a portrait-only Modal in a landscape-only app), and the friend lobby.
+// Every button a player can reach from the title, pressed once: settings, help, stage and team picking (the parameter
+// list included, which crashed on iOS as a portrait-only Modal in a landscape-only app), and the friend lobby.
 import { AppDriver, seedRandom } from './appDriver';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 
@@ -34,7 +34,7 @@ describe('ボタン一通り', () => {
     expect(d.has('ランダム対戦')).toBe(true);
   });
 
-  it('CPU対戦: ステージ選択と地面の説明、編成と性能ランキング', async () => {
+  it('CPU対戦: ステージ選択と地面の説明、編成と能力値一覧', async () => {
     await d.press('CPU対戦');
     expect(d.has('ステージ選択')).toBe(true);
     await d.press('地面について');
@@ -42,17 +42,20 @@ describe('ボタン一通り', () => {
     await d.press('閉じる');
     await d.press('決定');
 
-    // Team picking: the ranking opens over it, its tabs switch, and closing keeps the picks.
-    await d.press('性能ランキングを見る');
-    expect(d.has('性能ランキング')).toBe(true);
-    for (const tab of ['合計', '投擲精度', 'パワー', 'インカスト精度', '運', '回転', '安定感']) {
-      if (d.has(tab)) await d.press(tab);
-      expect(d.has('性能ランキング')).toBe(true);
+    // Team picking: the parameter list opens over it, its tabs switch the sorting, and closing keeps the picks.
+    await d.press('能力値一覧を見る');
+    expect(d.has('能力値一覧')).toBe(true);
+    expect(d.has('stat-list')).toBe(true);
+    for (const tab of ['投擲精度', 'パワー', 'インカスト精度', '運', '回転', '安定感', '合計']) {
+      await d.press(`stat-tab-${{ 投擲精度: 'accuracy', パワー: 'power', インカスト精度: 'inkast', 運: 'luck', 回転: 'spin', 安定感: 'stability', 合計: 'total' }[tab]}`);
+      expect(d.has('能力値一覧')).toBe(true);
     }
     await d.press('閉じる');
-    expect(d.has('性能ランキング')).toBe(false);
+    expect(d.has('能力値一覧')).toBe(false);
 
     await d.press('おまかせ（あと6人）');
+    // The last member picked shows as a radar, with their catch line.
+    expect(d.has('stats-radar')).toBe(true);
     await d.press('favorite-save');
     await d.press('メンバー確認へ');
     expect(d.has('対戦メンバー')).toBe(true);

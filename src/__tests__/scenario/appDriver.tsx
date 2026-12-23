@@ -31,7 +31,9 @@ export const mockUi: {
   matches: Match[];
   /** The buzzes the app asked for, in order, as `selection`, `impact:medium`, `notification:success` and so on. */
   haptics: string[];
-} = { scene: null, pull: null, pitch: null, place: null, ground: { x: 0, z: -2 }, matches: [], haptics: [] };
+  /** What the app last copied to the clipboard, or null. */
+  copied: string | null;
+} = { scene: null, pull: null, pitch: null, place: null, ground: { x: 0, z: -2 }, matches: [], haptics: [], copied: null };
 
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
 jest.mock('react-native-svg', () => {
@@ -98,6 +100,13 @@ jest.mock('expo-haptics', () => {
     notificationAsync: (type: string) => record(`notification:${type}`)(),
   };
 });
+// The clipboard, recorded instead of written.
+jest.mock('expo-clipboard', () => ({
+  setStringAsync: async (text: string) => {
+    jest.requireActual<typeof import('./appDriver')>('./appDriver').mockUi.copied = text;
+    return true;
+  },
+}));
 // The favorite team, kept in memory as the device would keep it in a file.
 jest.mock('../../game/favoriteFile', () => {
   let text: string | null = null;
@@ -198,6 +207,7 @@ export class AppDriver {
     mockUi.scene = mockUi.pull = mockUi.pitch = mockUi.place = null;
     mockUi.matches.length = 0;
     mockUi.haptics.length = 0;
+    mockUi.copied = null;
     jest.requireMock<{ resetSettings: () => void }>('../../audio/sound').resetSettings();
     const d = new AppDriver();
     const App = jest.requireActual<{ default: ComponentType }>('../../../App').default;
