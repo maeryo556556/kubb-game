@@ -18,6 +18,13 @@
 // too, and a release build has no error overlay to catch that — an uncaught
 // error is a crash. So App is drawn inside an error boundary, and a global
 // handler turns any other fatal JavaScript error into the same screen.
+//
+// The opening movie plays over all of this: it is the first module loaded
+// (dynamically, like the steps below, so expo-video is never evaluated before
+// this screen is up), it plays while the game loads behind it, and the title
+// appears once both the movie is over — ended, skipped, or failed — and the
+// game is ready. The movie must never keep the game from starting: failing to
+// load or draw it only skips it.
 
 import * as SplashScreen from 'expo-splash-screen';
 import { Component, ComponentType, ReactNode, useEffect, useState } from 'react';
@@ -68,6 +75,25 @@ const describe = (error: unknown) => {
   return frames ? `${error.name}: ${error.message}\n${frames}` : `${error.name}: ${error.message}`;
 };
 
+type OpeningComponent = ComponentType<{ onDone: () => void }>;
+
+/** A movie that fails to draw is skipped, not shown as a startup failure. */
+class OpeningBoundary extends Component<{ onDone: () => void; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch() {
+    this.props.onDone();
+  }
+
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
 /** Shows a startup failure instead of letting it take the app down (issue #361). */
 class Boundary extends Component<{ children: ReactNode }, { message: string | null }> {
   state = { message: null as string | null };
@@ -96,8 +122,10 @@ interface ErrorUtils {
 }
 
 export default function Boot() {
-  const [loaded, setLoaded] = useState<Loaded>({ kind: 'loading', step: STEPS[0].label });
+  const [loaded, setLoaded] = useState<Loaded>({ kind: 'loading', step: 'opening' });
   const [fatal, setFatal] = useState<string | null>(null);
+  const [Opening, setOpening] = useState<OpeningComponent | null>(null);
+  const [openingDone, setOpeningDone] = useState(false);
 
   useEffect(() => {
     // The splash screen has done its job once this screen is up: whatever
@@ -115,6 +143,14 @@ export default function Boot() {
 
     let cancelled = false;
     void (async () => {
+      // The movie first, so it covers the rest of the loading; it plays on
+      // while the steps below run. Failing to load it only skips it.
+      try {
+        const module = await import('./components/OpeningMovie');
+        if (!cancelled) setOpening(() => module.default as OpeningComponent);
+      } catch {
+        if (!cancelled) setOpeningDone(true);
+      }
       for (const step of STEPS) {
         if (cancelled) return;
         setLoaded({ kind: 'loading', step: step.label });
@@ -137,6 +173,16 @@ export default function Boot() {
   }, []);
 
   if (fatal !== null) return <Failure step="fatal" message={fatal} />;
+  // The movie holds the screen until it ends or is skipped, even if the game
+  // finished loading behind it; App is only mounted after it, so the menu
+  // music never plays under the movie.
+  if (Opening !== null && !openingDone) {
+    return (
+      <OpeningBoundary onDone={() => setOpeningDone(true)}>
+        <Opening onDone={() => setOpeningDone(true)} />
+      </OpeningBoundary>
+    );
+  }
   if (loaded.kind === 'ready') {
     const App = loaded.App;
     return (
@@ -147,7 +193,7 @@ export default function Boot() {
   }
   if (loaded.kind === 'failed') return <Failure step={loaded.step} message={loaded.message} />;
   const stepIndex = STEPS.findIndex((step) => step.label === loaded.step);
-  return <LoadingScreen progress={stepIndex / STEPS.length} step={loaded.step} />;
+  return <LoadingScreen progress={Math.max(0, stepIndex) / STEPS.length} step={loaded.step} />;
 }
 
 const styles = StyleSheet.create({
