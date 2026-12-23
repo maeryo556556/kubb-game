@@ -28,7 +28,10 @@ import { GroundAt, KubbScene, SceneView, Spectator, ThrowerOnScreen, ToScreen } 
 import { LessonCallouts } from './src/components/LessonCallouts';
 import { OnlineLobby } from './src/components/OnlineLobby';
 import { PitchControl } from './src/components/PitchControl';
+import { ConfirmDialog } from './src/components/ConfirmDialog';
+import { MatchSetup } from './src/components/MatchSetup';
 import { SkipButton } from './src/components/SkipButton';
+import { SkipSummary } from './src/components/SkipSummary';
 import { PraiseEffect } from './src/components/PraiseEffect';
 import { PlaceOnCourt } from './src/components/PlaceOnCourt';
 import { PullAim, PullToThrow, StandDrag } from './src/components/PullToThrow';
@@ -78,6 +81,7 @@ import { Room, Seat } from './src/online/room';
 import { RoomCode } from './src/online/roomCode';
 import { OnlineResult } from './src/components/OnlineResult';
 import { useCpuPlayer } from './src/hooks/useCpuPlayer';
+import type { CpuTurnSummary, SkipSnapshot } from './src/game/skipSummary';
 import { useOnlineMatch } from './src/hooks/useOnlineMatch';
 import { AwayIcon, SyncIcon, online as loadOnline } from './src/components/OnlineParts';
 
@@ -223,10 +227,22 @@ function Game() {
   const [online, setOnline] = useState(false);
   /** Whether the settings opened by the ⚙ button are over everything else (issue #126). */
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /**
+   * The match-setup sheet over the title menu (ランダム対戦: the turn count) or the lineup (CPU対戦: the
+   * computer's strength and the turn count), shown as the match starts; null while it is closed.
+   */
+  const [setupSheet, setSetupSheet] = useState<'random' | 'cpu' | null>(null);
+  /** A new game asked for while a match is kept for ▶, waiting on the discard confirmation; null otherwise. */
+  const [pendingNewGame, setPendingNewGame] = useState<'random' | 'cpu' | 'online' | null>(null);
+  /** ⏭ pressed, waiting on its confirmation while the game stands still; the CPU turn it would skip. */
+  const [skipConfirm, setSkipConfirm] = useState<string | null>(null);
+  /** What the skipped CPU turn did, shown until tapped away; null while there is nothing to sum up. */
+  const [skipSummary, setSkipSummary] = useState<CpuTurnSummary | null>(null);
   const lesson = practice && LESSONS[practice.step];
   const progress = lesson && judge(lesson, match);
-  /** The match on screen stands still while the menu or the settings are over it; the practice is never under them. */
-  const paused = practice === null && (menuOpen || settingsOpen);
+  /** The match stands still while the menu, the settings, or a confirmation/summary over it is up; the practice is never under them. */
+  const paused =
+    practice === null && (menuOpen || settingsOpen || skipConfirm !== null || skipSummary !== null);
   /** Kept between matches; the match is played on it. Picking one leaves the backdrop as it is (issue #186). */
   const [stage, setStage] = useState<StageId>(DEFAULT_STAGE);
   const [stageChosen, setStageChosen] = useState(false);
@@ -272,10 +288,29 @@ function Game() {
    * CPU turn is watched again until skipped in its turn.
    */
   const [skipped, setSkipped] = useState<string | null>(null);
-  const cpuTurnKey = cpuTurn && cast !== null ? `${matchNo}:${rules.turnNumber}` : null;
-  // The settings can skip every CPU turn by themselves; ⏭ skips the one under way.
+  const cpuTurnKey = cpuTurn && cast !== null && phase !== 'over' ? `${matchNo}:${rules.turnNumber}` : null;
+  // The settings can skip every CPU turn by themselves — that setting is the player's standing
+  // permission, so no confirmation is asked; ⏭ skips the one under way, after asking (below).
   const skipping = cpuTurnKey !== null && (skipped === cpuTurnKey || settings.cpuAutoSkip);
-  const cpuPreview = useCpuPlayer(game, mode === 'cpu' && cast && !paused && !practice ? CPU_TEAM : null, skipping, settings.cpuDifficulty);
+  // A skipped turn, by ⏭ confirmed or by the auto-skip setting, is summed up for the player, from
+  // the turn's start, so throws watched before ⏭ count in it too.
+  const cpuTurnStart = useRef<{ key: string; at: SkipSnapshot } | null>(null);
+  if (cpuTurnKey !== null && cpuTurnStart.current?.key !== cpuTurnKey) {
+    cpuTurnStart.current = { key: cpuTurnKey, at: { rules, stats: game.stats, phase } };
+  }
+  const onCpuSkipped = useCallback((summary: CpuTurnSummary) => setSkipSummary(summary), []);
+  const skipFrom = useCallback(
+    () => (cpuTurnKey !== null && cpuTurnStart.current?.key === cpuTurnKey ? cpuTurnStart.current.at : null),
+    [cpuTurnKey],
+  );
+  const cpuPreview = useCpuPlayer(
+    game,
+    mode === 'cpu' && cast && !paused && !practice ? CPU_TEAM : null,
+    skipping,
+    settings.cpuDifficulty,
+    onCpuSkipped,
+    skipFrom,
+  );
   /** Each team's members as thrown on screen: the practice's own, or the game's once chosen. */
   const teams = practice ? PRACTICE_TEAMS : cast;
   const [setup, setSetup] = useState<Setup>({ x: INITIAL_AIM.x, pitch: INITIAL_AIM.pitch });
@@ -439,6 +474,8 @@ function Game() {
     void loadOnline().then(({ moveChannel }) => {
       const { stage: onStage, pebbles } = openingOf(room);
       pickStage(onStage);
+      // フレンド対戦 keeps the standard 10 turns on both devices: no host choice is synced through
+      // the room yet, so neither side can start a match the other does not agree on.
       game.load({ rules: newMatch(), moved: {}, off: [] }, pebbles);
       setKept(null);
       setOnlineGame(new OnlineGame(game, seat, room, moveChannel(room.code, seat)));
@@ -499,25 +536,52 @@ function Game() {
     setCast(null);
     setReviewing(true);
   };
-  const start = () => {
+  /**
+   * 試合開始 on the lineup: the setup sheet first, where the computer's strength and the turn count are
+   * chosen as the match starts (not in the settings); スタート there begins the match on those choices,
+   * which are kept as the next match's starting choices.
+   */
+  const start = () => setSetupSheet('cpu');
+  const startCpuMatch = () => {
+    setSetupSheet(null);
+    game.restart(Math.random, settings.turnLimit);
     setMatchNo((n) => n + 1);
     setWatchers(chooseWatchers(SQUAD_SIZE));
     setCast(picked);
     setReviewing(false);
   };
   /**
-   * ランダム対戦 (issue #236): straight into a match against the computer, both teams by おまかせ, on the stage behind the
-   * title menu, so the scenery the player is looking at is where they play. もう一試合 then goes to the lineup as usual.
+   * ランダム対戦 (issue #236): into a match against the computer, both teams by おまかせ, on the stage behind the
+   * title menu, so the scenery the player is looking at is where they play. The turn count is chosen on the
+   * setup sheet as it starts (the computer's strength is not: that is CPU対戦's choice, and the last one
+   * chosen there stands). もう一試合 then goes to the lineup as usual.
    */
-  const quickPlay = () => {
+  const quickPlay = () => setSetupSheet('random');
+  const startRandomMatch = () => {
     const squads = quickPlaySquads();
+    setSetupSheet(null);
     choose('cpu');
     pickStage(backdrop);
+    game.restart(Math.random, settings.turnLimit);
     setStageChosen(true);
     setPicked(squads);
     setMatchNo((n) => n + 1);
     setWatchers(chooseWatchers(SQUAD_SIZE));
     setCast(squads);
+  };
+  /**
+   * A new game from the title menu. While a match is kept for ▶, starting one throws it away, so that
+   * is confirmed first and nothing starts until it is; with nothing kept, the game starts at once.
+   * (What the kept match shows on the menu is issue #343's to decide; this only asks before discarding.)
+   */
+  const beginNewGame = (kind: 'random' | 'cpu' | 'online') => {
+    if (kind === 'random') quickPlay();
+    else if (kind === 'cpu') choose('cpu');
+    else setOnline(true);
+  };
+  const requestNewGame = (kind: 'random' | 'cpu' | 'online') => {
+    if (kept) setPendingNewGame(kind);
+    else beginNewGame(kind);
   };
   const rematch = () => {
     game.restart();
@@ -649,10 +713,13 @@ useEffect(() => {
     !practice && cast !== null ? turnStart(rules, matchNo, mode === 'cpu' ? CPU_TEAM : mine !== null ? other(mine) : null) : null;
   // A CPU turn the settings skip by themselves is not announced: its banner and chime would only flash past.
   const turnShown = settings.cpuAutoSkip && mode === 'cpu' && turnUnderWay?.team === CPU_TEAM ? null : turnUnderWay;
+  // While a skip is being confirmed or summed up, the next turn is not announced yet: its banner and
+  // chime wait until the card is tapped away, instead of playing out unseen behind it.
+  const turnAnnounced = skipConfirm !== null || skipSummary !== null ? null : turnShown;
   // A hit lands in the hand as it settles: one's own throws, and a king falling either way.
   useHitBuzz(match.hit, practice !== null || turn === (mine !== null ? mine : PLAYER_TEAM), version);
   useGameAudio({
-    turn: turnShown,
+    turn: turnAnnounced,
     world,
     cheered: spectators.length > 0 && applauds(match.hit) ? match.hit : null,
     // Against the computer, its win is the player's loss; between two players someone always wins.
@@ -668,7 +735,15 @@ useEffect(() => {
   const columns = phase === 'aiming' && !inkast && (lesson?.columns ?? true) ? TARGET_BASELINE_SPOTS : NO_COLUMNS;
   // Online, a throw coming to rest goes through the room: this device's own is judged and sent, the other's waits.
   const settle = useCallback(() => (onlineOn ? onlineGame.settled() : match.settle()), [match, onlineOn, onlineGame]);
-  const kindShown = teams !== null && (phase === 'aiming' || phase === 'flying');
+  const kindShown = teams !== null && !menuOpen && !settingsOpen && (phase === 'aiming' || phase === 'flying');
+  /**
+   * The HUD belongs to the match in play only: not over the backdrop before a match, and not behind
+   * the menu, the settings, or the result card, where it only showed through at the top left.
+   */
+  const hudShown =
+    !backdropShown && !menuOpen && !settingsOpen && !result && !(onlineOn && onlineView.broken !== null);
+  /** The match's own flashes (hit, praise, king and turn banners) likewise stay off those screens. */
+  const matchFlashesShown = matchShown && !menuOpen && !settingsOpen && skipConfirm === null && skipSummary === null;
   // The practice's inkast lesson says where in its own goal and a bubble (issue #314).
   const hint = aimHint({ pitchOpen, inkast: inkast && !practice, advanced });
   const waiting = cpuHint({ cpuPlaces, cpuTurn, phase });
@@ -700,10 +775,10 @@ useEffect(() => {
         <PullToThrow onPull={(p) => void (pull.current = p)} onRelease={throwWith} grab={grabThrower} onGrip={grip} />
       )}
       {canPlace && <PlaceOnCourt onPick={pickSpot} />}
-      {matchShown && match.hit && <HitEffect key={version} hit={match.hit} />}
-      {matchShown && praise && <PraiseEffect key={match.praiseNo} praise={praise} />}
-      {matchShown && king && <View pointerEvents="none" style={styles.kingFrame} />}
-{matchShown && king && (
+      {matchFlashesShown && match.hit && <HitEffect key={version} hit={match.hit} />}
+      {matchFlashesShown && praise && <PraiseEffect key={match.praiseNo} praise={praise} />}
+      {matchFlashesShown && king && <View pointerEvents="none" style={styles.kingFrame} />}
+{matchFlashesShown && king && (
   <TurnBanner
     key={'king-' + rules.turnNumber + '-' + turn}
     title="👑 キングを狙え！"
@@ -711,16 +786,16 @@ useEffect(() => {
     color="#ffd54a"
   />
 )}
-{turnShown && !king && (
+{turnAnnounced && !king && matchFlashesShown && (
         <TurnBanner
-          key={turnShown.key}
-          title={`${label.team[turnShown.team]}のターン`}
+          key={turnAnnounced.key}
+          title={`${label.team[turnAnnounced.team]}のターン`}
           sub={
-            turnShown.cue === 'cpuTurn'
-              ? `ターン ${turnShown.turnNumber}・${mode === 'online' ? '相手' : 'CPU'}が投げます`
-              : `ターン ${turnShown.turnNumber}・あなたが投げる番です`
+            turnAnnounced.cue === 'cpuTurn'
+              ? `ターン ${turnAnnounced.turnNumber}・${mode === 'online' ? '相手' : 'CPU'}が投げます`
+              : `ターン ${turnAnnounced.turnNumber}・あなたが投げる番です`
           }
-          color={TEAM_COLOR[turnShown.team]}
+          color={TEAM_COLOR[turnAnnounced.team]}
         />
       )}
       {canThrow && (
@@ -759,7 +834,7 @@ useEffect(() => {
           {/* The practice's batons are endless (issue #298): no count of them, only the kubbs to throw in. */}
           {inkast && <InkastIcons count={rules.inkast.length} color={TEAM_COLOR[other(turn)]} />}
         </PracticeGuide>
-      ) : backdropShown ? null : (
+      ) : !hudShown ? null : (
         // Only what the throw at hand needs (issue #125): whose turn, who throws, what is left to throw, and
         // the kubbs standing in each half. Not over the backdrop: there is no match to show yet (issue #186).
         <View style={[styles.topBar, { top: hudBox.top, left: hudBox.left, right: hudBox.right + hudBox.cornerWidth + HUD_CORNER_GAP }]} pointerEvents="box-none">
@@ -829,8 +904,10 @@ useEffect(() => {
 
       {/* The throw card has a slot of its own at the foot of the screen, so hints and notices coming and going
           never move it (issue #208); they stack above it instead. */}
+      {/* ⏭ asks first, with the game standing still behind the question; the auto-skip setting,
+          the player's standing permission, skips without asking. */}
       {cpuTurnKey !== null && !skipping && !paused && phase !== 'over' && !canPlace && (
-        <SkipButton onPress={() => setSkipped(cpuTurnKey)} />
+        <SkipButton onPress={() => setSkipConfirm(cpuTurnKey)} />
       )}
       {kindShown && (
         <View style={[styles.kindSlot, { bottom: hudBox.bottom, left: hudBox.left, right: hudBox.right }]} pointerEvents="none">
@@ -901,7 +978,7 @@ useEffect(() => {
       </View>
       )}
 
-      {result && (
+      {result && skipSummary === null && (
         <View style={[styles.resultLayer, layerPad]}>
           {/* The result as a postcard: cream paper, the stamp pressed over its corner, the record as a
               postage stamp, and the way back into a match at the foot, where the thumb already is. */}
@@ -1021,7 +1098,7 @@ useEffect(() => {
 
       {menuOpen && !practice && screen !== 'lobby' && (
         <View style={[styles.resultLayer, layerPad]}>
-          <View style={[styles.resultCard, !resumable && styles.titleCard]}>
+          <View style={styles.resultCard}>
             <Text style={styles.resultTitle}>Kubb</Text>
             {resumable ? (
               // During a match the menu only goes back to it or abandons it, with nothing else to read (issues #116, #126).
@@ -1036,17 +1113,18 @@ useEffect(() => {
             ) : (
               <TitleMenu
                 onResume={kept ? resume : null}
-                onQuick={quickPlay}
-                onCpu={() => choose('cpu')}
-                onOnline={() => setOnline(true)}
+                onQuick={() => requestNewGame('random')}
+                onCpu={() => requestNewGame('cpu')}
+                onOnline={() => requestNewGame('online')}
               />
             )}
           </View>
         </View>
       )}
 
-      {/* The practice has its own panel up here; elsewhere ⚙ opens the settings (issues #126, #141). */}
-      {!practice && (
+      {/* The practice has its own panel up here; elsewhere ⚙ opens the settings (issues #126, #141).
+          Not over a confirmation, summary or setup sheet: those are answered first. */}
+      {!practice && setupSheet === null && pendingNewGame === null && skipConfirm === null && skipSummary === null && (
         <View style={[styles.corner, { top: hudBox.top, right: hudBox.right }]}>
           {settingsShown && <RoundButton icon="settings" onPress={openSettings} />}
           {title && !online && <RoundButton icon="help" onPress={() => practise(0)} />}
@@ -1058,6 +1136,55 @@ useEffect(() => {
       {settingsOpen && (
         <View style={[styles.resultLayer, layerPad]}>
           <SettingsPanel onClose={() => setSettingsOpen(false)} />
+        </View>
+      )}
+
+      {setupSheet !== null && (
+        <View style={[styles.resultLayer, layerPad]}>
+          <MatchSetup
+            difficulty={setupSheet === 'cpu' ? settings.cpuDifficulty : null}
+            onDifficulty={(cpuDifficulty) => setSettings({ ...settings, cpuDifficulty })}
+            turnLimit={settings.turnLimit}
+            onTurnLimit={(turnLimit) => setSettings({ ...settings, turnLimit })}
+            onStart={setupSheet === 'cpu' ? startCpuMatch : startRandomMatch}
+            onBack={() => setSetupSheet(null)}
+          />
+        </View>
+      )}
+
+      {pendingNewGame !== null && (
+        <View style={[styles.resultLayer, layerPad]}>
+          <ConfirmDialog
+            title="中断中の試合を破棄して開始？"
+            confirm="破棄して開始"
+            onConfirm={() => {
+              const kind = pendingNewGame;
+              setPendingNewGame(null);
+              setKept(null);
+              beginNewGame(kind);
+            }}
+            onCancel={() => setPendingNewGame(null)}
+          />
+        </View>
+      )}
+
+      {skipConfirm !== null && (
+        <View style={[styles.resultLayer, layerPad]}>
+          <ConfirmDialog
+            title="CPUのターンをスキップ？"
+            confirm="スキップ"
+            onConfirm={() => {
+              setSkipped(skipConfirm);
+              setSkipConfirm(null);
+            }}
+            onCancel={() => setSkipConfirm(null)}
+          />
+        </View>
+      )}
+
+      {skipSummary !== null && (
+        <View style={[styles.resultLayer, layerPad]}>
+          <SkipSummary summary={skipSummary} onClose={() => setSkipSummary(null)} />
         </View>
       )}
     </View>
@@ -1160,8 +1287,8 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 660,
   },
-  // The title menu's three mode cards in one row, wider than the other cards so each illustration reads.
-  titleCard: { maxWidth: 820 },
+  // The title menu's three mode cards share this width with every other card: at 660 each card is
+  // about 196 wide, room for its illustration and its name beside the ▶, and no wider than it needs.
   // The representatives and the match record side by side, so the card is no taller for the record;
   // on a narrow screen the record wraps under them.
   resultMain: {
