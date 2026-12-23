@@ -8,8 +8,12 @@ import type { CpuDifficulty } from '../game/cpu';
  * `music` and `effects` are volumes from 0 to 1, in steps of 1 / VOLUME_STEPS; each plays only while it is on.
  * `hapticsOn` buzzes on taps, throws and hits. `cpuAutoSkip` skips every CPU turn outright, as ⏭ does for one.
  * `throwGuideDone` is set by the player's first baton throw, after which the pull guide never shows again.
- * `cpuDifficulty` is how strong the computer opponent is (issue #377).
+ * `cpuDifficulty` is how strong the computer opponent is, chosen as a CPU match starts, not in the
+ * settings panel; it is kept here so the next match starts from the last choice.
+ * `turnLimit` is the turns each team gets, chosen as a match starts (5, 10, or null for no limit),
+ * likewise kept for the next match.
  */
+export type TurnLimitChoice = 5 | 10 | null;
 export interface GameSettings {
   musicOn: boolean;
   music: number;
@@ -19,6 +23,7 @@ export interface GameSettings {
   cpuAutoSkip: boolean;
   throwGuideDone: boolean;
   cpuDifficulty: CpuDifficulty;
+  turnLimit: TurnLimitChoice;
 }
 
 export const VOLUME_STEPS = 10;
@@ -33,6 +38,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   cpuAutoSkip: false,
   throwGuideDone: false,
   cpuDifficulty: 'normal',
+  turnLimit: 10,
 };
 
 /** `volume` snapped to the nearest step between 0 and 1. */
@@ -67,6 +73,8 @@ export function parseSettings(text: string | null): GameSettings {
     throwGuideDone: flag(o.throwGuideDone, DEFAULT_SETTINGS.throwGuideDone),
     cpuDifficulty:
       o.cpuDifficulty === 'weak' || o.cpuDifficulty === 'strong' ? o.cpuDifficulty : DEFAULT_SETTINGS.cpuDifficulty,
+    // null is a choice (no limit), not a missing value: only 5, 10 and null are kept.
+    turnLimit: o.turnLimit === 5 || o.turnLimit === null ? o.turnLimit : DEFAULT_SETTINGS.turnLimit,
   };
 }
 
