@@ -46,3 +46,34 @@ describe('PracticeGuide (issue #314)', () => {
     expect(text).toContain(`次は「${LESSONS[1].title}」`);
   });
 });
+
+describe('PracticeGuide opening close-up (A′)', () => {
+  it('folds the panel to step and やめる, and says the name with its role', () => {
+    const shot = LESSONS[0].shots[0];
+    const text = textOf(
+      renderToStaticMarkup(
+        <PracticeGuide
+          lesson={LESSONS[0]}
+          step={0}
+          total={LESSONS.length}
+          next={LESSONS[1]}
+          progress={{ kind: 'playing' }}
+          onRetry={() => {}}
+          intro={shot}
+          onSkipIntro={() => {}}
+          onReplay={() => {}}
+          onNext={() => {}}
+          onClose={() => {}}
+          panelAt={{}}
+        />,
+      ),
+    );
+    expect(text).toContain(`1 / ${LESSONS.length}`);
+    expect(text).toContain('やめる');
+    expect(text).not.toContain('やり直す');
+    expect(text).not.toContain(LESSONS[0].goal);
+    expect(text).toContain(shot.name);
+    expect(text).toContain(shot.role);
+    expect(text).toContain('タップでスキップ');
+  });
+});
