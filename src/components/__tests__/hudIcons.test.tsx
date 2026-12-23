@@ -60,3 +60,24 @@ describe('陣地のクッブは見た目でベース・フィールド・倒れ�
     expect(KUBB_ICON.lying.width).toBeGreaterThan(KUBB_ICON.lying.height);
   });
 });
+
+describe('残り投擲はカストピンナ棒アイコンの本数', () => {
+  const count = (html: string, id: string) => html.split(`data-testid="${id}"`).length - 1;
+
+  it.each([
+    [6, 6],
+    [4, 6],
+    [1, 6],
+    [0, 6],
+    [2, 2],
+  ])('残り%i/%i本: 残りと使用済みの本数が合う', (left, total) => {
+    const html = renderToStaticMarkup(<BatonIcons left={left} total={total} color="#e0662f" />);
+    expect(count(html, 'baton-left')).toBe(left);
+    expect(count(html, 'baton-spent')).toBe(total - left);
+  });
+
+  it('残りの棒にはチーム色の帯が付く', () => {
+    const html = renderToStaticMarkup(<BatonIcons left={2} total={3} color="#2f7fe0" />);
+    expect(html.match(/47,\s*127,\s*224/g)).toHaveLength(2);
+  });
+});
