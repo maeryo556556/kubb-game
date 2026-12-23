@@ -490,10 +490,13 @@ function Game() {
     });
   };
 
-  /** Sets the practice field up for lesson `step`, on the stage the game is played on. */
+  /**
+   * Sets the practice field up for lesson `step`, on the stage behind the title menu it was opened
+   * from, so the scenery does not change under the player as the practice starts.
+   */
   const practise = (step: number) => {
     const on = practice?.match ?? practiceMatch();
-    on.world.setGround(GROUNDS[STAGES[stage].ground]);
+    on.world.setGround(GROUNDS[STAGES[backdrop].ground]);
     on.load(LESSONS[step].position());
     setPractice({ match: on, step });
   };
@@ -664,10 +667,13 @@ function Game() {
   /** The ⚙ button: on the menu and in or after a match, not on the screens that set a match up (issue #141). */
   const settingsShown = !practice && (menuOpen || cast !== null);
   /**
-   * The title menu and the screens that set a match up show the backdrop's landscape alone, with no court or pieces
-   * (issue #186); the menu over a match still going shows the match.
+   * The title menu and the screens that set a match up show a landscape alone, with no court or pieces
+   * (issue #186); the menu over a match still going shows the match. The landscape is the one play
+   * will start on — the backdrop's on the title menu and in the practice opened from it, the picked
+   * stage while a match is set up — so the scenery never changes as play begins.
    */
   const backdropShown = title || (!practice && !menuOpen && mode !== null && cast === null);
+  const sceneStage = title || practice ? backdrop : stage;
   const pickStage = (next: StageId) => {
     setStage(next);
     match.world.setGround(GROUNDS[STAGES[next].ground]);
@@ -760,7 +766,7 @@ useEffect(() => {
         view={view}
         onSettled={settle}
         thrower={thrower}
-        stage={backdropShown ? backdrop : stage}
+        stage={sceneStage}
         landscapeOnly={backdropShown} courtless={lesson?.courtless}
         columns={columns}
         throwerOnScreen={throwerOnScreen}
