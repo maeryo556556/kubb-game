@@ -53,7 +53,7 @@ import { HEAD } from './thrower/rig';
 import { ThrowerModel, ThrowerRig, handOffset, shownCrouch } from './ThrowerModel';
 import { AIM_DITHER_COVERAGE, setThrowerDither } from './ditherFade';
 import { THROW_KIND } from './ThrowKindBanner';
-import { SWING_ARC, SWING_S, isTurnJump, swingOffset } from './sceneTransition';
+import { SWING_ARC, SWING_S, SceneEntry, isSceneEntry, isTurnJump, swingOffset } from './sceneTransition';
 
 const WOOD = '#d8b27a';
 const KING_WOOD = '#c48a45';
@@ -199,6 +199,7 @@ export function KubbScene(props: Props) {
       <group visible={!props.landscapeOnly} matrixAutoUpdate={false}>
         <Pebbles world={props.world} />
         <Simulation
+          landscapeOnly={props.landscapeOnly}
           world={props.world}
           view={props.view}
           onSettled={props.onSettled}
@@ -242,6 +243,7 @@ function Precompile() {
  * the app re-rendering on a throw (issue #134) does not re-render it: it follows the match frame by frame instead.
  */
 const Simulation = memo(function Simulation({
+  landscapeOnly,
   world,
   view,
   onSettled,
@@ -249,7 +251,7 @@ const Simulation = memo(function Simulation({
   throwerOnScreen: throwerOnScreenRef,
   groundAt: groundAtRef,
   toScreen: toScreenRef,
-}: Pick<Props, 'world' | 'view' | 'onSettled' | 'thrower' | 'throwerOnScreen' | 'groundAt' | 'toScreen'>) {
+}: Pick<Props, 'landscapeOnly' | 'world' | 'view' | 'onSettled' | 'thrower' | 'throwerOnScreen' | 'groundAt' | 'toScreen'>) {
   const objects = useRef<(Object3D | null)[]>([]);
   const batonObject = useRef<Object3D>(null);
   const flightDots = useRef<(Object3D | null)[]>([]);
@@ -283,6 +285,8 @@ const Simulation = memo(function Simulation({
   const swing = useRef<{ start: number; seconds: number; arc: { side: number; rise: number } } | null>(null);
   const prevHome = useRef<Vector3 | null>(null);
   const prevKind = useRef<string | null>(null);
+  /** What the scene showed last frame: entering play from the backdrop snaps the camera home. */
+  const prevEntry = useRef<SceneEntry | null>(null);
   const hitMarks = useRef<HitMarksControl | null>(null);
   /**
    * Issue #233: the hit stop and the view's shake, the frame clock as of this frame, and how far the shake moved the
@@ -446,6 +450,18 @@ const Simulation = memo(function Simulation({
         : home;
     const goalLook = placing ? PLACE_LOOK : following ? scratch.look.set(b.x, b.y * 0.5, b.z - 1) : homeLook;
     const t = stopped ? 0 : 1 - Math.exp(-3 * dt);
+    // Entering a match or the practice from the title backdrop: the camera is put home at once,
+    // with no swing. Easing there from wherever the backdrop (or the last match) left it showed
+    // that stage flowing past for a moment as play began.
+    const entry: SceneEntry = { landscapeOnly, world };
+    if (isSceneEntry(prevEntry.current, entry) && !following && !placing) {
+      camera.position.copy(goal);
+      look.current.copy(goalLook);
+      swing.current = null;
+      prevHome.current = (prevHome.current ?? new Vector3()).copy(home);
+      if (holding) prevKind.current = projectile;
+    }
+    prevEntry.current = entry;
     camera.position.lerp(goal, t);
     look.current.lerp(goalLook, t);
     // Mid-drag the view slides along the line in the same frame as the thrower, not behind them.
