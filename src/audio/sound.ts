@@ -18,7 +18,9 @@ export type Music = 'menu' | 'match';
  * scattering kubbs knocks several times within a few frames.
  */
 const EFFECTS: Record<Effect, { source: number; gain: number; voices: number }> = {
-  swish: { source: require('../../assets/sounds/swish.wav'), gain: 0.45, voices: 2 },
+  // The throw itself must always be heard, even a soft one: it sits louder than it did, with more
+  // voices than throws can overlap, and `playEffect` never thins it out (see below).
+  swish: { source: require('../../assets/sounds/swish.wav'), gain: 0.7, voices: 3 },
   knock: { source: require('../../assets/sounds/knock.wav'), gain: 0.9, voices: 4 },
   fall: { source: require('../../assets/sounds/fall.wav'), gain: 0.75, voices: 4 },
   land: { source: require('../../assets/sounds/land.wav'), gain: 0.5, voices: 3 },
@@ -51,6 +53,16 @@ const REPEAT_MS = 45;
  * one waits until the last has finished.
  */
 const REPEAT_MS_BY_EFFECT: Partial<Record<Effect, number>> = { roll: 1200 };
+/**
+ * Wood on wood is heard once a throw, however often the physics reports the contact: a cast pinna
+ * rattling against the kubb it hit, kubbs knocking each other down in a chain, and the baton settling
+ * against a kubb are one hit to the ear, and hearing it knock again and again was the complaint that
+ * kept coming back. The gate is here, in the audio layer, so it holds whatever the physics emits:
+ * a throw (its swish) opens it, the first knock of the throw closes it until the next throw.
+ */
+let knockHeardThisThrow = false;
+/** The quietest a throw sounds, as a share of its loudest: a soft throw is still heard leaving the hand. */
+const SWISH_SOFTEST = 0.55;
 /** The quietest a reported sound plays, as a share of its loudest: a faint knock is still heard. */
 const SOFTEST = 0.2;
 
@@ -152,15 +164,29 @@ function checkAway(): void {
 
 /** Plays `effect`, `strength` 0 to 1 saying how hard what made it was. */
 export function playEffect(effect: Effect, strength = 1): void {
+  // A throw opens the knock gate whether or not it is itself heard (effects off, app away): the
+  // gate follows the throws, not the volume.
+  if (effect === 'swish') knockHeardThisThrow = false;
+  if (effect === 'knock' && knockHeardThisThrow) return;
   const { effectsOn, effects: volume } = getSettings();
   const voices = players?.effects.get(effect);
   if (!voices || away || !effectsOn || volume === 0) return;
   const now = Date.now();
-  if (now - voices.lastAt < (REPEAT_MS_BY_EFFECT[effect] ?? REPEAT_MS)) return;
+  // The throw is never thinned out as a repeat: every throw sounds, however soon after the last.
+  if (effect !== 'swish' && now - voices.lastAt < (REPEAT_MS_BY_EFFECT[effect] ?? REPEAT_MS)) return;
   voices.lastAt = now;
-  const player = voices.players[voices.next];
-  voices.next = (voices.next + 1) % voices.players.length;
-  player.volume = EFFECTS[effect].gain * volume * (SOFTEST + (1 - SOFTEST) * Math.min(1, Math.max(0, strength)));
+  if (effect === 'knock') knockHeardThisThrow = true;
+  // A voice that is not already sounding, so a throw never restarts (and can lose) the player that
+  // is still playing the last one; round-robin only when every voice is busy.
+  const idle = voices.players.findIndex((p) => !p.playing);
+  const at = idle >= 0 ? idle : voices.next;
+  voices.next = (at + 1) % voices.players.length;
+  const player = voices.players[at];
+  const softest = effect === 'swish' ? SWISH_SOFTEST : SOFTEST;
+  player.volume = EFFECTS[effect].gain * volume * (softest + (1 - softest) * Math.min(1, Math.max(0, strength)));
+  // Restarted from the top: a busy voice is stopped first, so the seek cannot land after the play
+  // and leave it playing from its end, silent.
+  if (player.playing) player.pause();
   player.seekTo(0).catch(() => {});
   player.play();
 }

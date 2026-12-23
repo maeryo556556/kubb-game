@@ -9,6 +9,8 @@ interface FakePlayer {
   playing: boolean;
   loop: boolean;
   volume: number;
+  /** How many times play() was called on this player. */
+  plays: number;
   play: () => void;
   pause: () => void;
   seekTo: () => Promise<void>;
@@ -17,6 +19,7 @@ interface FakePlayer {
 const mockCreated: FakePlayer[] = [];
 let appState: AppStateStatus = 'active';
 const appStateListeners: ((s: AppStateStatus) => void)[] = [];
+let nowMock: ReturnType<typeof jest.spyOn>;
 
 jest.mock('expo-audio', () => ({
   setAudioModeAsync: () => Promise.resolve(),
@@ -25,8 +28,10 @@ jest.mock('expo-audio', () => ({
       playing: false,
       loop: false,
       volume: 1,
+      plays: 0,
       play() {
         this.playing = true;
+        this.plays += 1;
       },
       pause() {
         this.playing = false;
@@ -48,7 +53,7 @@ beforeAll(() => {
   }) as typeof AppState.addEventListener);
   // Each effect played is well apart from the last, so none is taken for a repeat.
   let now = 0;
-  jest.spyOn(Date, 'now').mockImplementation(() => (now += 1000));
+  nowMock = jest.spyOn(Date, 'now').mockImplementation(() => (now += 1000));
   sound.startAudio();
 });
 
@@ -129,4 +134,39 @@ test('changing the settings while away does not start the music', () => {
   moveTo('background');
   sound.setSettings({ ...DEFAULT_SETTINGS, music: 1, effects: 1 });
   expect(music().playing).toBe(false);
+});
+
+/** Players are made effect by effect in EFFECTS order: swish (3 voices) first, then knock (4). */
+const swishPlayers = () => mockCreated.slice(0, 3);
+const knockPlayers = () => mockCreated.slice(3, 7);
+const playsOf = (players: FakePlayer[]) => players.reduce((n, p) => n + p.plays, 0);
+
+test('a knock is heard once a throw, however often the physics reports the contact', () => {
+  const knocks = playsOf(knockPlayers());
+  sound.playEffect('swish');
+  for (let i = 0; i < 5; i++) sound.playEffect('knock', 0.9);
+  expect(playsOf(knockPlayers())).toBe(knocks + 1);
+  // The next throw opens the gate again: its first knock sounds, the rest do not.
+  sound.playEffect('swish');
+  for (let i = 0; i < 3; i++) sound.playEffect('knock', 0.9);
+  expect(playsOf(knockPlayers())).toBe(knocks + 2);
+});
+
+test('every throw sounds, even one straight after the last, and a soft throw is not near-silent', () => {
+  const swishes = playsOf(swishPlayers());
+  // Throws at the very same moment: none is thinned out as a repeat of the last.
+  nowMock.mockImplementation(() => 5000);
+  try {
+    sound.playEffect('swish', 0);
+    sound.playEffect('swish', 0);
+    sound.playEffect('swish', 0);
+  } finally {
+    let now = 10_000;
+    nowMock.mockImplementation(() => (now += 1000));
+  }
+  expect(playsOf(swishPlayers())).toBe(swishes + 3);
+  // Even at no strength the throw plays at a clearly audible share of its level.
+  const sounding = swishPlayers().filter((p) => p.playing);
+  expect(sounding.length).toBeGreaterThan(0);
+  for (const p of sounding) expect(p.volume).toBeGreaterThan(0.25);
 });

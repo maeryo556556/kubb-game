@@ -11,7 +11,7 @@ const DEG = Math.PI / 180;
 /** How far a CPU's throw strays from what it meant. */
 export const CPU_NORMAL: ThrowSpread = { yaw: 1.2 * DEG, power: 0.02, pitch: 1 * DEG };
 
-/** How strong the computer opponent is (issue #377): the player picks in settings, normal is the old CPU. */
+/** How strong the computer opponent is (issue #377): picked as a CPU match starts, normal is the old CPU. */
 export type CpuDifficulty = 'weak' | 'normal' | 'strong';
 
 export const CPU_DIFFICULTIES: readonly CpuDifficulty[] = ['weak', 'normal', 'strong'];

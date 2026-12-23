@@ -6,6 +6,7 @@ import { CPU_SPREAD, CpuDifficulty, planPenaltyPlacement, planThrow } from '../g
 import { playToRest, skipThrow } from '../game/fastForward';
 import { Match } from '../game/Match';
 import { Hit, Team } from '../game/rules';
+import { CpuTurnSummary, SkipSnapshot, cpuTurnSummary } from '../game/skipSummary';
 
 /**
  * Pauses, so a person can follow what the computer does, and no longer than that (issue #234), ms. Before aiming,
@@ -37,7 +38,15 @@ export function waitAfter(hit: Hit | null, least: number): number {
  * intermediate throw, banner or camera move is ever shown. The same throws with the same aims, judged the
  * same way; only the result is seen.
  */
-export function useCpuPlayer(match: Match, cpu: Team | null, skip = false, difficulty: CpuDifficulty = 'normal'): Preview | null {
+export function useCpuPlayer(
+  match: Match,
+  cpu: Team | null,
+  skip = false,
+  difficulty: CpuDifficulty = 'normal',
+  onSkipped?: (summary: CpuTurnSummary) => void,
+  /** The match as the computer's turn began, so the summary covers the whole turn, watched part included. */
+  skipFrom?: () => SkipSnapshot | null,
+): Preview | null {
   const version = useSyncExternalStore(match.subscribe, () => match.version);
   const [preview, setPreview] = useState<Preview | null>(null);
   const cpuActs = cpu !== null && (match.phase === 'placing' ? match.placer : match.rules.turn) === cpu;
@@ -45,7 +54,14 @@ export function useCpuPlayer(match: Match, cpu: Team | null, skip = false, diffi
   useEffect(() => {
     if (!cpuActs || cpu === null) return;
     if (skip) {
+      // Nothing to skip once the match is over, and no summary for it: the turn the match ended on
+      // is still the computer's, so without this the summary would come back as it is tapped away.
+      if (match.phase === 'over') return;
+      // Summed up from before and after, and told once the turn is over: the player did not watch
+      // it, so what happened is shown as a summary instead of passing unseen.
+      const before = skipFrom?.() ?? { rules: match.rules, stats: match.stats, phase: match.phase };
       skipRestOfTurn(match, cpu, difficulty);
+      onSkipped?.(cpuTurnSummary(before, { rules: match.rules, stats: match.stats, phase: match.phase }, cpu));
       return;
     }
     const timers: ReturnType<typeof setTimeout>[] = [];
@@ -76,7 +92,7 @@ export function useCpuPlayer(match: Match, cpu: Team | null, skip = false, diffi
       timers.forEach(clearTimeout);
       setPreview(null);
     };
-  }, [match, cpu, cpuActs, version, skip, difficulty]);
+  }, [match, cpu, cpuActs, version, skip, difficulty, onSkipped, skipFrom]);
 
   return preview;
 }

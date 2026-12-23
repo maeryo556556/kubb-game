@@ -38,6 +38,7 @@ beforeEach(async () => {
   seedRandom(4);
   d = await AppDriver.open();
   await d.press('ランダム対戦');
+  await d.press('スタート');
 });
 afterEach(() => {
   d.close();
@@ -99,7 +100,9 @@ describe('試合終了に至る特殊ケース (シナリオ8)', () => {
     expect(d.match.stats[1]).toEqual({ kubbsFelled: 0, batonThrows: 58, batonHits: 0, bestThrow: 0 });
     expect(d.text).toContain('0/56');
     expect(d.text).toContain('0/58');
-    // The HUD counted the turns down to the last.
-    expect(d.text).toContain('残り1ターン');
+    // The result card stands alone: the match HUD does not show through behind it.
+    expect(d.text).not.toContain('残り1ターン');
+    expect(d.has('あなたの番')).toBe(false);
+    expect(d.has('CPUの番')).toBe(false);
   }, 180_000);
 });

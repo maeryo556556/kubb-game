@@ -22,8 +22,8 @@ describe('ボタン一通り', () => {
   it('設定と遊び方を開いて閉じる', async () => {
     await d.press('設定');
     expect(d.has('設定')).toBe(true);
-    await d.press('CPUの強さ 強い');
-    await d.press('CPUの強さ 弱い');
+    // The computer's strength is chosen as a match starts, not here.
+    expect(d.has('CPUの強さ')).toBe(false);
     await d.press('初期設定にもどす');
     await d.press('閉じる');
     expect(d.has('ランダム対戦')).toBe(true);
@@ -60,11 +60,13 @@ describe('ボタン一通り', () => {
     await d.press('メンバー確認へ');
     expect(d.has('対戦メンバー')).toBe(true);
     await d.press('試合開始');
+    await d.press('スタート');
     expect(d.match.phase).toBe('aiming');
   });
 
   it('試合中のメニュー・設定を開いて戻り、メニューに戻って再開できる', async () => {
     await d.press('ランダム対戦');
+    await d.press('スタート');
     expect(d.match.phase).toBe('aiming');
     await d.press('設定');
     expect(d.has('設定')).toBe(true);

@@ -23,6 +23,7 @@ afterEach(() => {
 describe('ランダム対戦 (シナリオ1)', () => {
   it('開始→投擲→ターン進行→試合終了→結果→メニュー', async () => {
     await d.press('ランダム対戦');
+    await d.press('スタート');
     // Straight into the match against the computer: no stage or team to pick.
     expect(d.has('ステージ選択')).toBe(false);
     expect(d.has('対戦メンバー')).toBe(false);
@@ -57,11 +58,13 @@ describe('ランダム対戦 (シナリオ1)', () => {
 
   it('結果の「もう一試合」は同じチームでメンバー確認へ', async () => {
     await d.press('ランダム対戦');
+    await d.press('スタート');
     await playOut(d);
     await d.frames(3000);
     await d.press('もう一試合');
     expect(d.has('対戦メンバー')).toBe(true);
     await d.press('試合開始');
+    await d.press('スタート');
     expect(d.match.phase).toBe('aiming');
     expect(d.match.rules.turnNumber).toBe(1);
     expect(d.match.rules.winner).toBeNull();
