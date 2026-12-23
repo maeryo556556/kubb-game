@@ -136,6 +136,11 @@ export interface SceneView {
   slipped: boolean;
   /** Ids of the pieces the side to throw must fell next, which glow red (issue #199); empty for none. */
   targets: readonly string[];
+  /**
+   * A lesson's opening close-up: the camera goes near `at` (m from it, from the thrower's side and above)
+   * and a ring marks it on the ground, yellow, or red for a thing not to be touched yet. Null otherwise.
+   */
+  intro: { at: { x: number; y: number; z: number }; dist: number; warn: boolean } | null;
 }
 
 /** The point on the ground under a point on screen, in pixels from the canvas' top-left corner; null off the ground. */
@@ -265,6 +270,8 @@ const Simulation = memo(function Simulation({
   const advantageLine = useRef<Object3D>(null);
   const inkastZone = useRef<Object3D>(null);
   const placedKubb = useRef<Object3D>(null);
+  const introRing = useRef<Object3D>(null);
+  const introRingMat = useRef<MeshBasicMaterial>(null);
   /** One circle around the king and each stake, in `penaltyKeepOut` order. */
   const keepOut = useRef<(Object3D | null)[]>([]);
   /** The camera and canvas size as of the last frame, for `groundAt`. */
@@ -363,7 +370,7 @@ const Simulation = memo(function Simulation({
   }, [toScreenRef]);
 
   useFrame(({ camera, clock, size }, delta) => {
-    const { preview, zoom, gripping, dragging, paused, placing, slipped, targets } = view();
+    const { preview, zoom, gripping, dragging, paused, placing, slipped, targets, intro } = view();
     screen.current = { camera, size };
     const dt = Math.min(delta, MAX_FRAME_DT);
     const feel = feelRef.current;
@@ -392,6 +399,15 @@ const Simulation = memo(function Simulation({
       placedKubb.current.visible = placing?.at != null;
       if (placing?.at) placedKubb.current.position.set(placing.at.x, 0, placing.at.z);
     }
+    if (introRing.current) {
+      introRing.current.visible = intro !== null;
+      if (intro) {
+        introRing.current.position.set(intro.at.x, 0.01, intro.at.z);
+        const r = Math.max(0.22, intro.dist * 0.28);
+        introRing.current.scale.set(r, r, 1);
+      }
+    }
+    if (introRingMat.current && intro) introRingMat.current.color.set(intro.warn ? '#e53935' : TARGET_GLOW);
     const keepOutAt = placing ? penaltyKeepOut(world.positionOf('king')) : [];
     keepOut.current.forEach((o, i) => {
       if (!o) return;
@@ -443,20 +459,30 @@ const Simulation = memo(function Simulation({
     // While pulling, turn toward where the throw would land.
     const zooming = zoom && !following && land !== null;
     if (zooming) homeLook.lerp(scratch.look.set(land.x, 0, land.z), ZOOM_LOOK);
-    const goal = placing
-      ? placeCamera(size, scratch.goal)
-      : following
-        ? scratch.goal.set(b.x, 0, b.z).add(FOLLOW_OFFSET)
-        : home;
-    const goalLook = placing ? PLACE_LOOK : following ? scratch.look.set(b.x, b.y * 0.5, b.z - 1) : homeLook;
+    // A close-up is looked at from the thrower's side and a little above and to the side, so the thing
+    // stands big in the middle of the frame with the court behind it, never from inside the thrower.
+    const introGoal = intro
+      ? scratch.goal
+          .set(intro.at.x, Math.max(intro.at.y, 0.08), intro.at.z)
+          .add(scratch.a.set(0.32, 0.5, 1).normalize().multiplyScalar(intro.dist))
+      : null;
+    const goal = introGoal ?? (placing ? placeCamera(size, scratch.goal) : following ? scratch.goal.set(b.x, 0, b.z).add(FOLLOW_OFFSET) : home);
+    const goalLook = intro
+      ? scratch.look.set(intro.at.x, Math.max(intro.at.y, 0.08), intro.at.z)
+      : placing
+        ? PLACE_LOOK
+        : following
+          ? scratch.look.set(b.x, b.y * 0.5, b.z - 1)
+          : homeLook;
     const t = stopped ? 0 : 1 - Math.exp(-3 * dt);
     // Entering a match or the practice from the title backdrop: the camera is put home at once,
     // with no swing. Easing there from wherever the backdrop (or the last match) left it showed
     // that stage flowing past for a moment as play began.
     const entry: SceneEntry = { landscapeOnly, world };
     if (isSceneEntry(prevEntry.current, entry) && !following && !placing) {
-      camera.position.copy(goal);
-      look.current.copy(goalLook);
+      // Home first even when a close-up opens the lesson: the camera then goes to it, as the intro says.
+      camera.position.copy(home);
+      look.current.copy(homeLook);
       swing.current = null;
       prevHome.current = (prevHome.current ?? new Vector3()).copy(home);
       if (holding) prevKind.current = projectile;
@@ -472,7 +498,7 @@ const Simulation = memo(function Simulation({
     // Scene changes swing the camera round instead of cutting: the full arc as the turn passes to the
     // other side, a smaller one between inkast and baton throws. It rides on the easing above and
     // blocks nothing, so a skip or a quick throw is never held up by it.
-    if (!following && !placing && !paused) {
+    if (!following && !placing && !paused && !intro) {
       if (prevHome.current && isTurnJump(prevHome.current, home)) {
         swing.current = { start: clock.elapsedTime, seconds: SWING_S.turn, arc: SWING_ARC.turn };
       } else if (holding && prevKind.current !== null && prevKind.current !== projectile) {
@@ -522,6 +548,10 @@ const Simulation = memo(function Simulation({
         ),
       )}
       <HitMarks controlRef={hitMarks} />
+      <mesh ref={introRing} rotation={[-Math.PI / 2, 0, 0]} visible={false}>
+        <ringGeometry args={[0.82, 1, 40]} />
+        <meshBasicMaterial ref={introRingMat} color={TARGET_GLOW} transparent opacity={0.9} side={DoubleSide} />
+      </mesh>
       <mesh ref={batonObject}>
         <cylinderGeometry args={[BATON.radius, BATON.radius, BATON.length, 12]} />
         <meshStandardMaterial color={BATON_WOOD} />

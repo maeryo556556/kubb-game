@@ -2,7 +2,7 @@ import { ReactNode, useEffect, useState } from 'react';
 import { Animated, Platform, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 
 import { Text } from './AppText';
-import { Lesson, Progress } from '../game/tutorial';
+import { IntroShot, Lesson, Progress } from '../game/tutorial';
 import { LessonCleared } from './LessonCleared';
 import { Pressable } from './TapPressable';
 
@@ -20,6 +20,11 @@ interface Props {
   /** Children under the goal: the kubbs left to throw in, during an inkast. */
   children?: ReactNode;
   onRetry: () => void;
+  /** The close-up being shown as the lesson opens, or null while it is played. A tap anywhere skips it. */
+  intro?: IntroShot | null;
+  onSkipIntro?: () => void;
+  /** Shows the close-ups again (the lesson starts over with them): the way back to a name missed. */
+  onReplay?: () => void;
   /** Goes on to the next lesson; on the last one it closes the practice. */
   onNext: () => void;
   onClose: () => void;
@@ -34,7 +39,7 @@ interface Props {
  * one is celebrated and goes on, at once on a tap. Only the last lesson waits, with the way out. やめる is there at
  * every step.
  */
-export function PracticeGuide({ lesson, step, total, next, progress, children, onRetry, onNext, onClose, panelAt }: Props) {
+export function PracticeGuide({ lesson, step, total, next, progress, children, onRetry, intro, onSkipIntro, onReplay, onNext, onClose, panelAt }: Props) {
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
       <View style={panelAt} pointerEvents="box-none">
@@ -43,21 +48,43 @@ export function PracticeGuide({ lesson, step, total, next, progress, children, o
             <Text style={styles.step}>
               {step + 1} / {total}
             </Text>
-            <Pressable style={styles.small} onPress={onRetry} hitSlop={8}>
-              <Text style={styles.smallText}>やり直す</Text>
-            </Pressable>
+            {!intro && (
+              <Pressable style={styles.small} onPress={onRetry} hitSlop={8}>
+                <Text style={styles.smallText}>やり直す</Text>
+              </Pressable>
+            )}
+            {!intro && onReplay && progress.kind === 'playing' && (
+              <Pressable style={styles.small} onPress={onReplay} hitSlop={8} aria-label="もう一度見る">
+                <Text style={styles.smallText}>👁</Text>
+              </Pressable>
+            )}
             <Pressable style={styles.small} onPress={onClose} hitSlop={8}>
               <Text style={styles.smallText}>やめる</Text>
             </Pressable>
           </View>
+          {!intro && (
           <View style={[styles.goal, progress.kind === 'cleared' && styles.goalDone]} aria-label={`目標：${lesson.goal}`}>
             <Text style={styles.goalText} numberOfLines={1}>
               {progress.kind === 'cleared' ? '✓' : '🎯'} {lesson.goal}
             </Text>
           </View>
-          {children}
+          )}
+          {!intro && children}
         </View>
       </View>
+
+      {intro && (
+        <Pressable style={styles.introLayer} onPress={onSkipIntro} aria-label="タップでスキップ">
+          <View style={styles.introCard} pointerEvents="none">
+            <Text style={styles.introName}>
+              {intro.warn ? '✕ ' : ''}
+              {intro.name}
+            </Text>
+            <Text style={[styles.introRole, intro.warn && styles.introWarn]}>{intro.role}</Text>
+          </View>
+          <Text style={styles.hint}>タップでスキップ ▶</Text>
+        </Pressable>
+      )}
 
       {progress.kind === 'failed' && <RetryNote note={progress.note} />}
 
@@ -142,6 +169,28 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     paddingBottom: '12%',
   },
+  introLayer: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    paddingBottom: '10%',
+    gap: 10,
+  },
+  introCard: {
+    backgroundColor: 'rgba(255,253,247,0.94)',
+    borderRadius: 16,
+    paddingHorizontal: 22,
+    paddingVertical: 10,
+    alignItems: 'center',
+    gap: 2,
+  },
+  introName: { color: '#1a1a1a', fontSize: 26 },
+  introRole: { color: '#b34a1d', fontSize: 16 },
+  introWarn: { color: '#c62828' },
   hint: { color: '#fff', fontSize: 14, backgroundColor: 'rgba(0,0,0,0.45)', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6, overflow: 'hidden' },
   noteAt: { position: 'absolute', top: '62%', left: 0, right: 0, alignItems: 'center' },
   note: {
