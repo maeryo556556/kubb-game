@@ -5,7 +5,7 @@ import { BATONS_PER_TURN, INITIAL_AIM, PLAYER_BASELINE_Z, PLAYER_SPREAD } from '
 import { planThrow } from '../cpu';
 import { Match } from '../Match';
 import { countIn } from '../rules';
-import { LESSONS, Lesson, anchorPoint, lessonSpread, practiceMatch, progress } from '../tutorial';
+import { INTRO_MOVE_MS, LESSONS, Lesson, anchorPoint, introAt, introDuration, lessonSpread, practiceMatch, progress } from '../tutorial';
 import { runToRest, seeded } from './headless';
 
 const lesson = (title: string): Lesson => {
@@ -180,10 +180,11 @@ describe('judging', () => {
     expect(m.inkastPlacements).toBe(1);
   });
 
-  test('フィールドクッブから倒す throws from the advantage line; a base kubb felled first is stood back up', () => {
+  test('フィールドクッブから倒す throws from the baseline; a base kubb felled first is stood back up', () => {
     const l = lesson('フィールドクッブから倒す');
     const m = start(l);
-    expect(m.world.throwLine).toBeLessThan(PLAYER_BASELINE_Z);
+    // No advantage line in the lesson: one concept at a time, the field-before-base order.
+    expect(m.world.throwLine).toBeCloseTo(PLAYER_BASELINE_Z);
     expect(m.world.positionOf('a2')).toEqual({ x: 1.2, z: -1.6 });
 
     throwWith(m, () => tip(m, 'b0'));
@@ -273,5 +274,38 @@ describe('names are pointed at, not explained (issue #314)', () => {
     expect(LESSONS[0].gesture).toBe('pull');
     expect(LESSONS[1].gesture).toBe('slide');
     for (const l of LESSONS.slice(2)) expect(l.gesture).toBeUndefined();
+  });
+});
+
+describe('opening close-ups (A′)', () => {
+  test('every lesson opens by showing what it uses, name and role together', () => {
+    for (const l of LESSONS) {
+      expect(l.shots.length).toBeGreaterThanOrEqual(2);
+      const m = start(l);
+      for (const shot of l.shots) {
+        expect(shot.name.length).toBeGreaterThan(0);
+        expect(shot.role.length).toBeGreaterThan(0);
+        expect(shot.role.length).toBeLessThanOrEqual(10);
+        expect(anchorPoint(m.world, shot.at)).not.toBeNull();
+        expect(shot.dist).toBeGreaterThan(0);
+      }
+    }
+    // The king is warned about before it may be felled, and only there.
+    const warned = LESSONS.flatMap((l) => l.shots.filter((shot) => shot.warn).map((shot) => shot.name));
+    expect(warned).toEqual(['キング']);
+    expect(LESSONS[1].goal).toBe('奥のクッブを倒す');
+  });
+
+  test('the timeline goes, stays, goes on, and comes back', () => {
+    const shots = LESSONS[0].shots;
+    expect(introAt(shots, 0)).toMatchObject({ index: 0, phase: 'move' });
+    expect(introAt(shots, INTRO_MOVE_MS)).toMatchObject({ index: 0, phase: 'hold' });
+    const second = INTRO_MOVE_MS + shots[0].holdMs;
+    expect(introAt(shots, second)).toMatchObject({ index: 1, phase: 'move' });
+    expect(introAt(shots, introDuration(shots) - 1)).toMatchObject({ shot: null, phase: 'return' });
+    expect(introAt(shots, introDuration(shots))).toBeNull();
+    // All five intros together stay near the promised dozen seconds, and each is skippable anyway.
+    const total = LESSONS.reduce((sum, l) => sum + introDuration(l.shots), 0);
+    expect(total).toBeLessThan(16_000);
   });
 });

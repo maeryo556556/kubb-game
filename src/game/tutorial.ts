@@ -42,6 +42,47 @@ export function anchorPoint(world: Pick<KubbWorld, 'pieces' | 'projectile'>, at:
   return { x, y: y + ABOVE, z };
 }
 
+/** A close-up shown as a lesson opens (A′): the camera goes to the thing, its name and role are said, then play. */
+export interface IntroShot {
+  name: string;
+  /** What it is for, in a few words: 「投げる棒」, 「倒す的」. */
+  role: string;
+  at: Anchor;
+  /** How near the camera goes, m. */
+  dist: number;
+  /** How long it stays there once it has arrived, ms. */
+  holdMs: number;
+  /** Not to be touched yet: shown with a red × (the king before its time). */
+  warn?: boolean;
+}
+
+/** How long the camera takes to go to a close-up, and to come back to the throwing place, ms. */
+export const INTRO_MOVE_MS = 450;
+
+/** How long a lesson's whole intro runs, moves and the way back included, ms. */
+export function introDuration(shots: readonly IntroShot[]): number {
+  return shots.reduce((sum, shot) => sum + INTRO_MOVE_MS + shot.holdMs, INTRO_MOVE_MS);
+}
+
+/**
+ * Where an intro stands `elapsedMs` in: which shot, and whether the camera is still on its way there
+ * ('move'), staying ('hold'), or on its way back to the throwing place ('return', no shot). Null once over.
+ */
+export function introAt(
+  shots: readonly IntroShot[],
+  elapsedMs: number,
+): { shot: IntroShot; index: number; phase: 'move' | 'hold' } | { shot: null; index: number; phase: 'return' } | null {
+  let left = elapsedMs;
+  for (let index = 0; index < shots.length; index++) {
+    const shot = shots[index];
+    if (left < INTRO_MOVE_MS) return { shot, index, phase: 'move' };
+    left -= INTRO_MOVE_MS;
+    if (left < shot.holdMs) return { shot, index, phase: 'hold' };
+    left -= shot.holdMs;
+  }
+  return left < INTRO_MOVE_MS ? { shot: null, index: shots.length, phase: 'return' } : null;
+}
+
 export interface Lesson {
   /** The lesson's name: said only as the one before it is cleared, 「次は「…」」. */
   title: string;
@@ -49,6 +90,8 @@ export interface Lesson {
   goal: string;
   /** The things the lesson names, each by a bubble pointing at it. */
   names: readonly Callout[];
+  /** The close-ups shown as the lesson opens, before the first throw; a tap skips them. */
+  shots: readonly IntroShot[];
   /** The move the lesson is played with, shown by a hand; none for a move already learnt. */
   gesture?: Gesture;
   /** The field the lesson starts on, always with team 0 (the player) to move. */
@@ -100,6 +143,10 @@ export const LESSONS: readonly Lesson[] = [
       { name: 'クッブ', at: 'b2' },
       { name: 'カストピンナ', at: 'held' },
     ],
+    shots: [
+      { name: 'カストピンナ', role: '投げる棒', at: 'held', dist: 0.75, holdMs: 900 },
+      { name: 'クッブ', role: '倒す的', at: 'b2', dist: 0.55, holdMs: 1100 },
+    ],
     gesture: 'pull',
     position: () => ({ rules: practiceField(), moved: { b2: { x: 0, z: -0.6 } }, off: ['a0', 'a1', 'a2', 'a3', 'a4', 'b0', 'b1', 'b3', 'b4', 'king'] }),
     reached: (m) => m.rules.down.length > 0,
@@ -108,8 +155,12 @@ export const LESSONS: readonly Lesson[] = [
   },
   {
     title: '奥の列を狙おう',
-    goal: 'クッブを倒す',
+    goal: '奥のクッブを倒す',
     names: [],
+    shots: [
+      { name: 'ベースクッブ', role: '奥の列を狙う', at: 'b2', dist: 1.7, holdMs: 1000 },
+      { name: 'キング', role: 'まだ倒さない', at: 'king', dist: 0.85, holdMs: 650, warn: true },
+    ],
     gesture: 'slide',
     position: opening,
     reached: (m) => m.rules.down.length > 0,
@@ -120,6 +171,10 @@ export const LESSONS: readonly Lesson[] = [
     title: 'インカスト',
     goal: '相手陣へ投げ入れる',
     names: [{ name: '相手陣', at: { x: 0, z: -COURT.length / 4 } }],
+    shots: [
+      { name: '倒れたクッブ', role: '相手陣へ投げ入れる', at: 'held', dist: 0.75, holdMs: 900 },
+      { name: '相手陣', role: 'ここに入れる', at: { x: 0, z: -COURT.length / 4 }, dist: 3.2, holdMs: 1000 },
+    ],
     // Two of the player's kubbs were felled last turn: they wait to be thrown into the opponent half.
     position: () => {
       const felled = ['a0', 'a1'];
@@ -136,11 +191,15 @@ export const LESSONS: readonly Lesson[] = [
       { name: 'フィールドクッブ', at: 'a2' },
       { name: 'ベースクッブ', at: 'b2' },
     ],
-    // One kubb the player threw in stands in the opponent half; one of theirs, left standing in the
-    // player's half, moves the throwing line up.
+    shots: [
+      { name: 'フィールドクッブ', role: '先に倒す', at: 'a2', dist: 0.55, holdMs: 1000 },
+      { name: 'ベースクッブ', role: 'あとで', at: 'b2', dist: 1.5, holdMs: 800 },
+    ],
+    // One kubb the player threw in stands in the opponent half, to be felled before the base row.
+    // The throwing line stays on the baseline: the advantage line is one concept too many here.
     position: () => {
-      const rules = withField(withField(practiceField(), 1, ['a2']), 0, ['b4']);
-      return { rules, moved: { a2: { x: 1.2, z: -1.6 }, b4: { x: -1.2, z: 2 } }, off: [] };
+      const rules = withField(practiceField(), 1, ['a2']);
+      return { rules, moved: { a2: { x: 1.2, z: -1.6 } }, off: [] };
     },
     reached: (m) => fieldTargets(m).length === 0,
     spread: 0.75,
@@ -150,6 +209,10 @@ export const LESSONS: readonly Lesson[] = [
     title: 'キングを倒して勝つ',
     goal: 'キングを倒す',
     names: [{ name: 'キング', at: 'king' }],
+    shots: [
+      { name: 'キング', role: 'クッブのあとで倒す', at: 'king', dist: 0.85, holdMs: 1100 },
+      { name: '相手陣', role: 'クッブはもう無い', at: { x: 0, z: -COURT.length / 4 }, dist: 3.6, holdMs: 700 },
+    ],
     // Every kubb in the opponent half is down already.
     position: () => {
       const cleared = ['b0', 'b1', 'b2', 'b3', 'b4'];
