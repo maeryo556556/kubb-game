@@ -4,6 +4,7 @@ import { Image, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text } from './AppText';
 import { GROUND_IDS, GROUNDS, GroundId, STAGE_LIST, STAGES, StageId } from '../game/stages';
 import { STAGE_PICTURES } from './stagePictures';
+import { CountryFlag } from './CountryFlag';
 import { Pressable } from './TapPressable';
 
 interface Props {
@@ -15,8 +16,10 @@ interface Props {
 }
 
 /**
- * Picks where the match is played; each place has its own ground. Issue #154: the cards name the ground
- * only; how each ground plays is read in one place, the list the 「地面について」 button opens.
+ * Picks where the match is played; each place has its own ground. The cards are travel postcards: a
+ * white frame, the country's flag as a stamp, the place over its spaced roman name, and the ground as
+ * one line over a watermark kanji and a bar in the ground's accent colour. How each ground plays in
+ * full is read in one place, the list the 「地面について」 button opens (issue #154).
  */
 export function StageSelect({ stage, onChange, onDone, onBack }: Props) {
   const [groundsOpen, setGroundsOpen] = useState(false);
@@ -34,22 +37,33 @@ export function StageSelect({ stage, onChange, onDone, onBack }: Props) {
           <Pressable
             key={s.id}
             testID={`stage-${s.id}`}
-            style={[styles.stage, landscape && styles.stageLandscape, { backgroundColor: s.sky }, s.id === stage && styles.selected]}
+            style={[styles.stage, landscape && styles.stageLandscape, s.id === stage && styles.selected]}
             onPress={() => onChange(s.id)}
           >
             <View style={styles.picture}>
               <Image source={STAGE_PICTURES[s.id]} style={styles.pictureImage} resizeMode="cover" />
-            </View>
-            <View style={styles.body}>
-              <Text style={styles.stageName} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-                {s.place}
-              </Text>
-              <Text style={styles.country}>in {s.country}</Text>
-              <View style={styles.groundRow}>
-                <View style={[styles.swatch, { backgroundColor: GROUNDS[s.ground].colors.court }]} />
-                <Text style={styles.groundText}>地面：{GROUNDS[s.ground].name}</Text>
+              <View style={styles.stamp}>
+                <CountryFlag country={s.country} height={16} />
               </View>
             </View>
+            <View style={styles.body}>
+              <Text
+                style={[styles.watermark, { color: GROUNDS[s.ground].accent, opacity: s.ground === 'snow' ? 0.5 : 0.3 }]}
+                pointerEvents="none"
+              >
+                {GROUNDS[s.ground].name}
+              </Text>
+              <Text style={styles.stageName} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+                {s.place}
+              </Text>
+              <Text style={styles.roman} numberOfLines={1}>
+                {s.roman} · {s.country.toUpperCase()}
+              </Text>
+              <Text style={styles.groundText} numberOfLines={1}>
+                {GROUNDS[s.ground].name}の地面 — {GROUNDS[s.ground].tagline}
+              </Text>
+            </View>
+            <View style={[styles.groundBar, { backgroundColor: GROUNDS[s.ground].accent }]} />
           </Pressable>
         ))}
       </View>
@@ -117,6 +131,7 @@ const styles = StyleSheet.create({
   cardLandscape: { maxWidth: 920, paddingVertical: 12, gap: 8 },
   title: { color: '#fff', fontSize: 22 },
   list: { alignSelf: 'stretch', flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  /** A travel postcard: white frame around the picture, the writing below it. */
   stage: {
     flexBasis: '45%',
     flexGrow: 1,
@@ -124,21 +139,40 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     borderColor: 'transparent',
     overflow: 'hidden',
+    backgroundColor: '#fffdf7',
+    padding: 6,
+    paddingBottom: 0,
   },
   /** The shots are 16:7: the scenery and the far end of the court. */
-  picture: { alignSelf: 'stretch', aspectRatio: 16 / 7, overflow: 'hidden', backgroundColor: 'rgba(0,0,0,0.15)' },
+  picture: { alignSelf: 'stretch', aspectRatio: 16 / 7, overflow: 'hidden', backgroundColor: 'rgba(0,0,0,0.15)', borderRadius: 4 },
+  /** The country's flag as a postage stamp in the picture's corner. */
+  stamp: {
+    position: 'absolute',
+    top: 5,
+    right: 5,
+    backgroundColor: '#fff',
+    padding: 3,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(0,0,0,0.35)',
+  },
   /** Sized by its frame: left alone, the web build draws a required image at its file's own size. */
   pictureImage: { width: '100%', height: '100%' },
-  body: { paddingHorizontal: 8, paddingTop: 8, paddingBottom: 10 },
+  body: { paddingHorizontal: 4, paddingTop: 8, paddingBottom: 10 },
   /**
-   * Small enough that the longest place, 「ゴットランド・フォーレ島」 (12 full-width characters), stays on
-   * one line in a half-width card on a 375px-wide phone (issue #117). Narrower phones shrink it to fit.
+   * The place is the card's headline. The longest, 「ゴットランド・フォーレ島」 (12 full-width characters),
+   * shrinks to fit a half-width card on a narrow phone instead of wrapping (issue #117).
    */
-  stageName: { color: '#1d2a33', fontSize: 11, lineHeight: 15 },
-  country: { color: '#1d2a33', fontSize: 11 },
-  groundRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
+  stageName: { color: '#26313a', fontSize: 16, lineHeight: 21 },
+  /** Spaced capitals under the place, like the caption on a postcard. */
+  roman: { color: '#8a7f6a', fontSize: 9, letterSpacing: 2, marginTop: 2 },
+  groundText: { color: '#5a4a38', fontSize: 11, marginTop: 6 },
+  /** The ground's kanji, large and faint behind the writing. Snow's is steel blue at higher opacity:
+   *  in its court colour it would be white on white and vanish. */
+  watermark: { position: 'absolute', right: 0, bottom: -6, fontSize: 46, lineHeight: 52 },
+  /** The ground's accent along the card's foot. */
+  groundBar: { height: 6, marginHorizontal: -6 },
   swatch: { width: 14, height: 14, borderRadius: 4, borderWidth: 1, borderColor: 'rgba(0,0,0,0.25)' },
-  groundText: { color: '#1d2a33', fontSize: 11 },
   stageLandscape: { flexBasis: 0, flexGrow: 1, flexShrink: 1 },
   selected: { borderColor: '#e0662f' },
   row: { flexDirection: 'row', gap: 10, alignItems: 'center' },
