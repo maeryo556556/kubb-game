@@ -37,6 +37,7 @@ import { PracticeGuide } from './src/components/PracticeGuide';
 import { FirstThrowGuide, firstThrowGuideShown } from './src/components/FirstThrowGuide';
 import { ResultRepresentatives } from './src/components/ResultRepresentatives';
 import { ResultStats } from './src/components/ResultStats';
+import { ResultStamp } from './src/components/ResultStamp';
 import { RoundButton } from './src/components/RoundButton';import { HUD_CORNER_GAP, hudLayout } from './src/components/hudLayout';
 import { SettingsPanel } from './src/components/SettingsPanel';
 import { StageSelect } from './src/components/StageSelect';
@@ -763,9 +764,10 @@ useEffect(() => {
         // the kubbs standing in each half. Not over the backdrop: there is no match to show yet (issue #186).
         <View style={[styles.topBar, { top: hudBox.top, left: hudBox.left, right: hudBox.right + hudBox.cornerWidth + HUD_CORNER_GAP }]} pointerEvents="box-none">
           <View style={[styles.hudColumn, { maxWidth: hudBox.hudMaxWidth }]} pointerEvents="box-none">
-            <View style={styles.hud}>
+            <View style={[styles.hud, { borderTopColor: TEAM_COLOR[turn] }]}>
               <TurnHeader
                 color={TEAM_COLOR[turn]}
+                shape={turn === 0 ? 'circle' : 'triangle'}
                 team={label.team[turn]}
                 turnsLeft={left}
                 status={
@@ -795,7 +797,7 @@ useEffect(() => {
               {inkast ? (
                 <InkastIcons count={rules.inkast.length} color={TEAM_COLOR[other(turn)]} />
               ) : (
-                <BatonIcons left={rules.batonsLeft} total={match.batonsThisTurn} />
+                <BatonIcons left={rules.batonsLeft} total={match.batonsThisTurn} color={TEAM_COLOR[turn]} />
               )}
               <View style={[styles.hudSection, styles.hudDivider]}>
                 <KubbIcons {...kubbsIn(rules, 0)} label={label.half[0]} color={TEAM_COLOR[0]} />
@@ -901,11 +903,25 @@ useEffect(() => {
 
       {result && (
         <View style={[styles.resultLayer, layerPad]}>
-          <View style={styles.resultCard}>
-            <Text numberOfLines={1} style={[styles.resultTitle, { color: result.team === null ? '#ffffff' : TEAM_COLOR[result.team] }]}>
+          {/* The result as a postcard: cream paper, the stamp pressed over its corner, the record as a
+              postage stamp, and the way back into a match at the foot, where the thumb already is. */}
+          <View style={[styles.resultCard, styles.postcard]}>
+            <View style={styles.postcardStamp} pointerEvents="none">
+              <ResultStamp winner={result.team} player={mine ?? PLAYER_TEAM} />
+            </View>
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.resultTitle,
+                styles.postcardTitle,
+                { color: result.team === null ? '#26323d' : TEAM_COLOR[result.team] },
+              ]}
+            >
               {result.team === null ? '引き分け！' : `${label.team[result.team]}の勝ち！`}
             </Text>
-            <Text style={styles.resultSub}>{resultReason(result, label.team, rules.turnNumber)}</Text>
+            <Text style={[styles.resultSub, styles.postcardSub]}>
+              {resultReason(result, label.team, rules.turnNumber)}
+            </Text>
             <View style={styles.resultMain}>
               {cast && (
                 <ResultRepresentatives
@@ -917,16 +933,16 @@ useEffect(() => {
               )}
               <ResultStats stats={match.stats} teamName={[label.team[0], label.team[1]]} teamColor={[TEAM_COLOR[0], TEAM_COLOR[1]]} />
             </View>
-            <View style={styles.row}>
+            <View style={[styles.row, styles.postcardRow]}>
               {mode === 'online' ? (
                 onlineOn && <OnlineResult room={onlineGame.room} seat={onlineGame.seat} peer={onlineView.peer} onLeave={abandon} />
               ) : (
                 <>
+                  <Pressable style={[styles.button, styles.postcardMenuButton]} onPress={toMenu}>
+                    <Text style={styles.postcardMenuText}>メニュー</Text>
+                  </Pressable>
                   <Pressable style={[styles.button, styles.primary]} onPress={rematch}>
                     <Text style={styles.buttonText}>もう一試合</Text>
-                  </Pressable>
-                  <Pressable style={styles.button} onPress={toMenu}>
-                    <Text style={styles.buttonText}>メニュー</Text>
                   </Pressable>
                 </>
               )}
@@ -1076,6 +1092,8 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: HUD_EDGE,
+    // A band in the throwing team's colour across the top, set where the panel is drawn.
+    borderTopWidth: 4,
     paddingHorizontal: 12,
     paddingVertical: 8,
     gap: 6,
@@ -1153,6 +1171,21 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch',
   },
   resultTitle: { color: '#fff', fontSize: 32 },
+  postcard: {
+    backgroundColor: '#fffaf0',
+    borderWidth: 1,
+    borderColor: '#e3d5b8',
+    paddingHorizontal: 22,
+    paddingVertical: 14,
+    gap: 8,
+    maxWidth: 720,
+  },
+  postcardStamp: { position: 'absolute', top: 10, right: 16, zIndex: 1 },
+  postcardTitle: { alignSelf: 'flex-start', paddingRight: 104 },
+  postcardSub: { alignSelf: 'flex-start', color: '#687887', paddingRight: 104 },
+  postcardRow: { alignSelf: 'flex-end', alignItems: 'center' },
+  postcardMenuButton: { backgroundColor: 'rgba(38,50,61,0.12)' },
+  postcardMenuText: { color: '#26323d', fontSize: 16 },
   row: { flexDirection: 'row', gap: 10 },
   menuButton: { alignSelf: 'stretch', alignItems: 'center' },
   resultSub: { color: '#fff', fontSize: 15, textAlign: 'center' },
