@@ -1,4 +1,5 @@
-import { StyleSheet } from 'react-native';
+import { Image, ImageSourcePropType, StyleSheet, View, useWindowDimensions } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 
 import { Text } from './AppText';
 import { ResumeButton } from './ResumeButton';
@@ -12,35 +13,83 @@ interface Props {
   onOnline: () => void;
 }
 
+interface Mode {
+  title: string;
+  sub: string;
+  color: string;
+  picture: ImageSourcePropType;
+  onPress: () => void;
+}
+
 /**
  * The ways to start a game on the title menu: against the computer, quickly or set up, or online. Two people passing
  * one device is gone (issue #333): a match is against the computer or another device.
+ *
+ * The three modes are cards in one row, each with its own scene illustration over a coloured band carrying the
+ * mode's name large and one short line under it: the picture says what the mode is, so no explanation is read.
+ * Sized to the window height in landscape (the iOS app), so the whole menu fits one screen without scrolling,
+ * shorter while the resume button is above the cards.
  */
 export function TitleMenu({ onResume, onQuick, onCpu, onOnline }: Props) {
+  const { width, height } = useWindowDimensions();
+  const landscape = width > height;
+  const cardHeight = landscape ? Math.max(184, Math.min(272, height - (onResume ? 186 : 122))) : 300;
+
+  const modes: Mode[] = [
+    { title: 'ランダム対戦', sub: 'すぐ遊ぶ', color: '#2f9e5a', picture: require('../../assets/title/random.webp'), onPress: onQuick },
+    { title: 'CPU対戦', sub: '選んで遊ぶ', color: '#e0662f', picture: require('../../assets/title/cpu.webp'), onPress: onCpu },
+    { title: 'フレンド対戦', sub: '部屋番号で', color: '#7a4fd0', picture: require('../../assets/title/friend.webp'), onPress: onOnline },
+  ];
+
   return (
     <>
       {onResume && <ResumeButton onPress={onResume} />}
-      <Pressable style={[styles.button, styles.quick]} onPress={onQuick}>
-        <Text style={styles.text}>ランダム対戦</Text>
-        <Text style={styles.sub}>おまかせのチームでCPUとすぐ対戦</Text>
-      </Pressable>
-      <Pressable style={[styles.button, styles.cpu]} onPress={onCpu}>
-        <Text style={styles.text}>CPU対戦</Text>
-        <Text style={styles.sub}>ステージとチームを選んで対戦</Text>
-      </Pressable>
-      <Pressable style={[styles.button, styles.online]} onPress={onOnline}>
-        <Text style={styles.text}>フレンド対戦</Text>
-        <Text style={styles.sub}>部屋番号で別の端末と遊ぶ</Text>
-      </Pressable>
+      <View style={styles.row}>
+        {modes.map((mode) => (
+          <Pressable
+            key={mode.title}
+            style={[styles.card, { height: cardHeight, backgroundColor: mode.color }]}
+            onPress={mode.onPress}
+            accessibilityRole="button"
+          >
+            <Image source={mode.picture} style={styles.picture} resizeMode="cover" />
+            <View style={styles.band}>
+              <View style={styles.words}>
+                <Text style={styles.text} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+                  {mode.title}
+                </Text>
+                <Text style={styles.sub} numberOfLines={1}>
+                  {mode.sub}
+                </Text>
+              </View>
+              <View style={styles.play}>
+                <Svg width={16} height={16} viewBox="0 0 24 24">
+                  <Path d="M8 5l11 7-11 7z" fill={mode.color} />
+                </Svg>
+              </View>
+            </View>
+          </Pressable>
+        ))}
+      </View>
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  button: { alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', minHeight: 44, borderRadius: 12, paddingHorizontal: 18, paddingVertical: 10 },
-  quick: { backgroundColor: '#2f9e5a' },
-  cpu: { backgroundColor: '#e0662f' },
-  online: { backgroundColor: '#7a4fd0' },
-  text: { color: '#fff', fontSize: 16 },
-  sub: { color: '#fff', fontSize: 12, marginTop: 2 },
+  row: { alignSelf: 'stretch', flexDirection: 'row', gap: 12 },
+  card: { flex: 1, borderRadius: 16, overflow: 'hidden', minHeight: 44 },
+  picture: { flex: 1, width: '100%' },
+  band: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 10 },
+  words: { flex: 1 },
+  text: { color: '#fff', fontSize: 20 },
+  sub: { color: '#fff', fontSize: 12, marginTop: 2, opacity: 0.92 },
+  play: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingLeft: 2,
+  },
 });

@@ -1021,7 +1021,7 @@ useEffect(() => {
 
       {menuOpen && !practice && screen !== 'lobby' && (
         <View style={[styles.resultLayer, layerPad]}>
-          <View style={styles.resultCard}>
+          <View style={[styles.resultCard, !resumable && styles.titleCard]}>
             <Text style={styles.resultTitle}>Kubb</Text>
             {resumable ? (
               // During a match the menu only goes back to it or abandons it, with nothing else to read (issues #116, #126).
@@ -1160,6 +1160,8 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 660,
   },
+  // The title menu's three mode cards in one row, wider than the other cards so each illustration reads.
+  titleCard: { maxWidth: 820 },
   // The representatives and the match record side by side, so the card is no taller for the record;
   // on a narrow screen the record wraps under them.
   resultMain: {
