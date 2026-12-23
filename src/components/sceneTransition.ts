@@ -24,3 +24,21 @@ export function swingOffset(progress: number, arc: { side: number; rise: number 
 export function isTurnJump(from: { x: number; z: number }, to: { x: number; z: number }): boolean {
   return Math.hypot(to.x - from.x, to.z - from.z) > TURN_JUMP_M;
 }
+
+/** What the scene was showing last frame, for telling a match starting from a turn passing. */
+export interface SceneEntry {
+  /** Only the title backdrop's landscape was shown, with the match hidden behind it. */
+  landscapeOnly: boolean;
+  /** The world being played; the practice has its own, apart from the game's. */
+  world: unknown;
+}
+
+/**
+ * Whether this frame enters a match or the practice from the title backdrop (or from the other
+ * world): the camera then snaps to its home instead of easing and swinging there from wherever
+ * the backdrop left it, which showed the backdrop's stage flowing past for a moment as play began.
+ */
+export function isSceneEntry(prev: SceneEntry | null, next: SceneEntry): boolean {
+  if (next.landscapeOnly) return false;
+  return prev === null || prev.landscapeOnly || prev.world !== next.world;
+}
