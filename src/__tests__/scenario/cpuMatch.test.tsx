@@ -25,6 +25,7 @@ afterEach(() => {
 /** CPU対戦 up to the team select, on the stage `stage`. */
 async function toTeamSelect(stage = 'stage-gotland') {
   await d.press('CPU対戦');
+  if (d.has('confirm-dialog')) await d.press('confirm-yes');
   expect(d.has('ステージ選択')).toBe(true);
   await d.press(stage);
   await d.press('決定');
@@ -42,6 +43,7 @@ describe('CPU対戦 (シナリオ2)', () => {
     await d.press('メンバー確認へ');
     expect(d.has('対戦メンバー')).toBe(true);
     await d.press('試合開始');
+    await d.press('スタート');
     expect(d.text).toContain('ターン 1・あなたが投げる番です');
     // Played on the stage picked.
     expect(d.match.world.ground.name).toBe('砂');
@@ -95,6 +97,7 @@ describe('チーム編成 (シナリオ5)', () => {
     const order = [...lineup.querySelectorAll('[aria-label]')].map((el) => el.getAttribute('aria-label'));
     expect(order.map((l) => l!.replace(/^あなた (\d)番手 (\S+).*$/, '$1'))).toEqual(['1', '2', '3', '4', '5', '6']);
     await d.press('試合開始');
+    await d.press('スタート');
     expect(d.match.phase).toBe('aiming');
     // The first to throw is the first picked.
     expect(d.has('ロボの能力値')).toBe(true);

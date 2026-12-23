@@ -35,6 +35,7 @@ async function leaveForTitle() {
 describe('試合の再開 (シナリオ6)', () => {
   it('「次の投擲へ」待ちでメニューに戻ると、メニューに同ボタンは残らず、▶で続きから遊べる (#341)', async () => {
     await d.press('ランダム対戦');
+    await d.press('スタート');
     await d.throwAndWatch(planThrow(d.match).aim);
     expect(d.match.phase).toBe('settled');
     expect(d.has('次の投擲へ')).toBe(true);
@@ -66,6 +67,7 @@ describe('試合の再開 (シナリオ6)', () => {
 
   it('ターン終わり（「CPUのターンへ」待ち）で戻っても、メニューには何も残らず、▶で続きから', async () => {
     await d.press('ランダム対戦');
+    await d.press('スタート');
     while (d.match.phase !== 'turnOver') {
       if (d.match.phase === 'aiming') await d.throwAndWatch(planThrow(d.match).aim);
       else await d.press('次の投擲へ');
@@ -80,6 +82,7 @@ describe('試合の再開 (シナリオ6)', () => {
 
   it('投擲フェーズで戻って▶で再開すると、同じ投擲から続く', async () => {
     await d.press('ランダム対戦');
+    await d.press('スタート');
     await d.throwAndWatch(planThrow(d.match).aim);
     await d.press('次の投擲へ');
     const left = d.match.rules.batonsLeft;
@@ -91,13 +94,18 @@ describe('試合の再開 (シナリオ6)', () => {
     expect(d.text).toContain('カストピンナ投擲');
   }, 60_000);
 
-  it('新しく始めると残しておいた試合は破棄され、新しい試合が1ターン目から始まる', async () => {
+  it('新しく始めると確認の上で残しておいた試合は破棄され、新しい試合が1ターン目から始まる', async () => {
     await d.press('ランダム対戦');
+    await d.press('スタート');
     await d.throwAndWatch(planThrow(d.match).aim);
     await leaveForTitle();
     expect(d.has('resume-kept')).toBe(true);
 
     await d.press('ランダム対戦');
+    // Starting a new game discards the kept match, and asks first.
+    expect(d.has('中断中の試合を破棄して開始？')).toBe(true);
+    await d.press('confirm-yes');
+    await d.press('スタート');
     expect(d.match.phase).toBe('aiming');
     expect(d.match.rules.turnNumber).toBe(1);
     expect(d.match.world.knockedKubbs()).toEqual([]);

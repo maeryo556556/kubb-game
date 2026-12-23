@@ -15,6 +15,8 @@ export type Step = 'threw' | 'next' | 'handOver' | 'placed' | 'cpu' | 'over';
  * computer's penalty kubb, or, on the computer's turn, ⏩ if `skip` and frames until it is the player's move again.
  */
 export async function step(d: AppDriver, skip = true): Promise<Step> {
+  // A skipped CPU turn (⏭ confirmed, or the auto-skip setting) is summed up first: tap it away.
+  if (d.has('skip-summary')) await d.press('skip-summary');
   const m = d.match;
   if (m.phase === 'over') return 'over';
   if (m.phase === 'placing' && m.placer === PLAYER) {
@@ -35,7 +37,12 @@ export async function step(d: AppDriver, skip = true): Promise<Step> {
     await d.press('CPUのターンへ');
     return 'handOver';
   }
-  if (skip && d.has('skip-cpu-turn')) await d.press('skip-cpu-turn');
+  if (skip && d.has('skip-cpu-turn')) {
+    await d.press('skip-cpu-turn');
+    // ⏭ asks first, with the game standing still; confirming skips, and the summary is tapped away.
+    await d.press('confirm-yes');
+    if (d.has('skip-summary')) await d.press('skip-summary');
+  }
   await d.until(
     () => d.match.phase === 'over' || (d.match.rules.turn === PLAYER && d.match.phase !== 'flying') || (d.match.phase === 'placing' && d.match.placer === PLAYER),
     60_000,

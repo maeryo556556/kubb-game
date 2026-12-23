@@ -39,6 +39,7 @@ beforeEach(async () => {
   mockCpuInkastOut = false;
   d = await AppDriver.open();
   await d.press('ランダム対戦');
+  await d.press('スタート');
 });
 afterEach(() => {
   d.close();
