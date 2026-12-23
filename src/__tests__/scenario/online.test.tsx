@@ -5,7 +5,7 @@
 // other phone would run it), through an in-memory room server in place of Firebase (./fakeFirebase): the real project is
 // never reached. Room made → its code (no share URL: issue #345) → the other joins → both pick a team and go ready → the match, each
 // throw shown on the other device → rematch, and leaving.
-import { AppDriver, seedRandom } from './appDriver';
+import { AppDriver, mockUi, seedRandom } from './appDriver';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 import { CHARACTERS, Squad } from '../../game/characters';
@@ -155,11 +155,14 @@ describe('フレンド対戦 (シナリオ3・Firebaseはインメモリの代�
     d = await AppDriver.open();
     await d.press('フレンド対戦');
     await d.press('部屋を作る');
-    // The code to tell, and only the code: no share URL, nothing to copy or share, and the page's address left alone.
+    // The code to tell, big, with a copy button: no share URL, no share sheet, and the page's address left alone.
     expect(d.has(`部屋番号 ${CODE}`)).toBe(true);
+    expect(d.has('room-code')).toBe(true);
     expect(d.text).not.toMatch(/https?:|\?room=/);
-    expect(d.has('コピー')).toBe(false);
     expect(d.has('共有')).toBe(false);
+    await d.press('room-code-copy');
+    expect(mockUi.copied).toBe(CODE);
+    expect(d.has('コピーしました')).toBe(true);
     expect(d.text).toContain('相手を待っています');
     expect(window.location.search).toBe('');
     expect(room().status).toBe('waiting');

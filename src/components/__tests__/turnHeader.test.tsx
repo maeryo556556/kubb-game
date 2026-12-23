@@ -64,3 +64,31 @@ describe('ThrowerChip (issue #292)', () => {
     }
   });
 });
+
+describe('TurnHeaderのチーム色帯と形マーク', () => {
+  it('帯と丸マークがチーム色で出る', () => {
+    const html = JSON.stringify(header());
+    expect(html).toContain('turn-band');
+    expect(html).toContain('turn-mark-circle');
+    expect(html).not.toContain('turn-mark-triangle');
+  });
+
+  it('もう一方のチームは三角マーク（色＋形で見分ける）', () => {
+    const row = TurnHeader({ color: '#e0662f', team: 'CPU', shape: 'triangle', turnsLeft: 5 }) as El;
+    const html = JSON.stringify(row);
+    expect(html).toContain('turn-mark-triangle');
+    expect(html).not.toContain('turn-mark-circle');
+  });
+
+  it('ターン数は小さく添える（残り3ターン以下で色が変わる）', () => {
+    const sizes = (turnsLeft: number) => {
+      const group = labels(header(undefined, turnsLeft));
+      const lines = kids(group.props.children).filter((k) => k.props.numberOfLines !== undefined);
+      return lines.map((k) => StyleSheet.flatten(k.props.style as never) as { fontSize?: number; color?: string });
+    };
+    expect(sizes(10)[0].fontSize).toBe(16);
+    expect(sizes(10)[1].fontSize).toBeLessThan(16);
+    expect(sizes(3)[1].color).toBe('#ffb020');
+    expect(sizes(4)[1].color).not.toBe('#ffb020');
+  });
+});

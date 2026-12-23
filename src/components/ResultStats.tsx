@@ -1,4 +1,4 @@
-// Each team's record over the match, under the representatives on the result card: kubbs felled, batons that
+// Each team's record over the match, on the result postcard like a postage stamp: kubbs felled, batons that
 // hit out of batons thrown (and the rate), and the best single throw. Icons carry the meaning and the numbers
 // are the record — the one place numbers are shown, after the match; the HUD during it keeps issue #309's
 // icons-only count. Not a score: nothing here decided the match.
@@ -12,7 +12,8 @@ import { Text } from './AppText';
 
 const TEAMS: readonly Team[] = [0, 1];
 const WOOD = '#d9b77a';
-const MUTED = 'rgba(255,255,255,0.72)';
+const MUTED = '#687887';
+const INK = '#26323d';
 
 export function ResultStats({
   stats,
@@ -25,6 +26,7 @@ export function ResultStats({
 }) {
   return (
     <View style={styles.panel} testID="result-stats">
+      <Text style={styles.caption}>試合記録</Text>
       <View style={styles.row}>
         <View style={styles.teamCell} />
         <Head icon={<FelledIcon />} label="倒したクッブ" />
@@ -82,8 +84,8 @@ function FelledIcon() {
 function TargetIcon() {
   return (
     <Svg width={16} height={16} viewBox="0 0 24 24">
-      <Circle cx={12} cy={12} r={9} fill="none" stroke="#fff" strokeWidth={2} />
-      <Circle cx={12} cy={12} r={4.5} fill="none" stroke="#fff" strokeWidth={2} />
+      <Circle cx={12} cy={12} r={9} fill="none" stroke="#26323d" strokeWidth={2} />
+      <Circle cx={12} cy={12} r={4.5} fill="none" stroke="#26323d" strokeWidth={2} />
       <Circle cx={12} cy={12} r={1.6} fill="#ffd54a" />
     </Svg>
   );
@@ -110,8 +112,12 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     flexBasis: 280,
     minWidth: 250,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    borderRadius: 12,
+    // A stamp on the postcard: cream paper, a dashed perforation edge.
+    backgroundColor: '#fffdf4',
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: '#b9a888',
     paddingHorizontal: 14,
     paddingVertical: 8,
     gap: 4,
@@ -123,6 +129,7 @@ const styles = StyleSheet.create({
   cell: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
   headLabel: { color: MUTED, fontSize: 12 },
   felled: { width: 16, height: 9, borderRadius: 2, backgroundColor: WOOD },
-  value: { flex: 1, color: '#fff', fontSize: 17, textAlign: 'center' },
+  caption: { color: MUTED, fontSize: 11, letterSpacing: 2 },
+  value: { flex: 1, color: INK, fontSize: 17, textAlign: 'center' },
   rate: { color: MUTED, fontSize: 13 },
 });

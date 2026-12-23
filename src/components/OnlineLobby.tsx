@@ -5,7 +5,8 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import { ActivityIndicator, StyleSheet, TextInput, View } from 'react-native';
 
-import { FONT_FAMILY, Text } from './AppText';
+import { Text } from './AppText';
+import { MONO_FONT } from './RoomCode';
 import {
   BackIcon,
   DIM_BUTTON,
@@ -223,9 +224,10 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     color: '#fff',
-    fontFamily: FONT_FAMILY,
-    fontSize: 24,
-    letterSpacing: 4,
+    fontFamily: MONO_FONT,
+    fontSize: 28,
+    letterSpacing: 6,
+    minHeight: 56,
     textAlign: 'center',
     borderRadius: 12,
     borderWidth: 1,

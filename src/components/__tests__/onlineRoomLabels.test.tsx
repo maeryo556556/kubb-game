@@ -9,6 +9,7 @@ import { OnlineRoom, READY_LABEL, SIDE_NAME, STATE_TEXT } from '../OnlineRoom';
 
 // Render through react-native-web, as the web build does, to read the words the room really shows.
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
+jest.mock('expo-clipboard', () => ({ setStringAsync: async () => true }));
 // The icons are drawn, not written: they hold no word to read, so they are drawn as nothing here.
 jest.mock('react-native-svg', () => {
   const none = () => null;
@@ -55,11 +56,18 @@ describe('the online room speaks Japanese only (issue #316)', () => {
     expect(words.replace('ABC234', '').replace(/A\s*B\s*C\s*2\s*3\s*4/, '')).not.toMatch(/[A-Za-z]{2,}/);
   });
 
-  it('the waiting room shows the code only: no share URL, nothing to copy or share (issue #345)', () => {
-    const words = render(waiting());
-    expect(words).toMatch(/A\s*B\s*C\s*2\s*3\s*4/);
+  it('the waiting room shows the code big with a copy button: no share URL, no share sheet (issue #345)', () => {
+    const html = renderToStaticMarkup(
+      <OnlineRoom room={waiting()} seat="host" seen={{ seen: null, at: T0 }} onLeave={() => {}} onClose={() => {}} />,
+    );
+    const words = wordsOf(html);
+    expect(words).toContain('部屋番号');
+    expect(words).toContain('ABC234');
+    expect(words).toContain('コピー');
+    expect(html).toContain('data-testid="room-code"');
+    expect(html).toContain('data-testid="room-code-copy"');
     expect(words).not.toMatch(/https?:|\?room=/);
-    expect(words).not.toMatch(/コピー|共有/);
+    expect(words).not.toMatch(/共有|QR/);
   });
 
   it('the waiting seats say whose is whose in Japanese', () => {

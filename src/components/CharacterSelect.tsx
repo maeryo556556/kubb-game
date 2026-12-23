@@ -8,7 +8,7 @@ import { CharacterIcon } from './CharacterIcon';
 import { CharacterName } from './CharacterName';
 import { FavoriteButtons } from './FavoriteButtons';
 import { characterPicture } from './characterPictures';
-import { StatRanking } from './StatRanking';
+import { StatList } from './StatRanking';
 import { CHARACTER_LIST, CHARACTERS, Character, CharacterId, SQUAD_SIZE, Squad, fillSquad } from '../game/characters';
 import { favoriteActions, readFavorite, saveFavorite } from '../game/favorite';
 import { dropSlot, moveMember, orderSlots, slotShift, toggleMember } from '../game/formation';
@@ -16,7 +16,9 @@ import { Team } from '../game/rules';
 import { CELL, faceGrid } from './faceGrid';
 import { THROW_KIND } from './ThrowKindBanner';
 import { NO_BROWSER_PAN } from './PullToThrow';
-import { StatsBars } from './StatsBars';
+import { StatTags } from './StatsBars';
+import { StatsRadar, radarCatch, strongestKeys } from './StatsRadar';
+import { RATING_NAME } from '../game/stats';
 import { ThrowerModel, ThrowerRig } from './ThrowerModel';
 import { bake } from './bake';
 import { capPixelRatio } from './pixelRatio';
@@ -42,10 +44,12 @@ const SLOT_NAME_SIDE = 3;
 /** Height of the ratings card, and the width of the model on its left, pixels (issue #172). */
 const PANEL_HEIGHT = 132;
 const MODEL_WIDTH = 92;
+/** Width of the model's column in the landscape ratings panel, pixels: beside the radar, not above it, so the chart keeps the panel's full height. */
+const MODEL_WIDTH_LANDSCAPE = 76;
 /** The gap between the card's items, and so between the faces and the ratings card under them. */
 const CARD_GAP = 8;
 /**
- * Height of everything on the screen but the faces (margins, title, the favorite and ranking buttons' row, slots,
+ * Height of everything on the screen but the faces (margins, title, the favorite and parameter-list buttons' row, slots,
  * ratings, buttons, gaps), measured on web.
  */
 const CHROME_HEIGHT = 448;
@@ -159,7 +163,7 @@ interface Props {
  */
 export function CharacterSelect({ team, teamName, teamColor, initial, onDone, onBack, doneLabel = 'メンバー確認へ' }: Props) {
   const [squad, setSquad] = useState<CharacterId[]>(() => (initial ? [...initial[team]] : []));
-  const [ranking, setRanking] = useState(false);
+  const [statList, setStatList] = useState(false);
   /** Shown in the ratings panel and turning its head in its icon: the character last tapped, or null for none. */
   const [shown, setShown] = useState<CharacterId | null>(null);
   const layout = layoutFor(useWindowDimensions());
@@ -197,13 +201,13 @@ export function CharacterSelect({ team, teamName, teamColor, initial, onDone, on
     <View style={[styles.tools, { width: layout.landscape ? layout.stageWidth : layout.width }]} testID="team-tools">
       <FavoriteButtons {...favoriteState} onSave={keepFavorite} onRecall={recallFavorite} />
       <Pressable
-        onPress={() => setRanking(true)}
-        style={styles.rankingButton}
+        onPress={() => setStatList(true)}
+        style={styles.statListButton}
         hitSlop={{ top: 11, bottom: 11, left: 6, right: 6 }}
         accessibilityRole="button"
       >
-        <Text style={styles.rankingButtonText} numberOfLines={1}>
-          性能ランキングを見る
+        <Text style={styles.statListButtonText} numberOfLines={1}>
+          能力値一覧を見る
         </Text>
       </Pressable>
     </View>
@@ -245,7 +249,7 @@ export function CharacterSelect({ team, teamName, teamColor, initial, onDone, on
           <Text style={styles.sub}>インカスト担当：精度最高のメンバー</Text>
         </View>
         {tools}
-        <StatRanking visible={ranking} onClose={() => setRanking(false)} />
+        <StatList visible={statList} onClose={() => setStatList(false)} picked={squad} color={color} />
         <View style={{ width: layout.stageWidth, alignItems: 'flex-start' }}>{slots}</View>
         <View style={{ width: layout.stageWidth, height: layout.stage, flexDirection: 'row', gap: CARD_GAP }}>
           <Models focus={shown} layout={layout} />
@@ -256,6 +260,7 @@ export function CharacterSelect({ team, teamName, teamColor, initial, onDone, on
               picked={!!shown && squad.includes(shown)}
               color={color}
               height={layout.panelHeight - 52}
+              width={layout.panelWidth}
               landscape
             />
             {buttons}
@@ -273,12 +278,12 @@ export function CharacterSelect({ team, teamName, teamColor, initial, onDone, on
       <Text style={styles.sub}>インカスト担当：精度最高のメンバー</Text>
       {/* A row of its own under the title, so no button ever lies over it, however narrow the screen (issue #342). */}
       {tools}
-      <StatRanking visible={ranking} onClose={() => setRanking(false)} />
+      <StatList visible={statList} onClose={() => setStatList(false)} picked={squad} color={color} />
       {slots}
       <View style={{ width: layout.width, height: layout.stage, gap: CARD_GAP }}>
         <Models focus={shown} layout={layout} />
         <Faces squad={squad} focus={shown} color={color} layout={layout} onTap={toggle} onFocus={setShown} />
-        <StatsPanel character={shown && CHARACTERS[shown]} picked={!!shown && squad.includes(shown)} color={color} height={layout.panelHeight} />
+        <StatsPanel character={shown && CHARACTERS[shown]} picked={!!shown && squad.includes(shown)} color={color} height={layout.panelHeight} width={layout.width} />
       </View>
       {buttons}
     </View>
@@ -424,7 +429,7 @@ function Models({ focus, layout }: { focus: CharacterId | null; layout: Layout }
           <Fitted
             key={focus}
             at={modelSpot(layout)}
-            fit={layout.landscape ? [(layout.panelWidth - 16) / zoom, 80 / zoom] : [(MODEL_WIDTH - 8) / zoom, (layout.panelHeight - 12) / zoom]}
+            fit={layout.landscape ? [(MODEL_WIDTH_LANDSCAPE - 8) / zoom, (layout.panelHeight - 64) / zoom] : [(MODEL_WIDTH - 8) / zoom, (layout.panelHeight - 12) / zoom]}
             active
             character={CHARACTERS[focus]}
           >
@@ -502,8 +507,10 @@ function canvasSpot(x: number, y: number, layout: Layout): [number, number] {
 
 /** Where the middle of the model on the ratings card's left is in the canvas. */
 function modelSpot(layout: Layout): [number, number] {
-  // Landscape: the model stands at the top of the right-hand panel, above the ratings.
-  if (layout.landscape) return canvasSpot(layout.width + CARD_GAP + layout.panelWidth / 2, 44, layout);
+  // Landscape: the model stands in a column at the left of the right-hand panel, beside the radar,
+  // so the chart is as tall as the panel instead of squeezed under the model.
+  if (layout.landscape)
+    return canvasSpot(layout.width + CARD_GAP + MODEL_WIDTH_LANDSCAPE / 2, (layout.panelHeight - 52) / 2, layout);
   return canvasSpot(MODEL_WIDTH / 2, layout.grid.height + CARD_GAP + layout.panelHeight / 2, layout);
 }
 
@@ -558,22 +565,53 @@ function Fitted({ character, at, fit: [fitX, fitY], active, children }: FittedPr
 }
 
 /**
- * The character last tapped, under the faces: their model on the left, drawn by Models under this card, and their
- * ratings packed on the right. With nobody tapped it is left blank at the same height, so the screen does not jump
- * when someone is (issues #163, #172).
+ * The character last tapped: their model on the left, drawn by Models under this card, their ratings as a
+ * radar in the middle, and their name, one-line catch, best rating and chips on the right. The radar takes
+ * the panel's full height (the model beside it, not above it, in landscape too), so it stays readable on a
+ * short screen; exact values are in the parameter list. With nobody tapped it is left blank at the same
+ * height, so the screen does not jump when someone is (issues #163, #172).
  */
-function StatsPanel({ character, picked, color, height, landscape }: { character: Character | null; picked: boolean; color: string; height: number; landscape?: boolean }) {
-  if (!character) return <View style={[styles.panel, landscape && styles.panelLandscape, { height }]} aria-hidden testID="stats-empty" />;
+function StatsPanel({
+  character,
+  picked,
+  color,
+  height,
+  width,
+  landscape,
+}: {
+  character: Character | null;
+  picked: boolean;
+  color: string;
+  height: number;
+  width: number;
+  landscape?: boolean;
+}) {
+  if (!character)
+    return <View style={[styles.panel, landscape && styles.panelLandscape, { height }]} aria-hidden testID="stats-empty" />;
+  const modelWidth = landscape ? MODEL_WIDTH_LANDSCAPE : MODEL_WIDTH;
+  // The chart is as tall as the panel allows, leaving the name column its 88 px; on the narrowest
+  // panel it gives up size before the name does, down to where its labels still read.
+  const radar = Math.max(76, Math.min(height - 8, width - modelWidth - 88 - 14));
+  const best = strongestKeys(character.stats)[0];
   return (
     <View style={[styles.panel, landscape && styles.panelLandscape, { height }]} testID="stats-panel">
       <View style={styles.panelRatings}>
-        <View style={styles.panelHeader}>
-          <Text style={styles.panelTitle} numberOfLines={1}>
-            {character.name}
+        <StatsRadar name={character.name} stats={character.stats} color={color} size={radar} />
+        <View style={styles.panelInfo}>
+          <View style={styles.panelHeader}>
+            <Text style={styles.panelTitle} numberOfLines={1}>
+              {character.name}
+            </Text>
+            {picked && <Text style={[styles.pickedTag, { backgroundColor: color }]}>選択中</Text>}
+          </View>
+          <Text style={styles.panelCatch} numberOfLines={1}>
+            {radarCatch(character.stats)}
           </Text>
-          {picked && <Text style={[styles.pickedTag, { backgroundColor: color }]}>選択中</Text>}
+          <Text style={styles.panelBest} numberOfLines={1}>
+            得意 {RATING_NAME[best]} {character.stats[best]}
+          </Text>
+          <StatTags stats={character.stats} />
         </View>
-        <StatsBars name={character.name} stats={character.stats} color={color} />
       </View>
     </View>
   );
@@ -594,8 +632,8 @@ const styles = StyleSheet.create({
   title: { color: '#fff', fontSize: 20 },
   sub: { color: '#fff', fontSize: 11, textAlign: 'center' },
   tools: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
-  rankingButton: { borderRadius: 999, borderWidth: 1, borderColor: 'rgba(255,255,255,0.4)', paddingHorizontal: 10, paddingVertical: 5 },
-  rankingButtonText: { color: '#fff', fontSize: 12 },
+  statListButton: { borderRadius: 999, borderWidth: 1, borderColor: 'rgba(255,255,255,0.4)', paddingHorizontal: 10, paddingVertical: 5 },
+  statListButtonText: { color: '#fff', fontSize: 12 },
   slots: { flexDirection: 'row', gap: SLOT_GAP },
   slot: {
     alignItems: 'center',
@@ -679,10 +717,13 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: 'rgba(255,255,255,0.06)',
   },
-  panelLandscape: { paddingLeft: 10, paddingTop: 88 },
-  panelRatings: { flex: 1, justifyContent: 'center', gap: 4 },
+  panelLandscape: { paddingLeft: MODEL_WIDTH_LANDSCAPE, paddingRight: 8 },
+  panelRatings: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  panelInfo: { flex: 1, minWidth: 0, justifyContent: 'center', gap: 3 },
+  panelCatch: { color: '#ffd54a', fontSize: 13 },
+  panelBest: { color: 'rgba(255,255,255,0.85)', fontSize: 11 },
   panelHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  panelTitle: { color: '#fff', fontSize: 14, flexShrink: 1 },
+  panelTitle: { color: '#fff', fontSize: 15, flexShrink: 1 },
   pickedTag: {
     color: '#fff',
     fontSize: 10,

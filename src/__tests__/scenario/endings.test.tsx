@@ -67,6 +67,8 @@ describe('試合終了に至る特殊ケース (シナリオ8)', () => {
     expect(kingCue).toBe(true);
     expect(d.match.rules.winner).toEqual({ team: 0, by: 'king' });
     expect(d.has('あなたの勝ち！')).toBe(true);
+    expect(d.has('result-stamp')).toBe(true);
+    expect(d.has('勝利')).toBe(true);
     expect(d.text).toContain(`キングを倒した（ターン ${d.match.rules.turnNumber}）`);
     // The match record is on the result card, beside the representatives.
     expect(d.has('result-stats')).toBe(true);
@@ -80,6 +82,7 @@ describe('試合終了に至る特殊ケース (シナリオ8)', () => {
     await playWith((m) => aimAtKubb(m, 'king'));
     expect(d.match.rules.winner).toEqual({ team: 1, by: 'foul' });
     expect(d.has('CPUの勝ち！')).toBe(true);
+    expect(d.has('敗北')).toBe(true);
     expect(d.text).toContain('あなたがクッブを残したままキングを倒したため反則負け');
   }, 180_000);
 
@@ -88,6 +91,7 @@ describe('試合終了に至る特殊ケース (シナリオ8)', () => {
     expect(d.match.rules.winner).toEqual({ team: null, by: 'limit' });
     expect(d.match.rules.turnNumber).toBe(TURN_LIMIT * 2);
     expect(d.has('引き分け！')).toBe(true);
+    expect(d.has('引分')).toBe(true);
     expect(d.text).toContain('ターン制限・残りクッブ同数');
     // Nobody felled anything: the record is all misses, 2-4-6 counted out over ten turns each.
     expect(d.has('result-stats')).toBe(true);

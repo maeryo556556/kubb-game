@@ -9,6 +9,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { Text } from './AppText';
 import { CharacterIcon } from './CharacterIcon';
 import { CharacterSelect } from './CharacterSelect';
+import { RoomCodeDisplay } from './RoomCode';
 import {
   AwayIcon,
   CheckIcon,
@@ -165,13 +166,7 @@ function useNow(): number {
 function Waiting({ room, seat }: { room: Room; seat: Seat }) {
   return (
     <View style={parts.section}>
-      <View style={styles.codeRow} accessibilityLabel={`部屋番号 ${room.code}`}>
-        {[...room.code].map((c, i) => (
-          <Text key={i} style={styles.codeChar}>
-            {c}
-          </Text>
-        ))}
-      </View>
+      <RoomCodeDisplay code={room.code} />
       <View style={styles.seats}>
         <SeatIcon color={SEAT_COLOR.host} filled you={seat === 'host'} />
         <Text style={styles.vs}>対</Text>
@@ -201,9 +196,7 @@ function TeamSelect({ room, seat, away, busy, onEdit, onReady }: TeamSelectProps
   const playing = room.status === 'playing';
   return (
     <View style={parts.section}>
-      <Text style={styles.code} accessibilityLabel={`部屋番号 ${room.code}`}>
-        {room.code}
-      </Text>
+      <RoomCodeDisplay code={room.code} compact />
       <Side room={room} seat={otherSeat(seat)} you={false} away={away} />
       <Side room={room} seat={seat} you away={false} />
       {playing ? (
@@ -281,19 +274,6 @@ function StateIcon({ state, color }: { state: SideState; color: string }) {
 }
 
 const styles = StyleSheet.create({
-  codeRow: { flexDirection: 'row', gap: 6 },
-  codeChar: {
-    color: '#1d2a33',
-    backgroundColor: '#fff',
-    fontSize: 28,
-    width: 36,
-    height: 46,
-    lineHeight: 46,
-    textAlign: 'center',
-    borderRadius: 8,
-    overflow: 'hidden',
-  },
-  code: { color: 'rgba(255,255,255,0.6)', fontSize: 13, letterSpacing: 3 },
   seats: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   vs: { color: 'rgba(255,255,255,0.7)', fontSize: 16 },
   side: { alignSelf: 'stretch', borderRadius: 12, borderWidth: 2, padding: 8, gap: 8, backgroundColor: 'rgba(255,255,255,0.05)' },
