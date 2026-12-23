@@ -24,10 +24,26 @@ function tagColors(tag: StatTag) {
   return tag.kind === 'range' ? RANGE_TAG[tag.range] : GROUND_TAG[tag.ground ?? 'none'];
 }
 
+/** Their range and their favorite ground as colored chips, under the bars and beside the radar alike. */
+export function StatTags({ stats }: { stats: Stats }) {
+  return (
+    <View style={styles.tags}>
+      {statTags(stats).map((tag) => {
+        const { bg, fg } = tagColors(tag);
+        return (
+          <Text key={tag.kind} style={[styles.tag, { backgroundColor: bg, color: fg }]} numberOfLines={1}>
+            {tag.label}
+          </Text>
+        );
+      })}
+    </View>
+  );
+}
+
 /**
  * A character's six ratings, each as one unbroken bar filled to its value and ticked at every point, with no numbers
- * (issue #163); then their range and their favorite ground as colored chips. The same on the team select and in a
- * match (issue #225).
+ * (issue #163); then their range and their favorite ground as colored chips. In a match (issue #225); the team
+ * select shows the same ratings as a radar instead, and the exact values live in the parameter list.
  */
 export function StatsBars({ name, stats, color }: { name: string; stats: Stats; color: string }) {
   return (
@@ -43,16 +59,7 @@ export function StatsBars({ name, stats, color }: { name: string; stats: Stats; 
           </View>
         </View>
       ))}
-      <View style={styles.tags}>
-        {statTags(stats).map((tag) => {
-          const { bg, fg } = tagColors(tag);
-          return (
-            <Text key={tag.kind} style={[styles.tag, { backgroundColor: bg, color: fg }]} numberOfLines={1}>
-              {tag.label}
-            </Text>
-          );
-        })}
-      </View>
+      <StatTags stats={stats} />
     </View>
   );
 }
@@ -64,7 +71,7 @@ const styles = StyleSheet.create({
   bar: { flex: 1, height: 8, borderRadius: 2, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.15)' },
   fill: { position: 'absolute', top: 0, bottom: 0, left: 0 },
   tick: { position: 'absolute', top: 0, bottom: 0, width: 1, marginLeft: -0.5, backgroundColor: 'rgba(20,20,20,0.45)' },
-  tags: { flexDirection: 'row', gap: 4, marginTop: 2 },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 2 },
   tag: {
     color: '#fff',
     fontSize: 10,

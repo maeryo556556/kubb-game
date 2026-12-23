@@ -44,7 +44,7 @@ export function OnlineResult({ room, seat, peer, onLeave }: Props) {
         ) : theirs ? (
           <RematchIcon size={18} />
         ) : (
-          <ActivityIndicator color="#fff" size="small" />
+          <ActivityIndicator color="#687887" size="small" />
         )}
         <Text style={styles.small}>{gone ? '相手は退出しました' : peer === 'away' ? '相手の接続待ち' : theirs ? '相手：再戦OK' : '相手：考え中'}</Text>
       </View>
@@ -69,5 +69,5 @@ export function OnlineResult({ room, seat, peer, onLeave }: Props) {
 
 const styles = StyleSheet.create({
   peer: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  small: { color: '#fff', fontSize: 12 },
+  small: { color: '#4a5a68', fontSize: 12 },
 });

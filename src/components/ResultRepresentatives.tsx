@@ -1,4 +1,4 @@
-// The two teams' representatives on the result card (issue #371): the winner big and celebrating, the
+// The two teams' representatives on the result postcard (issue #371): the winner big and celebrating, the
 // loser smaller and crestfallen, each with the motion set for that character in resultMotion.ts. A draw
 // shows both the same size, neither celebrating. The pictures are the menu icons; the motion is plain
 // Animated, driven by the same parameters a 3D rig would take.
@@ -109,5 +109,5 @@ const styles = StyleSheet.create({
   side: { alignItems: 'center', gap: 2 },
   stage: { alignItems: 'center', justifyContent: 'flex-end' },
   name: { fontSize: 15, fontWeight: '700' },
-  motion: { color: 'rgba(255,255,255,0.75)', fontSize: 12 },
+  motion: { color: '#687887', fontSize: 12 },
 });

@@ -6,18 +6,37 @@ import { MatchState, Team, countIn } from '../game/rules';
 import { THROW_KIND } from './ThrowKindBanner';
 
 const WOOD = '#d9b77a';
+const WOOD_DARK = '#a97e46';
 
 // The icons take plain numbers and are memoised, so the HUD re-rendering as a throw settles redraws only the ones
 // that change (issue #142). The icons are the count: no number beside them (issue #309); a screen reader reads it
 // from the row's label.
 
-/** One rod per baton of the turn; the ones already thrown are faded. */
-export const BatonIcons = memo(function BatonIcons({ left, total }: { left: number; total: number }) {
+/**
+ * One kastpinne per baton of the turn, big enough to count at a glance: a wooden rod with a band in
+ * the throwing team's colour near its tip. The ones already thrown are shorter, grey and faded, so
+ * what is left reads by shape and brightness, not colour alone.
+ */
+export const BatonIcons = memo(function BatonIcons({
+  left,
+  total,
+  color = WOOD_DARK,
+}: {
+  left: number;
+  total: number;
+  /** The throwing team's colour, for the band on each baton still to throw. */
+  color?: string;
+}) {
   return (
-    <View style={styles.row} accessible accessibilityLabel={`カストピンナ 残り${left}本`}>
-      {Array.from({ length: total }, (_, i) => (
-        <View key={i} style={[styles.baton, i >= left && styles.spent]} />
-      ))}
+    <View style={[styles.row, styles.batonRow]} accessible accessibilityLabel={`カストピンナ 残り${left}本`}>
+      {Array.from({ length: total }, (_, i) => {
+        const spent = i >= left;
+        return (
+          <View key={i} testID={spent ? 'baton-spent' : 'baton-left'} style={[styles.baton, spent && styles.spent]}>
+            <View style={[styles.batonBand, { backgroundColor: spent ? '#8a8a8a' : color }]} />
+          </View>
+        );
+      })}
     </View>
   );
 });
@@ -25,7 +44,7 @@ export const BatonIcons = memo(function BatonIcons({ left, total }: { left: numb
 /** One block per kubb still to be thrown in. */
 export const InkastIcons = memo(function InkastIcons({ count, color }: { count: number; color: string }) {
   return (
-    <View style={styles.row} accessible accessibilityLabel={`インカスト 残り${count}個`}>
+    <View style={[styles.row, styles.batonRow]} accessible accessibilityLabel={`インカスト 残り${count}個`}>
       {Array.from({ length: count }, (_, i) => (
         <View key={i} style={[styles.kubb, { backgroundColor: color }]} />
       ))}
@@ -132,9 +151,19 @@ export const AdvantageBar = memo(function AdvantageBar({
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 18 },
-  baton: { width: 5, height: 18, borderRadius: 2.5, backgroundColor: WOOD },
+  batonRow: { gap: 5, minHeight: 24, paddingLeft: 14 },
+  baton: {
+    width: 8,
+    height: 24,
+    borderRadius: 4,
+    backgroundColor: WOOD,
+    borderWidth: 1,
+    borderColor: WOOD_DARK,
+    overflow: 'hidden',
+  },
+  batonBand: { height: 5, marginTop: 3 },
   kubb: { width: 9, height: 15, borderRadius: 2 },
-  spent: { opacity: 0.25 },
+  spent: { opacity: 0.3, height: 16, backgroundColor: '#9a9a9a', borderColor: '#777' },
   // Felled kubbs lie faded, but still plain to see on the HUD's dark panel.
   felled: { opacity: 0.4 },
   // A half's kubbs, by kind: each group stands on the row's foot, the base ones on their line, a gap between groups.
