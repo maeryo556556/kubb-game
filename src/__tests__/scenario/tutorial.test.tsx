@@ -27,6 +27,11 @@ const step = () => Number(/(\d) \/ 5/.exec(d.text)?.[1] ?? 0) - 1;
 
 /** Throws until the lesson on screen is cleared; returns how many throws it took. */
 async function clearLesson(): Promise<number> {
+  // The opening close-ups: tap through them, as a player in a hurry does, then play.
+  if (d.has('タップでスキップ')) {
+    await d.press('タップでスキップ');
+    await d.frames(600);
+  }
   for (let throws = 0; throws < 40; ) {
     if (cleared()) return throws;
     const m = d.match;
@@ -47,6 +52,9 @@ describe('チュートリアル (シナリオ4)', () => {
   it('開始→各レッスン→ルール習得→おわりでタイトルへ', async () => {
     await d.press('遊び方');
     expect(d.text).toContain(`1 / ${LESSONS.length}`);
+    // The lesson opens on a close-up of the baton, named with its role, before any throw.
+    expect(d.text).toContain('カストピンナ');
+    expect(d.text).toContain('投げる棒');
     // The title menu is gone; the practice has its own panel, with やめる at every step.
     expect(d.has('ランダム対戦')).toBe(false);
     expect(d.has('やめる')).toBe(true);
@@ -78,5 +86,20 @@ describe('チュートリアル (シナリオ4)', () => {
     await d.press('遊び方');
     await d.press('やめる');
     expect(d.has('ランダム対戦')).toBe(true);
+  });
+
+  it('近接ショットは自動で進み、終われば投げられる。もう一度見るで再生する', async () => {
+    await d.press('遊び方');
+    expect(d.text).toContain('投げる棒');
+    // Left alone, the close-ups run themselves out and the goal comes back.
+    await d.frames(6000);
+    expect(d.text).not.toContain('タップでスキップ');
+    expect(d.has(`目標：${LESSONS[0].goal}`)).toBe(true);
+    // 👁 shows them again from the start.
+    await d.press('もう一度見る');
+    expect(d.text).toContain('投げる棒');
+    await d.press('タップでスキップ');
+    await d.frames(600);
+    expect(d.text).not.toContain('タップでスキップ');
   });
 });
