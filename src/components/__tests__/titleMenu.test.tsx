@@ -19,6 +19,8 @@ describe('タイトルメニュー (issue #333)', () => {
     const html = renderToStaticMarkup(<TitleMenu onResume={null} onQuick={noop} onCpu={noop} onOnline={noop} />);
     const all = labels(html);
     expect(all.filter((_, i) => i % 2 === 0)).toEqual(['ランダム対戦', 'CPU対戦', 'フレンド対戦']);
+    // Each card's band carries one short line under the mode's name, no explanation to read.
+    expect(all.filter((_, i) => i % 2 === 1)).toEqual(['すぐ遊ぶ', '選んで遊ぶ', '部屋番号で']);
     expect(html).not.toContain('2人対戦');
     expect(html).not.toContain('端末を交互');
   });
