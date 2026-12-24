@@ -5,7 +5,7 @@ import { BATONS_PER_TURN, INITIAL_AIM, PLAYER_BASELINE_Z, PLAYER_SPREAD } from '
 import { planThrow } from '../cpu';
 import { Match } from '../Match';
 import { countIn } from '../rules';
-import { INTRO_MOVE_MS, LESSONS, Lesson, anchorPoint, introAt, introDuration, lessonSpread, practiceMatch, progress } from '../tutorial';
+import { INTRO_MOVE_MS, LESSONS, Lesson, anchorPoint, introAt, introDuration, lessonSpread, practiceMatch, progress, throwSpreads } from '../tutorial';
 import { runToRest, seeded } from './headless';
 
 const lesson = (title: string): Lesson => {
@@ -69,6 +69,18 @@ describe('the first lessons are easy (issue #241)', () => {
       power: PLAYER_SPREAD.power * 0.3,
       pitch: PLAYER_SPREAD.pitch * 0.3,
     });
+  });
+
+  test('a lesson previews at the full spread but throws with its own share; a match does both alike', () => {
+    const inLesson = throwSpreads(LESSONS[0], PLAYER_SPREAD);
+    // The band drawn while aiming is the wide one a match shows...
+    expect(inLesson.preview).toEqual(PLAYER_SPREAD);
+    // ...while the baton itself strays by only the lesson's share.
+    expect(inLesson.scatter).toEqual(lessonSpread(LESSONS[0], PLAYER_SPREAD));
+    expect(inLesson.scatter.yaw).toBeLessThan(inLesson.preview.yaw);
+    const inMatch = throwSpreads(null, PLAYER_SPREAD);
+    expect(inMatch.preview).toEqual(PLAYER_SPREAD);
+    expect(inMatch.scatter).toEqual(PLAYER_SPREAD);
   });
 
   // A throw aimed at a kubb, scattered with the lesson's spread, fells one at the first try nearly every time.
