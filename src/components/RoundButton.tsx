@@ -11,9 +11,16 @@ const SIZE = 40;
 export type RoundIcon = 'help' | 'menu' | 'settings';
 
 const LABEL: Record<RoundIcon, string> = { help: '遊び方', menu: 'メニュー', settings: '設定' };
-// Same translucent dark panel as the HUD, so the corner buttons sit on the // same layer as the information instead of floating above it. Help keeps // its accent colour because it is the way into the rules. const COLOR: Record<RoundIcon, string> = {   help: 'rgba(31,111,235,0.85)',   menu: 'rgba(16,22,30,0.72)',   settings: 'rgba(16,22,30,0.72)', };
+// The same translucent dark panel as the selection cards (stage, character, setup), with no ring or
+// shadow, so the corner buttons sit on the same layer as the cards instead of floating above them.
+// Help keeps its accent colour because it is the way into the rules.
+const COLOR: Record<RoundIcon, string> = {
+  help: 'rgba(31,111,235,0.85)',
+  menu: 'rgba(20,20,20,0.85)',
+  settings: 'rgba(20,20,20,0.85)',
+};
 
-const COLOR: Record<RoundIcon, string> = { help: 'rgba(31,111,235,0.85)', menu: 'rgba(16,22,30,0.72)', settings: 'rgba(16,22,30,0.72)' };interface Props {
+interface Props {
   icon: RoundIcon;
   onPress: () => void;
 }
@@ -56,10 +63,8 @@ const styles = StyleSheet.create({
     width: SIZE,
     height: SIZE,
     borderRadius: SIZE / 2,
-    // Opaque, ringed and lifted so it stays legible over the sky, the scenery and the dimmed menu.
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.35)',
-    boxShadow: '0 2px 6px rgba(0,0,0,0.45)',
+    // No ring and no shadow: the flat panel matches the cards' layer (see COLOR above). The dark
+    // 0.85 background alone keeps the white glyph legible over the sky and the scenery.
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -68,7 +73,7 @@ const styles = StyleSheet.create({
   pillText: { color: '#fff', fontSize: 15 },
   mark: { color: '#fff', fontSize: 22 },
   // The ⚙ glyph sits small in its em box, so it is set larger to fill the button like the ☰ and the ？ (issue #141).
-  // Its ink also sits 2px below the line box's middle, so it is drawn 2px higher to centre it in the ring (issue #155).
+  // Its ink also sits 2px below the line box's middle, so it is drawn 2px higher to centre it in the button (issue #155).
   gear: { color: '#fff', fontSize: 28, lineHeight: 32, transform: [{ translateY: -2 }] },
   bars: { gap: 4 },
   bar: { width: 20, height: 3, borderRadius: 1.5, backgroundColor: '#fff' },

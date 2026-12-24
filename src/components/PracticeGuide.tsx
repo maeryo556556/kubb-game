@@ -20,9 +20,10 @@ interface Props {
   /** Children under the goal: the kubbs left to throw in, during an inkast. */
   children?: ReactNode;
   onRetry: () => void;
-  /** The close-up being shown as the lesson opens, or null while it is played. A tap anywhere skips it. */
+  /** The close-up being shown as the lesson opens, or null while it is played. It waits for a tap. */
   intro?: IntroShot | null;
-  onSkipIntro?: () => void;
+  /** A tap on the close-up: on to the next explanation, or into the lesson after the last. */
+  onAdvanceIntro?: () => void;
   /** Shows the close-ups again (the lesson starts over with them): the way back to a name missed. */
   onReplay?: () => void;
   /** Goes on to the next lesson; on the last one it closes the practice. */
@@ -39,7 +40,7 @@ interface Props {
  * one is celebrated and goes on, at once on a tap. Only the last lesson waits, with the way out. やめる is there at
  * every step.
  */
-export function PracticeGuide({ lesson, step, total, next, progress, children, onRetry, intro, onSkipIntro, onReplay, onNext, onClose, panelAt }: Props) {
+export function PracticeGuide({ lesson, step, total, next, progress, children, onRetry, intro, onAdvanceIntro, onReplay, onNext, onClose, panelAt }: Props) {
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
       <View style={panelAt} pointerEvents="box-none">
@@ -74,7 +75,7 @@ export function PracticeGuide({ lesson, step, total, next, progress, children, o
       </View>
 
       {intro && (
-        <Pressable style={styles.introLayer} onPress={onSkipIntro} aria-label="タップでスキップ">
+        <Pressable style={styles.introLayer} onPress={onAdvanceIntro} aria-label="タップで次へ">
           <View style={styles.introCard} pointerEvents="none">
             <Text style={styles.introName}>
               {intro.warn ? '✕ ' : ''}
@@ -82,7 +83,7 @@ export function PracticeGuide({ lesson, step, total, next, progress, children, o
             </Text>
             <Text style={[styles.introRole, intro.warn && styles.introWarn]}>{intro.role}</Text>
           </View>
-          <Text style={styles.hint}>タップでスキップ ▶</Text>
+          <Text style={styles.hint}>タップで次へ ▶</Text>
         </Pressable>
       )}
 
