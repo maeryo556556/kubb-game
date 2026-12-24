@@ -22,6 +22,8 @@ export const mockUi: {
     world: Match['world'];
     view: () => SceneView;
     onSettled: () => void;
+    /** Who the scene was last handed to draw throwing, by character id. */
+    throwerId: string | null;
   } | null;
   pull: { onRelease: (aim: PullAim) => void; onGrip: (held: boolean) => void; grab: (x: number, y: number) => StandDrag | null } | null;
   pitch: { pitch: number; onChange: (pitch: number) => void } | null;
@@ -117,11 +119,12 @@ jest.mock('../../components/KubbScene', () => ({
     world: Match['world'];
     view: () => SceneView;
     onSettled: () => void;
+    thrower: { id: string } | null;
     throwerOnScreen: { current: unknown };
     groundAt: { current: unknown };
   }) => {
     const { mockUi: ui } = jest.requireActual<typeof import('./appDriver')>('./appDriver');
-    ui.scene = { world: props.world, view: props.view, onSettled: props.onSettled };
+    ui.scene = { world: props.world, view: props.view, onSettled: props.onSettled, throwerId: props.thrower?.id ?? null };
     // The thrower fills a 100 px box at the left, a centimetre a pixel; the court is wherever `ground` says.
     props.throwerOnScreen.current = { left: 0, right: 100, top: 0, bottom: 100, metresPerPixel: 0.01 };
     props.groundAt.current = () => ui.ground;
@@ -275,6 +278,11 @@ export class AppDriver {
     const found = mockUi.matches.find((m) => m.world === world);
     if (!found) throw new Error('no match on screen');
     return found;
+  }
+
+  /** Who the scene draws throwing, by character id. */
+  get throwerId(): string | null {
+    return mockUi.scene?.throwerId ?? null;
   }
 
   /**

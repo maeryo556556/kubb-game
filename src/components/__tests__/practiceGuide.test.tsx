@@ -60,7 +60,7 @@ describe('PracticeGuide opening close-up (A′)', () => {
           progress={{ kind: 'playing' }}
           onRetry={() => {}}
           intro={shot}
-          onSkipIntro={() => {}}
+          onAdvanceIntro={() => {}}
           onReplay={() => {}}
           onNext={() => {}}
           onClose={() => {}}
@@ -74,6 +74,6 @@ describe('PracticeGuide opening close-up (A′)', () => {
     expect(text).not.toContain(LESSONS[0].goal);
     expect(text).toContain(shot.name);
     expect(text).toContain(shot.role);
-    expect(text).toContain('タップでスキップ');
+    expect(text).toContain('タップで次へ');
   });
 });

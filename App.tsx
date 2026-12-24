@@ -73,7 +73,7 @@ import { Spot, Team, newMatch, other, turnsLeft } from './src/game/rules';
 import { chooseWatchers } from './src/game/spectators';
 import { DEFAULT_STAGE, GROUNDS, STAGES, StageId, randomStage } from './src/game/stages';
 import { quickPlaySquads } from './src/game/quickPlay';
-import { INTRO_MOVE_MS, LESSONS, NEXT_MS, RETRY_MS, anchorPoint, progress as judge, lessonSpread, practiceMatch } from './src/game/tutorial';
+import { INTRO_MOVE_MS, LESSONS, NEXT_MS, RETRY_MS, anchorPoint, progress as judge, practiceMatch, throwSpreads } from './src/game/tutorial';
 import { kingCue, turnStart } from './src/game/turnStart';
 import { OnlineGame } from './src/online/OnlineGame';
 import { openingOf, squadsOf } from './src/online/play';
@@ -121,7 +121,10 @@ interface Labels {
   /** Each team's half. */
   half: Record<Team, string>;
 }
-/** Who throws in the guided practice, for looks only: the practice match plays everyone with the standard ratings. */
+/**
+ * The guided practice's onlookers, for looks only: the practice match plays everyone with the standard ratings, and
+ * whoever throws is always パパ (see `thrower` below), so the character never changes between throws or lessons.
+ */
 const PRACTICE_SQUAD: Squad = CHARACTER_IDS.slice(0, SQUAD_SIZE);
 const PRACTICE_TEAMS: Record<Team, Squad> = { 0: PRACTICE_SQUAD, 1: PRACTICE_SQUAD };
 
@@ -385,20 +388,18 @@ function Game() {
   const placing = phase === 'placing' ? { at: placement?.at ?? null } : null;
   // What the side to throw must fell next glows red (issue #199); worked out once per change, not every frame.
   const targets = match.targets;
-  // A lesson throws with its own share of the spread (issue #241); a match with the full one.
-  const spreadFor = useCallback(
-    (aim: Aim) => {
-      const spread = match.throwSpread(aim, PLAYER_SPREAD);
-      return lesson ? lessonSpread(lesson, spread) : spread;
-    },
+  // A lesson throws with its own share of the spread (issue #241), so aiming there is precise, but
+  // its preview band stays at the full spread a match draws; a match previews and throws alike.
+  const spreadsFor = useCallback(
+    (aim: Aim) => throwSpreads(lesson || null, match.throwSpread(aim, PLAYER_SPREAD)),
     [match, lesson],
   );
   /** The close-up on screen now, for the scene's camera; null while playing or on the way back. */
   const introShot =
     intro && intro.shot >= 0 && lesson && practice?.step === intro.step ? (lesson.shots[intro.shot] ?? null) : null;
-  const live = useRef({ setup, canThrow, cpuPreview, standing, inkast, paused, placing, targets, spreadFor, match, introShot });
+  const live = useRef({ setup, canThrow, cpuPreview, standing, inkast, paused, placing, targets, spreadsFor, match, introShot });
   useLayoutEffect(() => {
-    live.current = { setup, canThrow, cpuPreview, standing, inkast, paused, placing, targets, spreadFor, match, introShot };
+    live.current = { setup, canThrow, cpuPreview, standing, inkast, paused, placing, targets, spreadsFor, match, introShot };
   });
   // Nothing is previewed until a pull starts; the arc appears once a pull chooses a power and
   // direction, and the camera narrows onto it. The arc is what the player aims for: batons stray
@@ -407,7 +408,7 @@ function Game() {
   // shown the same way: a baton's meant arc with its band and area, an inkast kubb's exact arc. Whether a
   // baton slips from the hand (issue #195) is only decided as it is let go, so no preview shows it.
   const view = useCallback((): SceneView => {
-    const { match, setup, canThrow, cpuPreview, standing, inkast, paused, placing, targets, spreadFor, introShot } = live.current;
+    const { match, setup, canThrow, cpuPreview, standing, inkast, paused, placing, targets, spreadsFor, introShot } = live.current;
     const { slipped } = match;
     const at = introShot ? anchorPoint(match.world, introShot.at) : null;
     const still = {
@@ -424,7 +425,7 @@ function Game() {
     const held = gripping.current;
     if (pull.current === null) return { ...still, preview: null, gripping: held, dragging: standing };
     const aim = { ...setup, ...pull.current };
-    const spread = inkast ? null : spreadFor(aim);
+    const spread = inkast ? null : spreadsFor(aim).preview;
     return { ...still, preview: { aim, spread }, gripping: held, zoom: true };
   }, []);
 
@@ -470,7 +471,7 @@ function Game() {
   };
   const throwWith = (aim: PullAim) => {
     const meant = { ...setup, ...aim };
-    const thrown = inkast ? meant : scatter(meant, spreadFor(meant));
+    const thrown = inkast ? meant : scatter(meant, spreadsFor(meant).scatter);
     releaseBuzz(inkast);
     // One baton thrown — in a match or the practice — and the pull guide has done its work for good.
     if (!inkast && !getSettings().throwGuideDone) setSettings({ ...getSettings(), throwGuideDone: true });
@@ -518,8 +519,13 @@ function Game() {
     setPractice({ match: on, step });
     setIntro(showIntro && LESSONS[step].shots.length > 0 ? { step, shot: 0 } : null);
   };
-  /** A tap during the close-ups: straight to the way back, never a throw. */
-  const skipIntro = () => setIntro((cur) => (cur && cur.shot >= 0 ? { ...cur, shot: -1 } : cur));
+  /** A tap during the close-ups: on to the next explanation, or back to the throwing place after the last. */
+  const advanceIntro = () =>
+    setIntro((cur) => {
+      if (!cur || cur.shot < 0) return cur;
+      const shots = LESSONS[cur.step]?.shots ?? [];
+      return cur.shot + 1 < shots.length ? { ...cur, shot: cur.shot + 1 } : { ...cur, shot: -1 };
+    });
   const nextLesson = () => {
     if (practice && practice.step + 1 < LESSONS.length) practise(practice.step + 1);
     else setPractice(null);
@@ -542,24 +548,19 @@ function Game() {
     return () => clearTimeout(timer);
   }, [outcome, lastLesson, practice?.step]);
 
-  // The close-ups run themselves: go to the thing, stay while its name is read, on to the next, and
-  // back to the throwing place, where the hand takes over. The name lands with a light knock and buzz.
+  // The close-ups wait for a tap: each explanation stays until it is read and tapped on, so none is
+  // missed. Only the way back to the throwing place runs itself, where the hand takes over. The name
+  // lands with a light knock and buzz.
   useEffect(() => {
     if (!intro) return;
     if (intro.shot >= 0) {
       playEffect('tap', 0.5);
       buzz({ kind: 'impact', style: 'light' });
+      return;
     }
-    const shots = LESSONS[intro.step]?.shots ?? [];
-    const wait =
-      intro.shot < 0 ? INTRO_MOVE_MS : INTRO_MOVE_MS + (shots[intro.shot]?.holdMs ?? 0);
     const timer = setTimeout(() => {
-      setIntro((cur) => {
-        if (!cur || cur.step !== intro.step || cur.shot !== intro.shot) return cur;
-        if (cur.shot < 0) return null;
-        return cur.shot + 1 < shots.length ? { ...cur, shot: cur.shot + 1 } : { ...cur, shot: -1 };
-      });
-    }, wait);
+      setIntro((cur) => (cur && cur.step === intro.step && cur.shot < 0 ? null : cur));
+    }, INTRO_MOVE_MS);
     return () => clearTimeout(timer);
   }, [intro]);
 
@@ -728,7 +729,8 @@ useEffect(() => {
   if (king && !kingSeen.current) playEffect('applause');
   kingSeen.current = king;
 }, [king]);
-  const thrower = teams && CHARACTERS[teams[turn][match.thrower]];
+  // In the practice the thrower is always パパ, however often the lesson is retried; a match rotates as picked.
+  const thrower = teams && (practice ? CHARACTERS.papa : CHARACTERS[teams[turn][match.thrower]]);
   /** The ratings card over the match (issue #225), opened from the thrower in the HUD. */
   const [card, setCard] = useState<RatingsCard>('closed');
   const throwerAt: MemberRef = { team: turn, member: match.thrower };
@@ -875,7 +877,7 @@ useEffect(() => {
           progress={progress}
           onRetry={() => practise(practice.step, false)}
           intro={introShot}
-          onSkipIntro={skipIntro}
+          onAdvanceIntro={advanceIntro}
           onReplay={() => practise(practice.step)}
           onNext={nextLesson}
           onClose={() => { setPractice(null); setIntro(null); }}
