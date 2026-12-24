@@ -261,3 +261,16 @@ export function lessonSpread(lesson: Lesson, spread: ThrowSpread): ThrowSpread {
   const k = lesson.spread;
   return { ...spread, yaw: spread.yaw * k, power: spread.power * k, pitch: spread.pitch * k };
 }
+
+/**
+ * The two spreads a throw is shown and thrown with. In a lesson the baton itself strays by only the
+ * lesson's share, so aiming is precise, but the preview band stays at the full spread: the arc the
+ * player learns to read is the one a match draws, wider than where the baton actually goes. Outside
+ * a lesson both are the full spread, as before.
+ */
+export function throwSpreads(
+  lesson: Lesson | null,
+  spread: ThrowSpread,
+): { preview: ThrowSpread; scatter: ThrowSpread } {
+  return { preview: spread, scatter: lesson ? lessonSpread(lesson, spread) : spread };
+}
