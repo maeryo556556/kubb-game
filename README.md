@@ -61,23 +61,23 @@ Web 版は試遊用のデモです。描画性能や操作感はネイティブ�
 - **小石**：試合ごとにコート上へ0〜2個の小石がランダムに置かれます。小石は地面に固定されていて、カストピンナやクッブが当たると跳ね方が変わります。
 - **CPU対戦**：あなたが先手、CPU が後手です。CPU も人と同じ物理とルールで、インカストとカストピンナの投擲を自動で行います。
 - **練習チュートリアル**：試合前に画面右上の「？」から「ルールを学ぶ」を開けます。実際の物理と操作で、カストピンナを投げる → クッブを倒す → インカスト → フィールドクッブから倒す → キングを倒して勝つ、の順に練習します。
-- **BGM・効果音**：メニュー用と試合用の BGM、カストピンナの風切り音や木の当たる音、拍手、勝敗のジングルなどがあります。メニュー BGM は OpenTracks、ステージ別 BGM は PeriTune のフリー音源をループ再生しています（[クレジット](#クレジット)）。効果音と勝敗のジングルはすべてコードで合成しています。タイトル画面や試合中の歯車ボタン（⚙）から開く「設定」で BGM・効果音の音量とミュートを設定できます。アプリがバックグラウンドにあるとき（Web ではタブが非表示のとき）は音が止まります。
+- **BGM・効果音**：メニュー用と試合用の BGM、カストピンナの風切り音や木の当たる音、拍手、勝敗のジングルなどがあります。メニュー BGM とステージ別 BGM は PeriTune のフリー音源をループ再生しています（[クレジット](#クレジット)）。効果音と勝敗のジングルはすべてコードで合成しています。タイトル画面や試合中の歯車ボタン（⚙）から開く「設定」で BGM・効果音の音量とミュートを設定できます。アプリがバックグラウンドにあるとき（Web ではタブが非表示のとき）は音が止まります。
 - **観戦する相手チーム**：相手チームが奥のベースラインの後ろで観戦し、クッブを倒すと拍手します。
 - **試合の再開**：試合中は右上のハンバーガーボタン（☰）でメニューを開けます。「ゲーム再開」で続きから遊べ、「メニューに戻る」で試合を破棄してタイトル画面に戻ります。
 
 ## クレジット
 
-BGM には [OpenTracks](https://opentracks.com/)（旧 DOVA-SYNDROME）と [PeriTune](https://peritune.com/) のフリー音源を使用しています。PeriTune の楽曲は [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) で提供されており、アプリ内の設定画面にもクレジットを表示しています。
+BGM には [PeriTune](https://peritune.com/) のフリー音源を使用しています。PeriTune の楽曲は [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) で提供されており、アプリ内の設定画面にもクレジットを表示しています。
 
 | 用途 | 曲名 | 作曲者 | リンク |
 | --- | --- | --- | --- |
-| メニュー画面 | ほっこり村のなつやすみ | 蒲鉾さちこ | https://opentracks.com/bgm/detail/21288 |
+| メニュー画面 | Harvest3 | PeriTune | https://peritune.com/blog/2016/06/08/harvest3/ |
 | 立川・昭和記念公園 | Positive3 | PeriTune | https://peritune.com/blog/2015/10/28/positive3/ |
 | ゴットランド・フォーレ島 | Pastorale | PeriTune | https://peritune.com/Pastorale/ |
 | リレハンメル | Snowy_Village | PeriTune | https://peritune.com/snowy_village/ |
 | 金沢・兼六園 | Hanagoyomi2 | PeriTune | https://peritune.com/hanagoyomi2/ |
 
-**音源ファイルの抽出・再配布は禁止です。** `assets/sounds/bgm-menu.mp3` はこのアプリに組み込む BGM としてのみ使用しています。リポジトリやアプリ（Web 版を含む）から音源ファイルを取り出して利用・再配布することはできません。楽曲を使いたい場合は、OpenTracks の各楽曲ページから利用規約に従って入手してください。PeriTune の楽曲（`assets/sounds/bgm-tachikawa.mp3`・`bgm-gotland.mp3`・`bgm-lillehammer.mp3`・`bgm-kanazawa.mp3`）は CC BY 4.0 の条件に従ってください。
+PeriTune の楽曲（`assets/sounds/bgm-menu.mp3`・`bgm-tachikawa.mp3`・`bgm-gotland.mp3`・`bgm-lillehammer.mp3`・`bgm-kanazawa.mp3`）は CC BY 4.0 の条件に従ってください。
 
 効果音と勝敗のジングルはこのリポジトリのコード（`src/audio/synth.ts`）で合成したものです。
 

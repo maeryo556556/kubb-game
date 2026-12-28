@@ -41,8 +41,10 @@ const EFFECTS: Record<Effect, { source: number; gain: number; voices: number }> 
  * the way of the game. Issue #124: licensed tracks (credited in the README), looped; each stage has its own.
  */
 const MUSIC: Record<Music, { source: number; gain: number }> = {
-  // 『ほっこり村のなつやすみ』 by 蒲鉾さちこ, https://opentracks.com/bgm/detail/21288
-  menu: { source: require('../../assets/sounds/bgm-menu.mp3'), gain: 0.4 },
+  // 'Harvest3' by PeriTune (CC BY 4.0), https://peritune.com/blog/2016/06/08/harvest3/
+  // Its master runs about 6 dB hotter than the old menu tune's, so the gain halves to keep
+  // the same level in the mix the stage tunes were matched to.
+  menu: { source: require('../../assets/sounds/bgm-menu.mp3'), gain: 0.2 },
   // Stage tunes by PeriTune (CC BY 4.0, credited in the settings panel and the README). Their
   // masters run hotter than the menu tune's, so each gain brings its mean level to about the
   // menu tune's; the quieter master (Kanazawa) gets the largest gain.
