@@ -777,8 +777,8 @@ useEffect(() => {
         ? 'lose'
         : 'win'
       : null,
-    // The menu tune while setting a match up; the match tune while playing, silent on the result.
-    music: preGame ? 'menu' : result ? null : 'match',
+    // The menu tune while setting a match up; the stage's tune while playing, silent on the result.
+    music: preGame ? 'menu' : result ? null : sceneStage,
   });
   // Baton throws only: a dotted line down each column of the opponent's baseline, where its kubbs started.
   const columns = phase === 'aiming' && !inkast && (lesson?.columns ?? true) ? TARGET_BASELINE_SPOTS : NO_COLUMNS;

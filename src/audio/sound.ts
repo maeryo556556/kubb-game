@@ -7,11 +7,13 @@ import { AudioPlayer, createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import { AppState, Platform } from 'react-native';
 
 import type { WorldSound } from '../game/KubbWorld';
+import type { StageId } from '../game/stages';
 import { GameSettings, parseSettings, serializeSettings } from './settings';
 import { readSettings, writeSettings } from './settingsFile';
 
 export type Effect = WorldSound | 'applause' | 'win' | 'lose' | 'tap' | 'turn' | 'cpuTurn';
-export type Music = 'menu' | 'match';
+/** The menu tune, or the tune of the stage a match is played on. */
+export type Music = 'menu' | StageId;
 
 /**
  * Each effect's file, its level in the mix at full volume, and how many may sound at once: a baton
@@ -36,13 +38,22 @@ const EFFECTS: Record<Effect, { source: number; gain: number; voices: number }> 
 
 /**
  * Each tune's file and its level at full volume: the music plays well under the effects, so it never gets in
- * the way of the game. Issue #124: licensed tracks from OpenTracks (credited in the README), looped.
+ * the way of the game. Issue #124: licensed tracks (credited in the README), looped; each stage has its own.
  */
 const MUSIC: Record<Music, { source: number; gain: number }> = {
   // 『ほっこり村のなつやすみ』 by 蒲鉾さちこ, https://opentracks.com/bgm/detail/21288
   menu: { source: require('../../assets/sounds/bgm-menu.mp3'), gain: 0.4 },
-  // 『優しい海辺』 by 蒲鉾さちこ, https://opentracks.com/bgm/detail/20733
-  match: { source: require('../../assets/sounds/bgm-match.mp3'), gain: 0.35 },
+  // Stage tunes by PeriTune (CC BY 4.0, credited in the settings panel and the README). Their
+  // masters run hotter than the menu tune's, so each gain brings its mean level to about the
+  // menu tune's; the quieter master (Kanazawa) gets the largest gain.
+  // 'Positive3', https://peritune.com/blog/2015/10/28/positive3/
+  tachikawa: { source: require('../../assets/sounds/bgm-tachikawa.mp3'), gain: 0.23 },
+  // 'Pastorale', https://peritune.com/Pastorale/
+  gotland: { source: require('../../assets/sounds/bgm-gotland.mp3'), gain: 0.18 },
+  // 'Snowy_Village', https://peritune.com/snowy_village/
+  snowfield: { source: require('../../assets/sounds/bgm-lillehammer.mp3'), gain: 0.22 },
+  // 'Hanagoyomi2', https://peritune.com/hanagoyomi2/
+  garden: { source: require('../../assets/sounds/bgm-kanazawa.mp3'), gain: 0.32 },
 };
 
 /** The same effect again sooner than this, in ms, is not played: the physics can report one contact twice. */

@@ -65,7 +65,7 @@ beforeEach(() => {
   for (const player of mockCreated) player.pause();
 });
 
-/** The menu tune and the match tune are the only players that loop; the match tune is made second. */
+/** The menu tune and the stage tunes are the only players that loop; Tachikawa's is made second. */
 const music = () => mockCreated.filter((p) => p.loop)[1];
 
 function moveTo(state: AppStateStatus): void {
@@ -74,7 +74,7 @@ function moveTo(state: AppStateStatus): void {
 }
 
 test('the music pauses in the background and resumes in front', () => {
-  sound.playMusic('match');
+  sound.playMusic('tachikawa');
   expect(music().playing).toBe(true);
   moveTo('background');
   expect(music().playing).toBe(false);
@@ -83,13 +83,13 @@ test('the music pauses in the background and resumes in front', () => {
 });
 
 test('an inactive app is silent too', () => {
-  sound.playMusic('match');
+  sound.playMusic('tachikawa');
   moveTo('inactive');
   expect(music().playing).toBe(false);
 });
 
 test('coming back with the BGM off keeps the music off, and the settings are left as they were', () => {
-  sound.playMusic('match');
+  sound.playMusic('tachikawa');
   const musicOff = { ...DEFAULT_SETTINGS, musicOn: false };
   sound.setSettings(musicOff);
   expect(music().playing).toBe(false);
@@ -100,7 +100,7 @@ test('coming back with the BGM off keeps the music off, and the settings are lef
 });
 
 test('the BGM and the effects switch off and on each on their own', () => {
-  sound.playMusic('match');
+  sound.playMusic('tachikawa');
   sound.setSettings({ ...DEFAULT_SETTINGS, effectsOn: false });
   expect(music().playing).toBe(true);
   sound.playEffect('applause');
@@ -130,7 +130,7 @@ test('no effect plays while away, and one already playing stops', () => {
 });
 
 test('changing the settings while away does not start the music', () => {
-  sound.playMusic('match');
+  sound.playMusic('tachikawa');
   moveTo('background');
   sound.setSettings({ ...DEFAULT_SETTINGS, music: 1, effects: 1 });
   expect(music().playing).toBe(false);
@@ -169,4 +169,15 @@ test('every throw sounds, even one straight after the last, and a soft throw is 
   const sounding = swishPlayers().filter((p) => p.playing);
   expect(sounding.length).toBeGreaterThan(0);
   for (const p of sounding) expect(p.volume).toBeGreaterThan(0.25);
+});
+
+test('each stage plays its own tune, and switching stage stops the last one', () => {
+  const tunes = mockCreated.filter((p) => p.loop);
+  expect(tunes).toHaveLength(5);
+  sound.playMusic('gotland');
+  expect(playing()).toEqual([tunes[2]]);
+  sound.playMusic('garden');
+  expect(playing()).toEqual([tunes[4]]);
+  sound.playMusic('menu');
+  expect(playing()).toEqual([tunes[0]]);
 });
