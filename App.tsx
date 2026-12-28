@@ -710,12 +710,12 @@ function Game() {
   const settingsShown = !practice && (menuOpen || cast !== null);
   /**
    * The title menu and the screens that set a match up show a landscape alone, with no court or pieces
-   * (issue #186); the menu over a match still going shows the match. The landscape is the one play
-   * will start on — the backdrop's on the title menu and in the practice opened from it, the picked
-   * stage while a match is set up — so the scenery never changes as play begins.
+   * (issue #186); the menu over a match still going shows the match. The landscape stays the backdrop
+   * through the whole setup, stage picking included: choosing a stage on its cards does not move the
+   * scenery behind them, and the picked stage's landscape arrives with the match itself.
    */
   const backdropShown = title || (!practice && !menuOpen && mode !== null && cast === null);
-  const sceneStage = title || practice ? backdrop : stage;
+  const sceneStage = backdropShown || practice ? backdrop : stage;
   const pickStage = (next: StageId) => {
     setStage(next);
     match.world.setGround(GROUNDS[STAGES[next].ground]);
