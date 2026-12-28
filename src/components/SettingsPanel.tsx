@@ -72,6 +72,7 @@ export function SettingsPanel({ onClose }: Props) {
       >
         <Text style={styles.resetText}>初期設定にもどす</Text>
       </Pressable>
+      <Text style={styles.credit}>Music: PeriTune (CC BY 4.0)</Text>
     </View>
   );
 }
@@ -379,4 +380,5 @@ const styles = StyleSheet.create({
     borderColor: '#d9dee5',
   },
   resetText: { color: INK, fontSize: 15 },
+  credit: { alignSelf: 'center', color: GREY, fontSize: 11 },
 });
