@@ -52,6 +52,12 @@ const GRASS: readonly [number, number, number, string][] = [
 ];
 /** A lighthouse on a rocky islet off to the right of the view. */
 const LIGHTHOUSE = { x: 17, z: -30 } as const;
+/** [x, z, turn] of the sheep grazing outside the dry-stone wall, as Gotland's do. */
+const SHEEP: readonly [number, number, number][] = [
+  [8.6, 0.6, -0.7],
+  [9.7, -1.6, 0.9],
+  [-8.8, -4.6, 2.2],
+];
 
 export function Gotland() {
   return (
@@ -131,7 +137,192 @@ export function Gotland() {
           <meshStandardMaterial color="#9d9789" />
         </mesh>
       ))}
+      <Jetty x={12.4} />
+      <BeachedBoat x={-11} z={-10.6} />
+      <FlagPole x={8.2} z={-12.4} />
+      <Crates x={9.4} z={-11.8} />
+      {SHEEP.map(([x, z, turn]) => (
+        <Sheep key={`${x},${z}`} x={x} z={z} turn={turn} />
+      ))}
     </>
+  );
+}
+
+/** A wooden jetty running out from the shore on posts, with a mooring bollard at its end. */
+function Jetty({ x }: { x: number }) {
+  const from = SHORE_Z + 0.8;
+  const to = SHORE_Z - 4.6;
+  const length = from - to;
+  return (
+    <group position={[x, 0, (from + to) / 2]}>
+      {/* Planks laid across the jetty, with gaps the sea shows through. */}
+      {Array.from({ length: 9 }, (_, i) => (
+        <mesh key={i} position={[0, 0.42, -length / 2 + 0.3 + i * 0.6]}>
+          <boxGeometry args={[1.3, 0.07, 0.48]} />
+          <meshStandardMaterial color={i % 2 ? '#8a6a48' : '#97754f'} />
+        </mesh>
+      ))}
+      {[-0.55, 0.55].map((side) => (
+        <group key={side}>
+          <mesh position={[side, 0.34, 0]}>
+            <boxGeometry args={[0.1, 0.12, length]} />
+            <meshStandardMaterial color="#7a5a3c" />
+          </mesh>
+          {[-2.4, -0.8, 0.8, 2.4].map((pz) => (
+            <mesh key={pz} position={[side, 0.1, pz]}>
+              <cylinderGeometry args={[0.07, 0.07, 0.7, 6]} />
+              <meshStandardMaterial color="#6b4f34" />
+            </mesh>
+          ))}
+        </group>
+      ))}
+      <mesh position={[0.4, 0.58, -length / 2 + 0.35]}>
+        <cylinderGeometry args={[0.09, 0.11, 0.28, 8]} />
+        <meshStandardMaterial color="#4a4a4a" />
+      </mesh>
+    </group>
+  );
+}
+
+/** A fishing boat hauled up on the sand: hull, thwarts, and oars shipped inside. */
+function BeachedBoat({ x, z }: { x: number; z: number }) {
+  return (
+    <group position={[x, 0, z]} rotation-y={0.7} rotation-z={0.06}>
+      <mesh position-y={0.32} scale={[1.7, 0.42, 0.55]}>
+        <sphereGeometry args={[1, 12, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2]} />
+        <meshStandardMaterial color="#5e7a72" side={DoubleSide} />
+      </mesh>
+      {/* A pale gunwale following the hull's rim. */}
+      <mesh position-y={0.34} rotation-x={Math.PI / 2} scale={[1.7, 0.55, 1]}>
+        <torusGeometry args={[1, 0.035, 5, 20]} />
+        <meshStandardMaterial color="#d8d2c2" />
+      </mesh>
+      {[-0.7, 0, 0.7].map((sx) => (
+        <mesh key={sx} position={[sx, 0.3, 0]}>
+          <boxGeometry args={[0.24, 0.04, 0.85]} />
+          <meshStandardMaterial color="#a0754b" />
+        </mesh>
+      ))}
+      {/* Oars laid along the boat, blades aft. */}
+      {[-0.18, 0.18].map((oz) => (
+        <group key={oz} position={[0.1, 0.38, oz]} rotation-y={oz}>
+          <mesh rotation-z={Math.PI / 2}>
+            <cylinderGeometry args={[0.02, 0.02, 2.2, 5]} />
+            <meshStandardMaterial color="#b98a55" />
+          </mesh>
+          <mesh position-x={-1.25}>
+            <boxGeometry args={[0.4, 0.02, 0.12]} />
+            <meshStandardMaterial color="#b98a55" />
+          </mesh>
+        </group>
+      ))}
+      {/* A coil of rope in the bow. */}
+      <mesh position={[1.25, 0.34, 0]} rotation-x={Math.PI / 2}>
+        <torusGeometry args={[0.16, 0.045, 5, 12]} />
+        <meshStandardMaterial color="#c2b28a" />
+      </mesh>
+    </group>
+  );
+}
+
+/** A Swedish flag on a pole by the shore, hanging in a light breeze. */
+function FlagPole({ x, z }: { x: number; z: number }) {
+  return (
+    <group position={[x, 0, z]}>
+      <mesh position-y={1.7}>
+        <cylinderGeometry args={[0.035, 0.05, 3.4, 7]} />
+        <meshStandardMaterial color="#e8e4da" />
+      </mesh>
+      <mesh position-y={3.46}>
+        <sphereGeometry args={[0.07, 8, 6]} />
+        <meshStandardMaterial color="#c9a84c" />
+      </mesh>
+      {/* The flag itself: blue field, yellow cross, built from thin boxes so it reads from both sides. */}
+      <group position={[0.55, 3.05, 0]} rotation-y={-0.3}>
+        <mesh>
+          <boxGeometry args={[1.05, 0.66, 0.02]} />
+          <meshStandardMaterial color="#3a6ea5" />
+        </mesh>
+        <mesh position-x={-0.18}>
+          <boxGeometry args={[0.16, 0.66, 0.03]} />
+          <meshStandardMaterial color="#e3b83c" />
+        </mesh>
+        <mesh>
+          <boxGeometry args={[1.05, 0.16, 0.03]} />
+          <meshStandardMaterial color="#e3b83c" />
+        </mesh>
+      </group>
+    </group>
+  );
+}
+
+/** Fish crates and a barrel stacked where the jetty meets the shore. */
+function Crates({ x, z }: { x: number; z: number }) {
+  return (
+    <group position={[x, 0, z]} rotation-y={0.4}>
+      {(
+        [
+          [0, 0.21, 0, 0],
+          [0.05, 0.63, -0.03, 0.25],
+          [0.68, 0.21, 0.25, -0.2],
+        ] as const
+      ).map(([cx, cy, cz, turn]) => (
+        <group key={`${cx},${cy}`} position={[cx, cy, cz]} rotation-y={turn}>
+          <mesh>
+            <boxGeometry args={[0.62, 0.4, 0.46]} />
+            <meshStandardMaterial color="#a8875e" />
+          </mesh>
+          {/* Slats across the crate's face. */}
+          {[-0.12, 0.12].map((sy) => (
+            <mesh key={sy} position={[0, sy, 0.24]}>
+              <boxGeometry args={[0.64, 0.07, 0.02]} />
+              <meshStandardMaterial color="#8f6f47" />
+            </mesh>
+          ))}
+        </group>
+      ))}
+      <mesh position={[-0.62, 0.34, 0.3]}>
+        <cylinderGeometry args={[0.26, 0.26, 0.68, 10]} />
+        <meshStandardMaterial color="#7a5a3c" />
+      </mesh>
+      {[-0.18, 0.18].map((hy) => (
+        <mesh key={hy} position={[-0.62, 0.34 + hy, 0.3]} rotation-x={Math.PI / 2}>
+          <torusGeometry args={[0.265, 0.018, 4, 14]} />
+          <meshStandardMaterial color="#555" />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+/** A Gotland sheep, head down grazing: a woolly body on thin legs. */
+function Sheep({ x, z, turn }: { x: number; z: number; turn: number }) {
+  return (
+    <group position={[x, 0, z]} rotation-y={turn}>
+      <mesh position-y={0.52} scale={[0.42, 0.34, 0.3]}>
+        <icosahedronGeometry args={[1, 1]} />
+        <meshStandardMaterial color="#e9e2d2" flatShading />
+      </mesh>
+      {/* The head, lowered to the grass, with ears out sideways. */}
+      <mesh position={[0.48, 0.3, 0]} rotation-z={0.5}>
+        <boxGeometry args={[0.34, 0.16, 0.16]} />
+        <meshStandardMaterial color="#5a5048" />
+      </mesh>
+      {[-1, 1].map((side) => (
+        <mesh key={side} position={[0.38, 0.42, side * 0.14]} rotation-x={side * 0.6}>
+          <boxGeometry args={[0.08, 0.03, 0.16]} />
+          <meshStandardMaterial color="#5a5048" />
+        </mesh>
+      ))}
+      {[-0.26, 0.26].flatMap((lx) =>
+        [-0.14, 0.14].map((lz) => (
+          <mesh key={`${lx},${lz}`} position={[lx, 0.18, lz]}>
+            <cylinderGeometry args={[0.035, 0.03, 0.36, 5]} />
+            <meshStandardMaterial color="#5a5048" />
+          </mesh>
+        )),
+      )}
+    </group>
   );
 }
 

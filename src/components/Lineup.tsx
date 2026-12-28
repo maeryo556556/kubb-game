@@ -14,8 +14,13 @@ import { Pressable } from './TapPressable';
 const TEAMS: readonly Team[] = [0, 1];
 /** Diameter of a member's face, ring included, pixels (issue #281). */
 const MEMBER_ICON = 30;
-/** The widest the card gets, and the room around it on the screen (the screen's scroll padding), pixels. */
-const CARD_MAX_WIDTH = 560;
+/**
+ * The widest the card gets, pixels: held to about a phone's width even on a wide screen, so the two teams stay
+ * one glance apart instead of spreading to its edges; a little wider in landscape, where the height is short.
+ * And the room around it on the screen (the screen's scroll padding), pixels.
+ */
+export const CARD_MAX_WIDTH = 480;
+export const CARD_MAX_WIDTH_LANDSCAPE = 560;
 const SCREEN_PADDING = 12;
 /** The card's side padding, the gap between the teams, a team's padding, and the gap between a member's parts. */
 const CARD_PADDING = 16;
@@ -29,11 +34,13 @@ const MARK = 8;
 const NAME_ONE_LINE_MIN = 10;
 
 /**
- * The width a member's name has on a screen `screenWidth` pixels wide: a team's half of the card, less the number, the
- * face and room for the inkast mark, so every name gets the same room whoever throws the inkasts (issue #286).
+ * The width a member's name has on a screen `screenWidth` pixels wide: a team's half of the card (no wider than
+ * the card itself gets, landscape included), less the number, the face and room for the inkast mark, so every
+ * name gets the same room whoever throws the inkasts (issue #286). At the card's widest that is 129 pixels
+ * upright and 169 in landscape, room for the longest name on one line; narrower, it takes two.
  */
-function nameWidth(screenWidth: number): number {
-  const card = Math.min(CARD_MAX_WIDTH, screenWidth - SCREEN_PADDING * 2);
+export function nameWidth(screenWidth: number, landscape = false): number {
+  const card = Math.min(landscape ? CARD_MAX_WIDTH_LANDSCAPE : CARD_MAX_WIDTH, screenWidth - SCREEN_PADDING * 2);
   const team = (card - CARD_PADDING * 2 - TEAM_GAP) / 2;
   return team - TEAM_PADDING * 2 - NUMBER - MEMBER_ICON - MARK - MEMBER_GAP * 3;
 }
@@ -56,8 +63,8 @@ interface Props {
  */
 export function Lineup({ squads, teamName, teamColor, stage, onStart, onBack }: Props) {
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
-  const width = nameWidth(screenWidth);
   const compact = screenWidth > screenHeight;
+  const width = nameWidth(screenWidth, compact);
   return (
     <View style={[styles.card, compact && styles.cardCompact]}>
       <Text style={styles.title}>対戦メンバー</Text>
@@ -118,7 +125,7 @@ export function Lineup({ squads, teamName, teamColor, stage, onStart, onBack }: 
 }
 
 const styles = StyleSheet.create({
-  cardCompact: { paddingVertical: 8, gap: 5, maxWidth: 720 },
+  cardCompact: { paddingVertical: 8, gap: 5, maxWidth: CARD_MAX_WIDTH_LANDSCAPE },
   card: {
     backgroundColor: 'rgba(20,20,20,0.85)',
     borderRadius: 16,

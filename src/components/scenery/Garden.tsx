@@ -1,6 +1,6 @@
 import { useFrame } from '@react-three/fiber/native';
 import { useEffect, useMemo, useRef } from 'react';
-import { DataTexture, Group, RepeatWrapping, RGBAFormat, SRGBColorSpace } from 'three';
+import { DataTexture, Group, Quaternion, RepeatWrapping, RGBAFormat, SRGBColorSpace, Vector3 } from 'three';
 
 import { COURT } from '../../game/court';
 import { MOVES } from '../bake';
@@ -57,6 +57,31 @@ const HILLS: readonly [number, number, number][] = [
 ];
 const STONE = '#8f8c86';
 const GRAVEL = '#e4dfd3';
+/** [x, z, scale] of the clipped azalea shrubs along the wall, dark mounds dotted with blossom. */
+const AZALEAS: readonly [number, number, number][] = [
+  [-7, -16.8, 1],
+  [-0.5, -17.2, 1.2],
+  [4.5, -16.6, 0.9],
+  [-14.5, -7, 1.1],
+  [14.5, -10, 1],
+];
+/** [x, z, radius, colour] of the fallen maple leaves carpeting the ground under the trees. */
+const LEAF_CARPETS: readonly [number, number, number, string][] = [
+  [-8.6, -13.2, 1.5, '#b84a30'],
+  [9.4, -12.6, 1.6, '#c25a34'],
+  [-11.6, -4.2, 1.3, '#a83e2a'],
+  [11.6, -3.2, 1.2, '#c98a3e'],
+  [-3.4, -16.2, 1.1, '#c4703a'],
+];
+/** [x, z, turn] of the stepping stones curving from the court's left side toward the dry garden. */
+const STEPPING: readonly [number, number, number][] = [
+  [-4.3, 3.4, 0.2],
+  [-4.9, 1.9, -0.3],
+  [-5.3, 0.3, 0.5],
+  [-5.5, -1.4, -0.2],
+  [-5.9, -3, 0.4],
+  [-6.2, -4.7, -0.4],
+];
 
 export function Garden() {
   return (
@@ -117,6 +142,28 @@ export function Garden() {
       <Lantern x={COURT.width / 2 + 2.6} z={-8} />
       <Lantern x={POND.x - POND.rx - 0.8} z={POND.z + 0.6} />
       <Tsukubai x={COURT.width / 2 + 3.6} z={-4.4} />
+      <YukitsuriPine x={-8.6} z={-1.8} />
+      <KotojiLantern x={4.7} z={-14.4} />
+      {AZALEAS.map(([x, z, s]) => (
+        <Azalea key={`${x},${z}`} x={x} z={z} scale={s} />
+      ))}
+      {LEAF_CARPETS.map(([x, z, r, color]) => (
+        <mesh
+          key={`${x},${z}`}
+          rotation-x={-Math.PI / 2}
+          position={[x, 0.002, z]}
+          scale={[r, r * 0.75, 1]}
+        >
+          <circleGeometry args={[1, 14]} />
+          <meshStandardMaterial color={color} />
+        </mesh>
+      ))}
+      {STEPPING.map(([x, z, turn]) => (
+        <mesh key={`${x},${z}`} position={[x, 0.035, z]} rotation-y={turn} scale={[1.15, 1, 0.85]}>
+          <cylinderGeometry args={[0.34, 0.38, 0.07, 8]} />
+          <meshStandardMaterial color="#9a978f" flatShading />
+        </mesh>
+      ))}
     </>
   );
 }
@@ -426,6 +473,151 @@ function Pagoda({ x, z }: { x: number; z: number }) {
         <cylinderGeometry args={[0.08, 0.12, 3, 6]} />
         <meshStandardMaterial color="#6d5b2f" />
       </mesh>
+    </group>
+  );
+}
+
+/** A thin rod stretched between two points: a branch, a rope, a curved lantern leg. */
+function Rod({
+  from,
+  to,
+  radius,
+  color,
+}: {
+  from: readonly [number, number, number];
+  to: readonly [number, number, number];
+  radius: number;
+  color: string;
+}) {
+  const start = new Vector3(...from);
+  const end = new Vector3(...to);
+  const direction = end.clone().sub(start);
+  const length = direction.length();
+  const quaternion = new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), direction.normalize());
+  const mid = start.add(end).multiplyScalar(0.5);
+  return (
+    <mesh position={mid} quaternion={quaternion}>
+      <cylinderGeometry args={[radius, radius, length, 5]} />
+      <meshStandardMaterial color={color} />
+    </mesh>
+  );
+}
+
+/** [x, y, z, radius] of the pine's flattened pads of needles. */
+const PINE_PADS: readonly [number, number, number, number][] = [
+  [-1.35, 2.2, 0.2, 0.85],
+  [1.3, 2.5, -0.15, 0.9],
+  [-0.8, 3.05, -0.3, 0.7],
+  [0.85, 3.3, 0.25, 0.65],
+  [0.05, 3.8, 0, 0.55],
+];
+
+/**
+ * A pine rigged with yukitsuri, Kenrokuen's winter ropes: a tall pole beside the trunk, with straw
+ * ropes fanning out to hold each branch up under snow.
+ */
+function YukitsuriPine({ x, z }: { x: number; z: number }) {
+  const poleTop: readonly [number, number, number] = [0.1, 4.6, 0];
+  return (
+    <group position={[x, 0, z]} rotation-y={0.35}>
+      {/* The leaning trunk and the branches reaching out to each pad. */}
+      <mesh position={[0.12, 1.3, 0]} rotation-z={-0.1}>
+        <cylinderGeometry args={[0.1, 0.2, 2.7, 7]} />
+        <meshStandardMaterial color="#4a3626" />
+      </mesh>
+      {PINE_PADS.map(([px, py, pz]) => (
+        <Rod key={`${px},${py}`} from={[0.2, 2.3, 0]} to={[px, py - 0.1, pz]} radius={0.045} color="#4a3626" />
+      ))}
+      {PINE_PADS.map(([px, py, pz, r]) => (
+        <mesh key={`pad${px},${py}`} position={[px, py, pz]} scale={[1.15, 0.38, 1]}>
+          <icosahedronGeometry args={[r, 1]} />
+          <meshStandardMaterial color="#2e5238" flatShading />
+        </mesh>
+      ))}
+      {/* The pole, and its fan of ropes down to the branch tips. */}
+      <mesh position={[poleTop[0], poleTop[1] / 2, 0]}>
+        <cylinderGeometry args={[0.045, 0.06, poleTop[1], 7]} />
+        <meshStandardMaterial color="#8a6f4a" />
+      </mesh>
+      {PINE_PADS.map(([px, py, pz]) => (
+        <Rod key={`rope${px},${py}`} from={poleTop} to={[px, py + 0.08, pz]} radius={0.014} color="#c2a878" />
+      ))}
+      {/* Straw wrapping where the ropes gather at the top. */}
+      <mesh position={[poleTop[0], poleTop[1] - 0.12, 0]}>
+        <cylinderGeometry args={[0.09, 0.07, 0.3, 7]} />
+        <meshStandardMaterial color="#b89a68" />
+      </mesh>
+    </group>
+  );
+}
+
+/**
+ * The kotoji lantern by the pond, Kenrokuen's emblem: two legs, one straight and one curved like
+ * the bridge of a koto, under a small firebox.
+ */
+function KotojiLantern({ x, z }: { x: number; z: number }) {
+  return (
+    <group position={[x, 0, z]} rotation-y={0.5}>
+      <mesh position={[-0.24, 0.4, 0]}>
+        <cylinderGeometry args={[0.07, 0.09, 0.8, 7]} />
+        <meshStandardMaterial color={STONE} />
+      </mesh>
+      {/* The curved leg, in two lengths. */}
+      <Rod from={[0.34, 0, 0]} to={[0.2, 0.45, 0]} radius={0.075} color={STONE} />
+      <Rod from={[0.2, 0.45, 0]} to={[0.24, 0.82, 0]} radius={0.07} color={STONE} />
+      {[-0.24, 0.34].map((lx) => (
+        <mesh key={lx} position={[lx, 0.05, 0]}>
+          <cylinderGeometry args={[0.16, 0.19, 0.1, 7]} />
+          <meshStandardMaterial color={STONE} flatShading />
+        </mesh>
+      ))}
+      <mesh position-y={0.88}>
+        <cylinderGeometry args={[0.34, 0.28, 0.12, 6]} />
+        <meshStandardMaterial color={STONE} flatShading />
+      </mesh>
+      <mesh position-y={1.12}>
+        <boxGeometry args={[0.34, 0.34, 0.34]} />
+        <meshStandardMaterial color={STONE} />
+      </mesh>
+      <mesh position={[0, 1.12, 0.171]}>
+        <planeGeometry args={[0.17, 0.19]} />
+        <meshBasicMaterial color="#ffd27a" />
+      </mesh>
+      <mesh position-y={1.42}>
+        <coneGeometry args={[0.46, 0.28, 6]} />
+        <meshStandardMaterial color="#7c7a75" flatShading />
+      </mesh>
+      <mesh position-y={1.62}>
+        <sphereGeometry args={[0.07, 8, 6]} />
+        <meshStandardMaterial color={STONE} />
+      </mesh>
+    </group>
+  );
+}
+
+/** A clipped azalea shrub: a dark green mound with a scattering of blossom. */
+function Azalea({ x, z, scale }: { x: number; z: number; scale: number }) {
+  return (
+    <group position={[x, 0, z]} scale={scale} rotation-y={x}>
+      <mesh position-y={0.32} scale={[1.15, 0.62, 0.95]}>
+        <sphereGeometry args={[0.85, 10, 7]} />
+        <meshStandardMaterial color="#33543a" />
+      </mesh>
+      {(
+        [
+          [-0.55, 0.62, 0.3, '#d97a9a'],
+          [0.1, 0.82, 0.35, '#e8a4bc'],
+          [0.6, 0.58, 0.2, '#d97a9a'],
+          [-0.2, 0.7, -0.45, '#e8a4bc'],
+          [0.45, 0.72, -0.35, '#f2d7e0'],
+          [-0.7, 0.45, -0.2, '#f2d7e0'],
+        ] as const
+      ).map(([bx, by, bz, color]) => (
+        <mesh key={`${bx},${bz}`} position={[bx, by, bz]}>
+          <icosahedronGeometry args={[0.13, 0]} />
+          <meshStandardMaterial color={color} flatShading />
+        </mesh>
+      ))}
     </group>
   );
 }

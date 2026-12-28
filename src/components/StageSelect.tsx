@@ -9,7 +9,7 @@ import { Pressable } from './TapPressable';
 
 interface Props {
   stage: StageId;
-  /** Called on every pick, so the scene behind can show it. */
+  /** Called on every pick; the scenery behind stays the backdrop, the pick shows on the cards. */
   onChange: (stage: StageId) => void;
   onDone: () => void;
   onBack: () => void;
