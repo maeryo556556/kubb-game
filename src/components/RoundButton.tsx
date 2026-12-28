@@ -11,13 +11,16 @@ const SIZE = 40;
 export type RoundIcon = 'help' | 'menu' | 'settings';
 
 const LABEL: Record<RoundIcon, string> = { help: '遊び方', menu: 'メニュー', settings: '設定' };
-// The same translucent dark panel as the selection cards (stage, character, setup), with no ring or
-// shadow, so the corner buttons sit on the same layer as the cards instead of floating above them.
-// Help keeps its accent colour because it is the way into the rules.
+// The same dark panel as the selection cards (stage, character, setup), with no ring or shadow, so
+// the corner buttons sit on the same layer as the cards instead of floating above them. The fill is
+// opaque, not the cards' 0.85: the cards lie on the dimmed layer over the scenery while the corner
+// buttons lie above that dimming, so a translucent fill let the bright scenery through and the
+// buttons read as a layer nearer than the card. Help keeps its accent colour because it is the way
+// into the rules.
 const COLOR: Record<RoundIcon, string> = {
-  help: 'rgba(31,111,235,0.85)',
-  menu: 'rgba(20,20,20,0.85)',
-  settings: 'rgba(20,20,20,0.85)',
+  help: 'rgb(31,111,235)',
+  menu: 'rgb(20,20,20)',
+  settings: 'rgb(20,20,20)',
 };
 
 interface Props {

@@ -524,8 +524,33 @@ interface FittedProps {
 }
 
 /**
- * A model of `character` at `at`, centred on its headwear and all, shrunk only if wider or taller than `fit` (a chef's
- * hat, a witch's brim; a whole body). The active one turns from side to side.
+ * The room the widest and tallest models take standing with arms folded, metres, measured with Box3 over the
+ * whole roster in the turn below: the angel's wings span 1.095 across it, and the rabbit's ears (1.709) and the
+ * code-built witch's hat drawn until her model loads (1.739) are the tallest. Rounded up a little, so neither
+ * quite touches the column's sides or top.
+ */
+export const MODEL_ENVELOPE = { width: 1.1, height: 1.74 } as const;
+
+/**
+ * Where a model stands in a `fit` box centred on the origin: the one scale that fits MODEL_ENVELOPE in the box,
+ * the same whoever is shown, so height differences stay visible instead of every character filling the column;
+ * sideways centred on `centreX`, and with its feet (`feetY`, the box's bottom) on the box's bottom edge, so
+ * everyone stands on the same line and only their heads reach different heights. Coordinates are the model's
+ * own, before scaling.
+ */
+export function standingPlacement(
+  fit: readonly [number, number],
+  centreX: number,
+  feetY: number,
+): { scale: number; x: number; y: number } {
+  const scale = Math.min(1, fit[0] / MODEL_ENVELOPE.width, fit[1] / MODEL_ENVELOPE.height);
+  return { scale, x: -centreX * scale, y: -fit[1] / 2 - feetY * scale };
+}
+
+/**
+ * A model of `character` at `at`, the middle of its column: drawn at the common scale (see standingPlacement),
+ * feet on the column's bottom line, centred sideways on its headwear and all. The active one turns from side
+ * to side.
  */
 function Fitted({ character, at, fit: [fitX, fitY], active, children }: FittedProps) {
   const frame = useRef<Group>(null);
@@ -539,11 +564,11 @@ function Fitted({ character, at, fit: [fitX, fitY], active, children }: FittedPr
     g.position.set(0, 0, 0);
     g.parent!.updateWorldMatrix(true, true);
     const box = new Box3().setFromObject(g);
-    const size = box.getSize(new Vector3());
-    const centre = box.getCenter(new Vector3()).sub(g.parent!.getWorldPosition(new Vector3()));
-    const scale = Math.min(1, fitX / size.x, fitY / size.y);
+    const parent = g.parent!.getWorldPosition(new Vector3());
+    const centreX = box.getCenter(new Vector3()).x - parent.x;
+    const { scale, x, y } = standingPlacement([fitX, fitY], centreX, box.min.y - parent.y);
     g.scale.setScalar(scale);
-    g.position.set(-centre.x * scale, -centre.y * scale, 0);
+    g.position.set(x, y, 0);
   }, [character, fitX, fitY]);
   const was = useRef(active);
   useFrame(({ clock }) => {
