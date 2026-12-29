@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Animated, Easing, LayoutChangeEvent, Platform, StyleSheet, Text, TextStyle, View } from 'react-native';
+import { Animated, Easing, LayoutChangeEvent, Platform, StyleSheet, TextStyle, View } from 'react-native';
+
+import { Text } from './AppText';
 
 import { Hit } from '../game/rules';
 

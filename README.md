@@ -81,7 +81,7 @@ PeriTune の楽曲（`assets/sounds/bgm-menu.mp3`・`bgm-tachikawa.mp3`・`bgm-g
 
 効果音と勝敗のジングルはこのリポジトリのコード（`src/audio/synth.ts`）で合成したものです。
 
-画面の文字はすべて [Yusei Magic](https://fonts.google.com/specimen/Yusei+Magic)（Copyright 2020 The Yusei Magic Project Authors）で表示しています。フォントは [SIL Open Font License 1.1](assets/fonts/YuseiMagic-OFL.txt) で配布されており、`assets/fonts/YuseiMagic-Regular.ttf` に同梱しています。
+画面の文字はすべて [M PLUS Rounded 1c](https://fonts.google.com/specimen/M+PLUS+Rounded+1c)（Copyright 2016 The Rounded M+ Project Authors）の Medium（500）と Bold（700）で表示しています。フォントは [SIL Open Font License 1.1](assets/fonts/MPLUSRounded1c-OFL.txt) で配布されており、`assets/fonts/MPLUSRounded1c-Medium.ttf` と `assets/fonts/MPLUSRounded1c-Bold.ttf` に同梱しています。
 
 ## 技術構成
 
@@ -90,7 +90,7 @@ PeriTune の楽曲（`assets/sounds/bgm-menu.mp3`・`bgm-tachikawa.mp3`・`bgm-g
 | アプリ基盤 | Expo SDK 58 / React Native 0.88 / React 19（Web は react-native-web） |
 | 3D描画 | three.js / @react-three/fiber（`expo-gl`） |
 | 物理演算 | cannon-es |
-| フォント | expo-font（Yusei Magic を同梱して読み込み） |
+| フォント | expo-font（M PLUS Rounded 1c を同梱して読み込み） |
 | 音 | expo-audio（設定はネイティブで expo-file-system、Web で localStorage に保存） |
 | 言語・テスト | TypeScript / Jest（`jest-expo`）/ ESLint（`eslint-config-expo`） |
 

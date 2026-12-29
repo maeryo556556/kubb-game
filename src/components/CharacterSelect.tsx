@@ -6,11 +6,9 @@ import { Box3, Group, Vector3 } from 'three';
 import { Text } from './AppText';
 import { CharacterIcon } from './CharacterIcon';
 import { CharacterName } from './CharacterName';
-import { FavoriteButtons } from './FavoriteButtons';
 import { characterPicture } from './characterPictures';
 import { StatList } from './StatRanking';
 import { CHARACTER_LIST, CHARACTERS, Character, CharacterId, SQUAD_SIZE, Squad, fillSquad } from '../game/characters';
-import { favoriteActions, readFavorite, saveFavorite } from '../game/favorite';
 import { dropSlot, moveMember, orderSlots, slotShift, toggleMember } from '../game/formation';
 import { Team } from '../game/rules';
 import { CELL, faceGrid } from './faceGrid';
@@ -49,7 +47,7 @@ const MODEL_WIDTH_LANDSCAPE = 76;
 /** The gap between the card's items, and so between the faces and the ratings card under them. */
 const CARD_GAP = 8;
 /**
- * Height of everything on the screen but the faces (margins, title, the favorite and parameter-list buttons' row, slots,
+ * Height of everything on the screen but the faces (margins, title, the parameter-list button's row, slots,
  * ratings, buttons, gaps), measured on web.
  */
 const CHROME_HEIGHT = 448;
@@ -169,19 +167,6 @@ export function CharacterSelect({ team, teamName, teamColor, initial, onDone, on
   const layout = layoutFor(useWindowDimensions());
   const color = teamColor[team];
   const full = squad.length === SQUAD_SIZE;
-  /** The one favorite team kept on the device (issue #328), read once as the screen opens. */
-  const [favorite, setFavorite] = useState(readFavorite);
-  const favoriteState = favoriteActions(squad, full, favorite);
-  const keepFavorite = () => {
-    saveFavorite(squad);
-    setFavorite(squad);
-  };
-  const recallFavorite = () => {
-    if (!favorite) return;
-    setSquad([...favorite]);
-    setShown(null);
-  };
-
   const toggle = (id: CharacterId) => {
     // A face tapped to drop its member is no longer selected, so the panel empties.
     setShown(squad.includes(id) ? null : id);
@@ -199,7 +184,6 @@ export function CharacterSelect({ team, teamName, teamColor, initial, onDone, on
 
   const tools = (
     <View style={[styles.tools, { width: layout.landscape ? layout.stageWidth : layout.width }]} testID="team-tools">
-      <FavoriteButtons {...favoriteState} onSave={keepFavorite} onRecall={recallFavorite} />
       <Pressable
         onPress={() => setStatList(true)}
         style={styles.statListButton}
@@ -656,7 +640,7 @@ const styles = StyleSheet.create({
   headerRow: { flexDirection: 'row', alignItems: 'baseline', gap: 12 },
   title: { color: '#fff', fontSize: 20 },
   sub: { color: '#fff', fontSize: 11, textAlign: 'center' },
-  tools: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
+  tools: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 6 },
   statListButton: { borderRadius: 999, borderWidth: 1, borderColor: 'rgba(255,255,255,0.4)', paddingHorizontal: 10, paddingVertical: 5 },
   statListButtonText: { color: '#fff', fontSize: 12 },
   slots: { flexDirection: 'row', gap: SLOT_GAP },
