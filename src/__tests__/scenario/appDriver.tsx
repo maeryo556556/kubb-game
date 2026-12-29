@@ -109,11 +109,6 @@ jest.mock('expo-clipboard', () => ({
     return true;
   },
 }));
-// The favorite team, kept in memory as the device would keep it in a file.
-jest.mock('../../game/favoriteFile', () => {
-  let text: string | null = null;
-  return { readFavoriteFile: () => text, writeFavoriteFile: (t: string) => void (text = t) };
-});
 jest.mock('../../components/KubbScene', () => ({
   KubbScene: (props: {
     world: Match['world'];

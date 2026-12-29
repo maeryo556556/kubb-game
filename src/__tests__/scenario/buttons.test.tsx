@@ -56,7 +56,6 @@ describe('ボタン一通り', () => {
     await d.press('おまかせ（あと6人）');
     // The last member picked shows as a radar, with their catch line.
     expect(d.has('stats-radar')).toBe(true);
-    await d.press('favorite-save');
     await d.press('メンバー確認へ');
     expect(d.has('対戦メンバー')).toBe(true);
     await d.press('試合開始');

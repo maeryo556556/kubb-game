@@ -1,7 +1,7 @@
 /**
  * @jest-environment jsdom
  */
-// Scenarios 2 and 5 (issue #340): CPU対戦 set up by hand (stage, team, favorite team), then played to its end with the
+// Scenarios 2 and 5 (issue #340): CPU対戦 set up by hand (stage, team), then played to its end with the
 // computer's turns watched and fast-forwarded.
 import { AppDriver, seedRandom } from './appDriver';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
@@ -73,24 +73,18 @@ describe('CPU対戦 (シナリオ2)', () => {
 });
 
 describe('チーム編成 (シナリオ5)', () => {
-  it('6人選択→☆保存→1人外す→★↓呼び出し→開始で、その6人がその順で投げる', async () => {
+  it('6人選択→1人外す→選び直す→開始で、その6人がその順で投げる', async () => {
     await toTeamSelect('stage-tachikawa');
     const picked = ['robot', 'witch', 'viking', 'rabbit', 'chef', 'kid'] as const;
     for (const id of picked) await d.press(`card-${id}`);
     const squad = slots();
     expect(squad).toHaveLength(6);
 
-    // No favorite yet: only ☆ to save, and it saves the full squad.
-    expect(d.has('favorite-recall')).toBe(false);
-    await d.press('favorite-save');
-    expect(d.has('お気に入りに保存済み')).toBe(true);
-
-    // One dropped: ☆ is no longer "saved", and ★↓ brings the six back in their order.
+    // One dropped: the squad is short again, and picking them once more fills the last slot.
     await d.press('card-witch');
     expect(d.text).toContain('おまかせ（あと1人）');
-    await d.press('favorite-recall');
-    expect(slots()).toEqual(squad);
-    expect(d.has('お気に入りに保存済み')).toBe(true);
+    await d.press('card-witch');
+    expect(slots()).toHaveLength(6);
 
     await d.press('メンバー確認へ');
     const lineup = d.find('lineup-0')!;
@@ -101,13 +95,5 @@ describe('チーム編成 (シナリオ5)', () => {
     expect(d.match.phase).toBe('aiming');
     // The first to throw is the first picked.
     expect(d.has('ロボの能力値')).toBe(true);
-
-    // The favorite stays on the device: the next team select calls it back in one tap.
-    await d.press('メニュー');
-    await d.press('メニューに戻る');
-    await toTeamSelect();
-    expect(slots().every((s) => s.endsWith('空き'))).toBe(true);
-    await d.press('favorite-recall');
-    expect(slots()).toEqual(squad);
   }, 60_000);
 });
