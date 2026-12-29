@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Animated, Easing, Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Animated, Easing, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
+
+import { Text } from './AppText';
 
 // The web build has no native animation driver and warns if asked for one.
 const useNativeDriver = Platform.OS !== 'web';
@@ -97,7 +99,6 @@ const styles = StyleSheet.create({
   piece: { position: 'absolute', top: 0, width: 8, height: 12, borderRadius: 2 },
   wide: { width: 12, height: 7 },
   word: { position: 'absolute', top: '64%', left: 0, right: 0, paddingHorizontal: 16, alignItems: 'center' },
-  // The platform's default typeface, bold, as the hit effect and the praise have it (issue #167).
   title: { color: '#ffd23f', fontSize: 40, fontWeight: '900', textAlign: 'center', ...outline },
   sub: { color: '#fff', fontSize: 16, fontWeight: '800', marginTop: 4, textAlign: 'center', ...outline },
 });

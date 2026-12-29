@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Animated, Easing, Platform, StyleSheet, Text } from 'react-native';
+import { Animated, Easing, Platform, StyleSheet } from 'react-native';
+
+import { Text } from './AppText';
 
 import { Praise } from '../game/praise';
 
@@ -71,7 +73,6 @@ const outline = {
 
 const styles = StyleSheet.create({
   wrap: { position: 'absolute', top: '56%', left: 0, right: 0, paddingHorizontal: 16, alignItems: 'center' },
-  // The platform's default typeface, bold, as the hit effect has it (issue #167).
   title: { fontSize: 24, fontWeight: '900', textAlign: 'center', ...outline },
   sub: { fontSize: 15, fontWeight: '800', marginTop: 2, textAlign: 'center', ...outline },
 });
