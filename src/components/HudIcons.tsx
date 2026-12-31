@@ -2,8 +2,8 @@ import { memo, useEffect, useState } from 'react';
 import { Animated, Easing, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 
 import { Text } from './AppText';
+import { WingedKubbIcon } from './GameIcons';
 import { MatchState, Team, countIn } from '../game/rules';
-import { THROW_KIND } from './ThrowKindBanner';
 
 const WOOD = '#d9b77a';
 const WOOD_DARK = '#a97e46';
@@ -52,9 +52,13 @@ export const InkastIcons = memo(function InkastIcons({ count, color }: { count: 
   );
 });
 
-/** A small kubb in the inkast colour, marking the member who throws the kubbs in. */
+/** The winged kubb, marking the member who throws the kubbs in. */
 export function InkastMark({ style }: { style?: StyleProp<ViewStyle> }) {
-  return <View style={[styles.inkastMark, style]} />;
+  return (
+    <View style={style} testID="inkast-mark">
+      <WingedKubbIcon />
+    </View>
+  );
 }
 
 /** How many base and field kubbs stand in `team`'s half, and how many were felled there this turn. */
@@ -179,14 +183,6 @@ const styles = StyleSheet.create({
   },
   standing: { ...KUBB_ICON.standing, borderRadius: 2 },
   lying: { ...KUBB_ICON.lying, borderRadius: 2 },
-  inkastMark: {
-    width: 8,
-    height: 11,
-    borderRadius: 1.5,
-    borderWidth: 1,
-    borderColor: '#fff',
-    backgroundColor: THROW_KIND.inkast.color,
-  },
   balance: { width: BALANCE_WIDTH, height: 6, borderRadius: 3, overflow: 'hidden', marginLeft: 1 },
   balanceFill: { position: 'absolute', left: 0, top: 0, bottom: 0 },
   // The even split, so a lead reads as how far the colours have pushed past it.

@@ -166,6 +166,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  inkast: { position: 'absolute', top: -2, right: -2, transform: [{ scale: 0.75 }] },
+  inkast: { position: 'absolute', top: -6, right: -7, transform: [{ scale: 0.75 }] },
   baton: { position: 'absolute', bottom: -3, width: 12, height: 3, borderRadius: 1.5, backgroundColor: WOOD },
 });

@@ -23,6 +23,44 @@ export function CrownIcon({ size = 20 }: { size?: number }) {
   );
 }
 
+/**
+ * A wooden kubb with blue wings and no badge behind it, for the member who throws the kubbs in:
+ * the wings say the kubb flies in, and the wide silhouette stays readable at badge size.
+ */
+export function WingedKubbIcon({ width = 24 }: { width?: number }) {
+  const feathers = [
+    'M38 20 L6 8 L12 26 L38 32 Z',
+    'M38 30 L10 24 L16 40 L38 42 Z',
+    'M38 40 L18 38 L22 50 L38 50 Z',
+    'M58 20 L90 8 L84 26 L58 32 Z',
+    'M58 30 L86 24 L80 40 L58 42 Z',
+    'M58 40 L78 38 L74 50 L58 50 Z',
+  ];
+  return (
+    <Svg width={width} height={(width * 2) / 3} viewBox="0 0 96 64">
+      {feathers.map((d, i) => (
+        <Path
+          key={d}
+          d={d}
+          fill={i % 2 === 0 ? '#8cc8fa' : '#3478d8'}
+          stroke="#fff"
+          strokeWidth={2.5}
+          strokeLinejoin="round"
+        />
+      ))}
+      <Path
+        d="M33 16 L38 10 L58 10 L63 16 L63 58 L33 58 Z"
+        fill="#c48d52"
+        stroke="#fff"
+        strokeWidth={3}
+        strokeLinejoin="round"
+      />
+      <Path d="M33 16 L63 16" stroke="#fff" strokeWidth={2.5} />
+      <Path d="M41 22 L41 52" stroke="#e8be8a" strokeWidth={4} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
 /** An eye, for seeing a lesson's close-ups again. */
 export function EyeIcon({ size = 20, color = '#fff' }: { size?: number; color?: string }) {
   return (
