@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { ReactNode, useEffect, useState } from 'react';
 import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
 
 import { Text } from './AppText';
@@ -18,13 +18,15 @@ interface Props {
   /** A smaller line under it. */
   sub: string;
   color: string;
+  /** A picture before the title, e.g. the crown when the king is to be aimed at. */
+  icon?: ReactNode;
 }
 
 /**
  * A banner across the screen as a turn starts (issue #190): it slides in, stays a moment and fades by itself.
  * Touches pass through it, so it never holds the game up. Remount (via `key`) to show it again.
  */
-export function TurnBanner({ title, sub, color }: Props) {
+export function TurnBanner({ title, sub, color, icon }: Props) {
   const [shown] = useState(() => new Animated.Value(0));
   const [opacity] = useState(() => new Animated.Value(0));
 
@@ -46,9 +48,12 @@ export function TurnBanner({ title, sub, color }: Props) {
   return (
     <Animated.View pointerEvents="none" style={[styles.wrap, { opacity, transform: [{ translateX }, { scale }] }]}>
       <View style={[styles.band, { backgroundColor: color }]}>
-        <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
-          {title}
-        </Text>
+        <View style={styles.titleRow}>
+          {icon}
+          <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+            {title}
+          </Text>
+        </View>
         <Text style={styles.sub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
           {sub}
         </Text>
@@ -68,6 +73,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 2,
     borderColor: 'rgba(255,255,255,0.85)',
   },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   title: {
     color: '#fff',
     fontSize: 30,

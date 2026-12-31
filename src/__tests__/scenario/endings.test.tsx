@@ -63,7 +63,7 @@ describe('試合終了に至る特殊ケース (シナリオ8)', () => {
     let kingCue = false;
     await playWith(
       (m) => planThrow(m).aim,
-      (dd) => void (kingCue ||= dd.has('👑 キングを狙え！')),
+      (dd) => void (kingCue ||= dd.has('キングを狙え！')),
     );
     expect(kingCue).toBe(true);
     expect(d.match.rules.winner).toEqual({ team: 0, by: 'king' });

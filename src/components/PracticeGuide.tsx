@@ -4,6 +4,7 @@ import { Animated, Platform, StyleProp, StyleSheet, View, ViewStyle } from 'reac
 import { Text } from './AppText';
 import { IntroShot, Lesson, Progress } from '../game/tutorial';
 import { LessonCleared } from './LessonCleared';
+import { EyeIcon, TargetIcon } from './GameIcons';
 import { Pressable } from './TapPressable';
 
 // The web build has no native animation driver and warns if asked for one.
@@ -56,7 +57,7 @@ export function PracticeGuide({ lesson, step, total, next, progress, children, o
             )}
             {!intro && onReplay && progress.kind === 'playing' && (
               <Pressable style={styles.small} onPress={onReplay} hitSlop={8} aria-label="もう一度見る">
-                <Text style={styles.smallText}>👁</Text>
+                <EyeIcon size={18} />
               </Pressable>
             )}
             <Pressable style={styles.small} onPress={onClose} hitSlop={8}>
@@ -65,8 +66,13 @@ export function PracticeGuide({ lesson, step, total, next, progress, children, o
           </View>
           {!intro && (
           <View style={[styles.goal, progress.kind === 'cleared' && styles.goalDone]} aria-label={`目標：${lesson.goal}`}>
+            {progress.kind === 'cleared' ? (
+              <Text style={styles.goalText}>✓</Text>
+            ) : (
+              <TargetIcon size={18} />
+            )}
             <Text style={styles.goalText} numberOfLines={1}>
-              {progress.kind === 'cleared' ? '✓' : '🎯'} {lesson.goal}
+              {lesson.goal}
             </Text>
           </View>
           )}
@@ -153,6 +159,9 @@ const styles = StyleSheet.create({
   smallText: { color: '#fff', fontSize: 13 },
   goal: {
     alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     backgroundColor: 'rgba(224,102,47,0.85)',
     borderRadius: 8,
     paddingHorizontal: 8,
@@ -178,7 +187,8 @@ const styles = StyleSheet.create({
     bottom: 0,
     alignItems: 'center',
     justifyContent: 'flex-end',
-    paddingBottom: '10%',
+    // Low at the foot of the screen, clear of the piece in close-up at its centre.
+    paddingBottom: 16,
     gap: 10,
   },
   introCard: {
