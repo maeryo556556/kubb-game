@@ -8,7 +8,7 @@ import { SkipSummary } from '../SkipSummary';
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
 jest.mock('react-native-svg', () => {
   const none = () => null;
-  return { __esModule: true, default: none, Svg: none, Path: none, Rect: none };
+  return { __esModule: true, default: none, Svg: none, Path: none, Rect: none, Circle: none, Ellipse: none, Line: none, G: none };
 });
 
 const noop = () => {};
