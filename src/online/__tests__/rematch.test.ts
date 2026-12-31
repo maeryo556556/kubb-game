@@ -44,19 +44,25 @@ describe('a rematch', () => {
     });
   });
 
-  test('lets the other seat throw first, and numbers the next match\'s moves on from the last', () => {
+  test('tosses the coin again for who throws first, and numbers the next match\'s moves on from the last', () => {
     const room = finishedRoom();
-    const next = withRematch(withRematch(room, 'host', true)!, 'guest', true)!;
+    // 裏: the guest throws first this time, whatever the last match's toss said.
+    const next = withRematch(withRematch(room, 'host', true)!, 'guest', true, () => 0.9)!;
     expect(next.first).toBe('guest');
     expect(next.since).toBe(37);
     expect(next.lastMoveSeq).toBe(37);
     expect(startFollow(next)).toEqual({ applied: 37, replaying: null });
-    // And back again for the one after.
-    expect(withRematch(withRematch({ ...next, status: 'finished' }, 'guest', true)!, 'host', true)!.first).toBe('host');
+    // Each rematch is its own toss, not an alternation: 表 and 裏 are both possible again.
+    expect(
+      withRematch(withRematch({ ...next, status: 'finished' }, 'guest', true)!, 'host', true, () => 0.1)!.first,
+    ).toBe('host');
+    expect(
+      withRematch(withRematch({ ...next, status: 'finished' }, 'guest', true)!, 'host', true, () => 0.9)!.first,
+    ).toBe('guest');
   });
 
   test('the kept squads can go ready straight away, and the second ready starts the match', () => {
-    let room = withRematch(withRematch(finishedRoom(), 'host', true)!, 'guest', true)!;
+    let room = withRematch(withRematch(finishedRoom(), 'host', true)!, 'guest', true, () => 0.9)!;
     room = withReady(room, 'host', true)!;
     room = withReady(room, 'guest', true)!;
     expect(room).toMatchObject({ status: 'playing', turn: 'guest' });

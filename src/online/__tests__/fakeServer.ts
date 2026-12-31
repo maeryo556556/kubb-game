@@ -17,7 +17,8 @@ export const UID: Record<Seat, string> = { host: 'host-uid', guest: 'guest-uid' 
 
 /** A room whose match has just started: both squads in, both ready. */
 export function startedRoom(code = 'ABC234'): Room {
-  let room = withGuest(newRoom(code as RoomCode, UID.host, 1_800_000_000_000), UID.guest, 1_800_000_001_000);
+  // The coin is pinned to 表 (the host first) here; the toss itself is tested in room.test.ts.
+  let room = withGuest(newRoom(code as RoomCode, UID.host, 1_800_000_000_000, () => 0), UID.guest, 1_800_000_001_000);
   for (const step of [
     (r: Room) => withSquad(r, 'host', HOST_SQUAD),
     (r: Room) => withSquad(r, 'guest', GUEST_SQUAD),
