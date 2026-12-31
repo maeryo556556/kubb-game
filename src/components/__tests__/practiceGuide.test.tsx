@@ -78,6 +78,7 @@ describe('PracticeGuide opening close-up (A′)', () => {
     expect(text).not.toContain(LESSONS[0].goal);
     expect(text).toContain(shot.name);
     expect(text).toContain(shot.role);
-    expect(text).toContain('タップで次へ');
+    // No 「タップで次へ」 written on it: the tap still advances, the words are gone.
+    expect(text).not.toContain('タップで次へ');
   });
 });
