@@ -168,7 +168,7 @@ await moment(null);
 await page.getByLabel('メニュー', { exact: true }).click();
 await page.getByText('メニューに戻る', { exact: true }).click();
 await page.waitForTimeout(2000);
-await page.getByLabel('遊び方', { exact: true }).click();
+await page.getByLabel('ルール', { exact: true }).click();
 await page.waitForTimeout(4000);
 
 const HIT = 'lesson 1: the throw that hit, 6 s (hit stop, marks, shake, headline, confetti)';

@@ -1,7 +1,7 @@
 /**
  * @jest-environment jsdom
  */
-// Scenario 4 (issue #340): 「？ 遊び方」, the guided practice, played lesson by lesson to 「ルール習得！」 and back to the
+// Scenario 4 (issue #340): 「？ ルール」, the guided practice, played lesson by lesson to 「ルール習得！」 and back to the
 // title menu. Each lesson is cleared by throwing on the practice field, as a player does.
 import { AppDriver, seedRandom } from './appDriver';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
@@ -52,7 +52,7 @@ async function clearLesson(): Promise<number> {
 
 describe('チュートリアル (シナリオ4)', () => {
   it('開始→各レッスン→ルール習得→おわりでタイトルへ', async () => {
-    await d.press('遊び方');
+    await d.press('ルール');
     expect(d.text).toContain(`1 / ${LESSONS.length}`);
     // The lesson opens on a close-up of the baton, named with its role, before any throw.
     expect(d.text).toContain('カストピンナ');
@@ -85,13 +85,13 @@ describe('チュートリアル (シナリオ4)', () => {
   }, 180_000);
 
   it('途中の「やめる」でタイトルへ戻る', async () => {
-    await d.press('遊び方');
+    await d.press('ルール');
     await d.press('やめる');
     expect(d.has('ランダム対戦')).toBe(true);
   });
 
   it('近接ショットはタップで進み、最後のタップで投げられる。もう一度見るで再生する', async () => {
-    await d.press('遊び方');
+    await d.press('ルール');
     expect(d.text).toContain('投げる棒');
     expect(d.text).toContain('タップで次へ');
     // Left alone, the explanation stays: nothing is missed by not tapping.
@@ -116,7 +116,7 @@ describe('チュートリアル (シナリオ4)', () => {
   });
 
   it('投擲者は再投・やり直しでもパパ固定', async () => {
-    await d.press('遊び方');
+    await d.press('ルール');
     await tapThroughIntro();
     // The scene draws パパ throwing throughout the practice, never the next in rotation.
     expect(d.throwerId).toBe('papa');

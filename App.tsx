@@ -713,7 +713,7 @@ function Game() {
     setRoomToOpen(null);
     setOnline(false);
   };
-  /** The title menu, with no match to go back to. The 「？ 遊び方」 button is on it only (issue #130). */
+  /** The title menu, with no match to go back to. The 「？ ルール」 button is on it only (issue #130). */
   const title = !practice && menuOpen && !resumable;
   const screen = menuScreen(resumable, online);
   /** The menu and the screens that set a match up: the menu tune plays and the HUD's buttons step aside. */
@@ -1216,12 +1216,21 @@ useEffect(() => {
       {/* The practice has its own panel up here; elsewhere ⚙ opens the settings (issues #126, #141).
           Not over a confirmation, summary or setup sheet: those are answered first. */}
       {!practice && !historyOpen && setupSheet === null && pendingNewGame === null && skipConfirm === null && skipSummary === null && (
-        <View style={[styles.corner, { top: hudBox.top, right: hudBox.right }]}>
-          {settingsShown && <RoundButton icon="settings" onPress={openSettings} />}
-          {title && !online && <RoundButton icon="help" onPress={() => practise(0)} />}
-          {/* Before a match the menu is already up; in play or on the result ☰ opens it. */}
-          {!preGame && <RoundButton icon="menu" onPress={toMenu} />}
-        </View>
+        <>
+          {/* Layout D: the rules sit alone at the top left, the settings (and ☰ in play) at the top
+              right, so the two no longer crowd one corner of the title screen. Both corners take
+              hudBox's safe-area-aware offsets, clear of the notch and Dynamic Island. */}
+          {title && !online && (
+            <View style={[styles.cornerLeft, { top: hudBox.top, left: hudBox.left }]}>
+              <RoundButton icon="help" onPress={() => practise(0)} />
+            </View>
+          )}
+          <View style={[styles.corner, { top: hudBox.top, right: hudBox.right }]}>
+            {settingsShown && <RoundButton icon="settings" onPress={openSettings} />}
+            {/* Before a match the menu is already up; in play or on the result ☰ opens it. */}
+            {!preGame && <RoundButton icon="menu" onPress={toMenu} />}
+          </View>
+        </>
       )}
 
       {settingsOpen && (
@@ -1327,6 +1336,7 @@ const styles = StyleSheet.create({
   hudDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: HUD_EDGE, paddingTop: 6 },
   practicePanel: { position: 'absolute', top: HUD_TOP, left: HUD_INSET, right: HUD_INSET, alignItems: 'flex-start' },
   corner: { position: 'absolute', top: HUD_TOP, right: HUD_INSET, flexDirection: 'row', gap: 10, zIndex: 10 },
+  cornerLeft: { position: 'absolute', top: HUD_TOP, left: HUD_INSET, zIndex: 10 },
   kindSlot: { position: 'absolute', bottom: BOTTOM_INSET, left: 16, right: 16, alignItems: 'center' },
   kingFrame: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderWidth: 6, borderColor: '#ffd54a', opacity: 0.85 },
   bottom: { position: 'absolute', bottom: BOTTOM_INSET, left: 16, right: 16, alignItems: 'center', gap: BOTTOM_GAP },

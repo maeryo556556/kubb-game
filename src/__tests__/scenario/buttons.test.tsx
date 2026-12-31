@@ -19,7 +19,7 @@ afterEach(() => {
 });
 
 describe('ボタン一通り', () => {
-  it('設定と遊び方を開いて閉じる', async () => {
+  it('設定とルールを開いて閉じる', async () => {
     await d.press('設定');
     expect(d.has('設定')).toBe(true);
     // The computer's strength is chosen as a match starts, not here.
@@ -28,7 +28,7 @@ describe('ボタン一通り', () => {
     await d.press('閉じる');
     expect(d.has('ランダム対戦')).toBe(true);
 
-    await d.press('遊び方');
+    await d.press('ルール');
     expect(d.has('やめる')).toBe(true);
     await d.press('やめる');
     expect(d.has('ランダム対戦')).toBe(true);
