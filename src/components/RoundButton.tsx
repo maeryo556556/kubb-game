@@ -8,10 +8,10 @@ import { Pressable } from './TapPressable';
 /** Diameter of a button; the touch area reaches further through hitSlop. */
 const SIZE = 40;
 
-/** What a corner button shows: ？ 遊び方 opens the rules, ☰ the menu, ⚙ the settings (issues #126, #130). */
+/** What a corner button shows: ？ ルール opens the rules, ☰ the menu, ⚙ the settings (issues #126, #130). */
 export type RoundIcon = 'help' | 'menu' | 'settings';
 
-const LABEL: Record<RoundIcon, string> = { help: '遊び方', menu: 'メニュー', settings: '設定' };
+const LABEL: Record<RoundIcon, string> = { help: 'ルール', menu: 'メニュー', settings: '設定' };
 // The same dark panel as the selection cards (stage, character, setup), with no ring or shadow, so
 // the corner buttons sit on the same layer as the cards instead of floating above them. The fill is
 // opaque, not the cards' 0.85: the cards lie on the dimmed layer over the scenery while the corner
@@ -52,7 +52,7 @@ export const RoundButton = memo(function RoundButton({ icon, onPress }: Props) {
       ) : icon === 'help' ? (
         <View style={styles.pillContent}>
           <Text style={styles.mark}>？</Text>
-          <Text style={styles.pillText}>遊び方</Text>
+          <Text style={styles.pillText}>ルール</Text>
         </View>
       ) : (
         <GearIcon size={23} />
