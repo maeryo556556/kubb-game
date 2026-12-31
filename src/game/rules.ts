@@ -57,10 +57,14 @@ export function batonsForTurn(turnNumber: number): number {
 /** Turns each team gets before the match is decided on kubbs left. */
 export const TURN_LIMIT = 10;
 
-export function newMatch(turnLimit: number | null = TURN_LIMIT): MatchState {
+/**
+ * The opening position, with `first` to throw: the coin toss decides it each match, and the short
+ * opening turns (2-4-6) follow whoever starts, so the first team throws 2 and the other 4.
+ */
+export function newMatch(turnLimit: number | null = TURN_LIMIT, first: Team = 0): MatchState {
   const kubbs: Record<string, Kubb> = {};
   for (const p of PIECES) if (p.kind === 'kubb' && p.team !== null) kubbs[p.id] = { half: p.team, role: 'base' };
-  return { turn: 0, turnNumber: 1, kubbs, inkast: [], down: [], batonsLeft: batonsForTurn(1), winner: null, turnLimit };
+  return { turn: first, turnNumber: 1, kubbs, inkast: [], down: [], batonsLeft: batonsForTurn(1), winner: null, turnLimit };
 }
 
 /** Kubbs standing in `team`'s half: not felled this turn and not waiting to be thrown in. */

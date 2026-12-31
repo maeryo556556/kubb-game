@@ -330,10 +330,15 @@ export class Match {
   /**
    * Starts a new match from the opening position, with 0 to 2 pebbles strewn on the court by `random` (issue #103).
    * They stay where they lie for the whole match, for both teams. `turnLimit` is the turns each team gets,
-   * chosen before the match starts; null plays without a limit.
+   * chosen before the match starts; null plays without a limit. `first` is the team the coin toss put
+   * first: the field is turned round for it, so it throws from the near baseline like any team to move.
    */
-  restart(random: () => number = Math.random, turnLimit: number | null = TURN_LIMIT): void {
-    this.load({ rules: newMatch(turnLimit), moved: {}, off: [] }, scatterPebbles(random));
+  restart(random: () => number = Math.random, turnLimit: number | null = TURN_LIMIT, first: Team = 0): void {
+    this.load({ rules: newMatch(turnLimit, first), moved: {}, off: [] }, scatterPebbles(random));
+    if (first === 1) {
+      this.world.flip();
+      this.world.returnBaton();
+    }
   }
 
   /** Sets the field up as `position` says, with `pebbles` on the court, and starts the turn of the team to move from it. */
