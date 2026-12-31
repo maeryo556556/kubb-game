@@ -29,7 +29,7 @@ const TEAM_PADDING = 8;
 const MEMBER_GAP = 6;
 /** Width of a member's throwing-order number, and of the inkast mark, pixels. */
 const NUMBER = 18;
-const MARK = 8;
+const MARK = 24;
 /** A member's name on one line is never smaller than this, pixels: below it, it takes two lines (issue #286). */
 const NAME_ONE_LINE_MIN = 10;
 

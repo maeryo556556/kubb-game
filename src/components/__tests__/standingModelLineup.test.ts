@@ -60,11 +60,11 @@ describe('対戦メンバー画面のカード幅', () => {
   });
 
   it('名前幅はカード幅に追随し、最長名が1行で読める', () => {
-    expect(nameWidth(1200)).toBe(129);
-    expect(nameWidth(1200, true)).toBe(169);
+    expect(nameWidth(1200)).toBe(113);
+    expect(nameWidth(1200, true)).toBe(153);
     // ヴァイキング, the longest name, at the largest size (12 px) needs 72 px on one line.
     expect(nameWidth(1200)).toBeGreaterThanOrEqual(72);
     // A phone-width screen still gets its full width, as before.
-    expect(nameWidth(390)).toBe(72);
+    expect(nameWidth(390)).toBe(56);
   });
 });

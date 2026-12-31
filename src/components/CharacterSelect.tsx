@@ -12,7 +12,7 @@ import { CHARACTER_LIST, CHARACTERS, Character, CharacterId, SQUAD_SIZE, Squad, 
 import { dropSlot, moveMember, orderSlots, slotShift, toggleMember } from '../game/formation';
 import { Team } from '../game/rules';
 import { CELL, faceGrid } from './faceGrid';
-import { THROW_KIND } from './ThrowKindBanner';
+import { InkastMark } from './HudIcons';
 import { NO_BROWSER_PAN } from './PullToThrow';
 import { StatTags } from './StatsBars';
 import { StatsRadar, radarCatch, strongestKeys } from './StatsRadar';
@@ -372,11 +372,7 @@ function Slots({ squad, focus, color, layout, onFocus, onMove }: SlotsProps) {
                   max={10}
                   style={styles.slotName}
                 />
-                {member.inkaster && (
-                  <Text style={styles.inkastTag} numberOfLines={1}>
-                    インカスト
-                  </Text>
-                )}
+                {member.inkaster && <InkastMark style={styles.inkastTag} />}
               </>
             ) : (
               <Text style={styles.empty}>空き</Text>
@@ -679,18 +675,8 @@ const styles = StyleSheet.create({
   },
   slotName: { color: '#fff', textAlign: 'center', alignSelf: 'stretch', userSelect: 'none' },
   empty: { color: 'rgba(255,255,255,0.5)', fontSize: 12, marginTop: 20, userSelect: 'none' },
-  inkastTag: {
-    position: 'absolute',
-    bottom: -10,
-    color: '#fff',
-    fontSize: 8,
-    lineHeight: 12,
-    paddingHorizontal: 3,
-    borderRadius: 6,
-    overflow: 'hidden',
-    backgroundColor: THROW_KIND.inkast.color,
-    userSelect: 'none',
-  },
+  // The winged kubb under the slot, where the inkast tag used to sit.
+  inkastTag: { position: 'absolute', bottom: -9 },
   models: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, pointerEvents: 'none' },
   faces: { flexDirection: 'row', flexWrap: 'wrap', gap: CELL.gap },
   icon: {

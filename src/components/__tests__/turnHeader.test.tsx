@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it, jest } from '@jest/globals';
 import { ReactElement, ReactNode, isValidElement } from 'react';
 import { StyleSheet } from 'react-native';
 
@@ -6,6 +6,11 @@ import { CHARACTERS, CHARACTER_IDS } from '../../game/characters';
 import { CharacterIcon } from '../CharacterIcon';
 import { ThrowerChip } from '../MatchRatings';
 import { TurnHeader } from '../TurnHeader';
+
+jest.mock('react-native-svg', () => {
+  const none = () => null;
+  return { __esModule: true, default: none, Svg: none, Path: none, Circle: none, Ellipse: none };
+});
 
 type El = ReactElement<{ children?: ReactNode; style?: unknown; testID?: string; numberOfLines?: number }>;
 
