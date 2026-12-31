@@ -6,7 +6,17 @@ import { TitleMenu } from '../TitleMenu';
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
 jest.mock('react-native-svg', () => {
   const none = () => null;
-  return { __esModule: true, default: none, Svg: none, Path: none };
+  return {
+    __esModule: true,
+    default: none,
+    Svg: none,
+    Path: none,
+    Circle: none,
+    Ellipse: none,
+    Rect: none,
+    Line: none,
+    G: none,
+  };
 });
 
 const noop = () => {};
