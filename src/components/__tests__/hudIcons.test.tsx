@@ -1,10 +1,21 @@
 import { describe, expect, it, jest } from '@jest/globals';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { BatonIcons, InkastIcons, KUBB_ICON, KubbIcons } from '../HudIcons';
+import { BatonIcons, InkastIcons, InkastMark, KUBB_ICON, KubbIcons } from '../HudIcons';
 
 // Render through react-native-web, as the web build does, to read what the icons really show and say.
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
+// The real svg package cannot load under jest; stand it in with elements that keep their fills,
+// so a test can read which colours an icon is drawn in.
+jest.mock('react-native-svg', () => {
+  const React = jest.requireActual<typeof import('react')>('react');
+  const shape = (tag: string) => {
+    const Shape = (props: Record<string, unknown>) => React.createElement(tag, props);
+    Shape.displayName = tag;
+    return Shape;
+  };
+  return { __esModule: true, default: shape('svg'), Svg: shape('svg'), Path: shape('path'), Circle: shape('circle'), Ellipse: shape('ellipse') };
+});
 
 /** All the text in `html`, tags stripped. */
 const textOf = (html: string) => html.replace(/<!-- -->/g, '').replace(/<[^>]+>/g, '');
@@ -25,6 +36,15 @@ describe('HUDのアイコンは数字を横に出さず、数は読み上げに�
     const html = renderToStaticMarkup(<InkastIcons count={3} color="#8e44c9" />);
     expect(textOf(html)).toBe('');
     expect(ariaLabel(html)).toBe('インカスト 残り3個');
+  });
+
+  it('インカスト担当の印は青い翼の木クッブで、紫の矩形ではない', () => {
+    const html = renderToStaticMarkup(<InkastMark />);
+    expect(html).toContain('data-testid="inkast-mark"');
+    expect(html).toContain('#8cc8fa');
+    expect(html).toContain('#3478d8');
+    expect(html).toContain('#c48d52');
+    expect(html).not.toContain('#8e44c9');
   });
 
   it('陣地のクッブは陣地名だけを出す', () => {
