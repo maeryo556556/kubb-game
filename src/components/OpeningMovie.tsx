@@ -8,7 +8,9 @@
 import { useEventListener } from 'expo';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
+
+import { SkipIcon } from './GameIcons';
 
 import { GameSettings, parseSettings } from '../audio/settings';
 import { readSettings } from '../audio/settingsFile';
@@ -68,7 +70,7 @@ export default function OpeningMovie({ onDone }: { onDone: () => void }) {
     >
       <VideoView style={styles.video} player={player} contentFit="contain" nativeControls={false} />
       <View style={styles.skip} pointerEvents="none">
-        <Text style={styles.skipText}>⏭</Text>
+        <SkipIcon size={20} />
       </View>
     </Pressable>
   );
@@ -88,5 +90,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: 'rgba(0,0,0,0.35)',
   },
-  skipText: { fontSize: 20, color: '#fff' },
 });

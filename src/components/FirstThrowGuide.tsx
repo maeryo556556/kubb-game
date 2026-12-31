@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
 
 import { Text } from './AppText';
+import { GuideHand } from './GuideHand';
 
 // The web build has no native animation driver and warns if asked for one.
 const useNativeDriver = Platform.OS !== 'web';
@@ -68,7 +69,9 @@ export function FirstThrowGuide({ busy }: { busy: () => boolean }) {
   return (
     <View style={styles.at} pointerEvents="none" testID="first-throw-guide">
       <Text style={styles.trail}>↑</Text>
-      <Animated.Text style={[styles.hand, move]}>👆</Animated.Text>
+      <Animated.View style={move}>
+        <GuideHand size={48} />
+      </Animated.View>
       <Text style={styles.hint}>引いて離すと投げる</Text>
     </View>
   );
@@ -78,7 +81,6 @@ const styles = StyleSheet.create({
   // Low over the pull area, clear of the throw card at the foot of the screen.
   at: { position: 'absolute', left: 0, right: 0, bottom: '18%', alignItems: 'center', gap: 2 },
   trail: { color: '#fff', fontSize: 28, textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 4 },
-  hand: { fontSize: 36 },
   hint: {
     color: '#fff',
     fontSize: 15,

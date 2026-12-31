@@ -2,6 +2,7 @@ import { MutableRefObject, useEffect, useLayoutEffect, useRef, useState } from '
 import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
 
 import { Text } from './AppText';
+import { GuideHand } from './GuideHand';
 import type { ToScreen } from './KubbScene';
 import type { KubbWorld } from '../game/KubbWorld';
 import { Callout, Gesture, Point, anchorPoint } from '../game/tutorial';
@@ -86,13 +87,18 @@ export function LessonCallouts({ callouts, gesture, world, toScreen, busy, heigh
   );
 }
 
-/** A name over the thing it names, its tail pointing down at `at`. */
+/**
+ * A name held clear above the thing it names, joined to it by a leader line: the bubble used to sit
+ * right over the piece, hiding the very thing being named, so it now floats a stem's length above
+ * and the line, not the label, touches the piece.
+ */
 function NameBubble({ name, at }: { name: string; at: OnScreen }) {
   return (
     <View style={[styles.bubbleAt, { left: at.x - BUBBLE_W / 2, top: at.y }]} aria-label={name}>
       <Text style={styles.bubble} numberOfLines={1}>
         {name}
       </Text>
+      <View style={styles.stem} />
       <View style={styles.tail} />
     </View>
   );
@@ -119,13 +125,17 @@ function Hand({ way, at }: { way: Gesture; at: OnScreen }) {
   return (
     <View style={place} aria-label={way === 'pull' ? '上へ引っ張って投げる' : '左右にドラッグで移動'}>
       <Text style={styles.trail}>{way === 'pull' ? '↑' : '⇠ ⇢'}</Text>
-      <Animated.Text style={[styles.hand, move]}>👆</Animated.Text>
+      <Animated.View style={move}>
+        <GuideHand />
+      </Animated.View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  bubbleAt: { position: 'absolute', width: BUBBLE_W, alignItems: 'center', transform: [{ translateY: -34 }] },
+  // The bubble, its stem and its tail together: the tail's tip lands on the piece, the label clear above it.
+  bubbleAt: { position: 'absolute', width: BUBBLE_W, alignItems: 'center', transform: [{ translateY: -84 }] },
+  stem: { width: 2, height: 38, backgroundColor: 'rgba(255,255,255,0.9)' },
   bubble: {
     color: '#1a1a1a',
     backgroundColor: '#fff',
@@ -148,5 +158,4 @@ const styles = StyleSheet.create({
   pullAt: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   slideAt: { position: 'absolute', width: 80, alignItems: 'center' },
   trail: { color: '#fff', fontSize: 28, textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 4 },
-  hand: { fontSize: 34 },
 });

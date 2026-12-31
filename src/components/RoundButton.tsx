@@ -2,6 +2,7 @@ import { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { Text } from './AppText';
+import { GearIcon } from './GameIcons';
 import { Pressable } from './TapPressable';
 
 /** Diameter of a button; the touch area reaches further through hitSlop. */
@@ -54,8 +55,7 @@ export const RoundButton = memo(function RoundButton({ icon, onPress }: Props) {
           <Text style={styles.pillText}>遊び方</Text>
         </View>
       ) : (
-        // U+FE0E asks for the plain glyph rather than the emoji.
-        <Text style={styles.gear}>⚙︎</Text>
+        <GearIcon size={23} />
       )}
     </Pressable>
   );
@@ -75,9 +75,6 @@ const styles = StyleSheet.create({
   pillContent: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   pillText: { color: '#fff', fontSize: 15 },
   mark: { color: '#fff', fontSize: 22 },
-  // The ⚙ glyph sits small in its em box, so it is set larger to fill the button like the ☰ and the ？ (issue #141).
-  // Its ink also sits 2px below the line box's middle, so it is drawn 2px higher to centre it in the button (issue #155).
-  gear: { color: '#fff', fontSize: 28, lineHeight: 32, transform: [{ translateY: -2 }] },
   bars: { gap: 4 },
   bar: { width: 20, height: 3, borderRadius: 1.5, backgroundColor: '#fff' },
 });

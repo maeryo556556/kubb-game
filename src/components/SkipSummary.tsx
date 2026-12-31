@@ -2,6 +2,7 @@ import { StyleSheet, View } from 'react-native';
 
 import type { CpuTurnSummary } from '../game/skipSummary';
 import { Text } from './AppText';
+import { CrownIcon } from './GameIcons';
 import { Pressable } from './TapPressable';
 
 /**
@@ -15,8 +16,14 @@ export function SkipSummary({ summary, onClose }: { summary: CpuTurnSummary; onC
       <Text style={styles.title}>CPUのターン</Text>
       <View style={styles.lines}>
         <Text style={styles.line}>倒したクッブ {summary.felled}</Text>
-        {summary.king === 'win' && <Text style={[styles.line, styles.king]}>👑 キングを倒した</Text>}
-        {summary.king === 'foul' && <Text style={[styles.line, styles.king]}>👑 キングに当たってファウル</Text>}
+        {summary.king !== null && (
+          <View style={styles.kingRow}>
+            <CrownIcon size={20} />
+            <Text style={[styles.line, styles.king]}>
+              {summary.king === 'win' ? 'キングを倒した' : 'キングに当たってファウル'}
+            </Text>
+          </View>
+        )}
         {summary.limit && <Text style={styles.line}>ターン制限で決着</Text>}
         {summary.penaltyPlacement && <Text style={styles.line}>ペナルティクッブを置く番です</Text>}
       </View>
@@ -42,5 +49,6 @@ const styles = StyleSheet.create({
   lines: { alignItems: 'center', gap: 2 },
   line: { color: '#fff', fontSize: 17 },
   king: { color: '#ffd54a' },
+  kingRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   next: { color: 'rgba(255,255,255,0.72)', fontSize: 12 },
 });

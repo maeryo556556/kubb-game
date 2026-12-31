@@ -11,6 +11,8 @@ interface Props {
   onQuick: () => void;
   onCpu: () => void;
   onOnline: () => void;
+  /** Opens the last matches; a quiet line under the cards, not a fourth way to start. */
+  onHistory: () => void;
 }
 
 interface Mode {
@@ -30,10 +32,10 @@ interface Mode {
  * Sized to the window height in landscape (the iOS app), so the whole menu fits one screen without scrolling,
  * shorter while the resume button is above the cards.
  */
-export function TitleMenu({ onResume, onQuick, onCpu, onOnline }: Props) {
+export function TitleMenu({ onResume, onQuick, onCpu, onOnline, onHistory }: Props) {
   const { width, height } = useWindowDimensions();
   const landscape = width > height;
-  const cardHeight = landscape ? Math.max(184, Math.min(272, height - (onResume ? 186 : 122))) : 300;
+  const cardHeight = landscape ? Math.max(184, Math.min(272, height - (onResume ? 230 : 166))) : 300;
 
   const modes: Mode[] = [
     { title: 'ランダム対戦', sub: 'すぐ遊ぶ', color: '#2f9e5a', picture: require('../../assets/title/random.webp'), onPress: onQuick },
@@ -71,12 +73,25 @@ export function TitleMenu({ onResume, onQuick, onCpu, onOnline }: Props) {
           </Pressable>
         ))}
       </View>
+      <Pressable style={styles.history} onPress={onHistory} hitSlop={8} accessibilityRole="button">
+        <Text style={styles.historyText}>戦績</Text>
+      </Pressable>
     </>
   );
 }
 
 const styles = StyleSheet.create({
   row: { alignSelf: 'stretch', flexDirection: 'row', gap: 12 },
+  history: {
+    alignSelf: 'flex-end',
+    minHeight: 32,
+    paddingHorizontal: 14,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  historyText: { color: '#fff', fontSize: 14 },
   card: { flex: 1, borderRadius: 16, overflow: 'hidden', minHeight: 44 },
   picture: { flex: 1, width: '100%' },
   band: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 10 },

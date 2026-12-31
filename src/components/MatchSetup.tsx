@@ -101,7 +101,9 @@ export function MatchSetup({ difficulty, onDifficulty, turnLimit, onTurnLimit, o
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: 'rgba(20,20,20,0.85)',
+    // Opaque, not the selection cards' 0.85: this sheet sits over the lineup and the scenery, and
+    // through a translucent fill both showed and the labels were hard to read.
+    backgroundColor: 'rgb(20,20,20)',
     borderRadius: 16,
     paddingHorizontal: 24,
     paddingVertical: 18,
@@ -111,14 +113,15 @@ const styles = StyleSheet.create({
     maxWidth: 520,
   },
   group: { alignSelf: 'stretch', gap: 8 },
-  label: { color: 'rgba(255,255,255,0.72)', fontSize: 13, textAlign: 'center' },
+  label: { color: 'rgba(255,255,255,0.85)', fontSize: 13, textAlign: 'center' },
   row: { flexDirection: 'row', gap: 10 },
   choice: {
     flex: 1,
     minHeight: 56,
     borderRadius: 12,
     borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.25)',
+    borderColor: 'rgba(255,255,255,0.35)',
+    backgroundColor: 'rgba(255,255,255,0.08)',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
