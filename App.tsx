@@ -48,6 +48,10 @@ import { loadCharacterPictures } from './src/components/characterPictures';
 import { loadStagePictures } from './src/components/stagePictures';
 import { Pressable } from './src/components/TapPressable';
 import { TitleMenu } from './src/components/TitleMenu';
+import { MatchHistory } from './src/components/MatchHistory';
+import { CrownIcon } from './src/components/GameIcons';
+import { MatchKind, MatchRecord, addRecord, makeRecord, parseHistory, serializeHistory } from './src/game/matchHistory';
+import { readHistory, writeHistory } from './src/game/historyFile';
 import { THROW_KIND_BANNER_HEIGHT, ThrowKindBanner } from './src/components/ThrowKindBanner';
 import { TurnBanner } from './src/components/TurnBanner';
 import { TurnHeader } from './src/components/TurnHeader';
@@ -235,6 +239,11 @@ function Game() {
   const [online, setOnline] = useState(false);
   /** Whether the settings opened by the ⚙ button are over everything else (issue #126). */
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /** The last matches kept between launches, newest first; 戦績 on the title menu shows them. */
+  const [history, setHistory] = useState<MatchRecord[]>(() => parseHistory(readHistory()));
+  const [historyOpen, setHistoryOpen] = useState(false);
+  /** The way the match under way was started, for its record; set as each match starts. */
+  const [matchKind, setMatchKind] = useState<MatchKind>('cpu');
   /**
    * The match-setup sheet over the title menu (ランダム対戦: the turn count) or the lineup (CPU対戦: the
    * computer's strength and the turn count), shown as the match starts; null while it is closed.
@@ -497,6 +506,7 @@ function Game() {
       game.load({ rules: newMatch(), moved: {}, off: [] }, pebbles);
       setKept(null);
       setOnlineGame(new OnlineGame(game, seat, room, moveChannel(room.code, seat)));
+      setMatchKind('online');
       setMode('online');
       setStageChosen(true);
       setPicked(squads);
@@ -588,6 +598,7 @@ function Game() {
    */
   const start = () => setSetupSheet('cpu');
   const startCpuMatch = () => {
+    setMatchKind('cpu');
     setSetupSheet(null);
     game.restart(Math.random, settings.turnLimit);
     setMatchNo((n) => n + 1);
@@ -604,6 +615,7 @@ function Game() {
   const quickPlay = () => setSetupSheet('random');
   const startRandomMatch = () => {
     const squads = quickPlaySquads();
+    setMatchKind('random');
     setSetupSheet(null);
     choose('cpu');
     pickStage(backdrop);
@@ -757,6 +769,31 @@ useEffect(() => {
     return () => clearTimeout(timer);
   }, [won, rules, revealIn]);
   const result = won && revealed === rules ? won : null;
+  // A finished match goes into the history once, as its result is revealed; the rules object is the
+  // match's identity, so re-renders and the result card coming and going never record it twice.
+  const recordedFor = useRef<typeof rules | null>(null);
+  useEffect(() => {
+    if (!result || !cast || recordedFor.current === rules) return;
+    recordedFor.current = rules;
+    const player = mine ?? PLAYER_TEAM;
+    const opponent: Team = player === 0 ? 1 : 0;
+    const record = makeRecord({
+      at: new Date(),
+      kind: matchKind,
+      difficulty: matchKind === 'online' ? null : settings.cpuDifficulty,
+      stage,
+      player,
+      winner: result,
+      turns: rules.turnNumber,
+      stats: match.stats,
+      squads: [cast[player].map((id) => CHARACTERS[id].name), cast[opponent].map((id) => CHARACTERS[id].name)],
+    });
+    setHistory((h) => {
+      const next = addRecord(h, record);
+      writeHistory(serializeHistory(next));
+      return next;
+    });
+  }, [result, cast, rules, mine, matchKind, settings.cpuDifficulty, stage, match.stats]);
   /** The turn of the match under way, signalled with a banner and a chime as it starts (issue #190); not in the practice. */
   const turnUnderWay =
     !practice && cast !== null ? turnStart(rules, matchNo, mode === 'cpu' ? CPU_TEAM : mine !== null ? other(mine) : null) : null;
@@ -830,9 +867,10 @@ useEffect(() => {
 {matchFlashesShown && king && (
   <TurnBanner
     key={'king-' + rules.turnNumber + '-' + turn}
-    title="👑 キングを狙え！"
+    title="キングを狙え！"
     sub={'あと1本で決着'}
     color="#ffd54a"
+    icon={<CrownIcon size={34} />}
   />
 )}
 {turnAnnounced && !king && matchFlashesShown && (
@@ -1168,6 +1206,7 @@ useEffect(() => {
                 onQuick={() => requestNewGame('random')}
                 onCpu={() => requestNewGame('cpu')}
                 onOnline={() => requestNewGame('online')}
+                onHistory={() => setHistoryOpen(true)}
               />
             )}
           </View>
@@ -1176,7 +1215,7 @@ useEffect(() => {
 
       {/* The practice has its own panel up here; elsewhere ⚙ opens the settings (issues #126, #141).
           Not over a confirmation, summary or setup sheet: those are answered first. */}
-      {!practice && setupSheet === null && pendingNewGame === null && skipConfirm === null && skipSummary === null && (
+      {!practice && !historyOpen && setupSheet === null && pendingNewGame === null && skipConfirm === null && skipSummary === null && (
         <View style={[styles.corner, { top: hudBox.top, right: hudBox.right }]}>
           {settingsShown && <RoundButton icon="settings" onPress={openSettings} />}
           {title && !online && <RoundButton icon="help" onPress={() => practise(0)} />}
@@ -1188,6 +1227,12 @@ useEffect(() => {
       {settingsOpen && (
         <View style={[styles.resultLayer, layerPad]}>
           <SettingsPanel onClose={() => setSettingsOpen(false)} />
+        </View>
+      )}
+
+      {historyOpen && (
+        <View style={[styles.resultLayer, layerPad]}>
+          <MatchHistory history={history} onClose={() => setHistoryOpen(false)} />
         </View>
       )}
 
