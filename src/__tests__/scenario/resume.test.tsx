@@ -21,7 +21,7 @@ afterEach(() => {
 });
 
 /** The buttons and cues of a match in play: none may be on the title menu (issue #341). */
-const MATCH_CONTROLS = ['次の投擲へ', 'CPUのターンへ', 'ここに置く', 'skip-cpu-turn', '👑 キングを狙え！'];
+const MATCH_CONTROLS = ['次の投擲へ', 'CPUのターンへ', 'ここに置く', 'skip-cpu-turn', 'キングを狙え！'];
 const matchControlsShown = () => MATCH_CONTROLS.filter((label) => d.has(label));
 
 /** ☰ → メニューに戻る: the match is left, kept for ▶. */
