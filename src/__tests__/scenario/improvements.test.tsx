@@ -35,6 +35,7 @@ describe('試合の外側の改善', () => {
   it('最初のカストピンナ照準で引く手のガイドが出て、1投したら消える。投擲で振動する', async () => {
     await d.press('ランダム対戦');
     await d.press('スタート');
+    await d.press('coin-toss');
     expect(d.has('first-throw-guide')).toBe(true);
     expect(d.has('引いて離すと投げる')).toBe(true);
     // The button that started the match answered the finger.

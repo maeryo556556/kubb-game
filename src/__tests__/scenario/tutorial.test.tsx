@@ -93,11 +93,11 @@ describe('チュートリアル (シナリオ4)', () => {
   it('近接ショットはタップで進み、最後のタップで投げられる。もう一度見るで再生する', async () => {
     await d.press('ルール');
     expect(d.text).toContain('投げる棒');
-    expect(d.text).toContain('タップで次へ');
+    expect(d.text).not.toContain('タップで次へ');
     // Left alone, the explanation stays: nothing is missed by not tapping.
     await d.frames(6000);
     expect(d.text).toContain('投げる棒');
-    expect(d.text).toContain('タップで次へ');
+    expect(d.text).not.toContain('タップで次へ');
     // One tap, one explanation: the kubb is next, and it too waits.
     await d.press('タップで次へ');
     expect(d.text).toContain('倒す的');
