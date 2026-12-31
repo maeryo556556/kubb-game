@@ -8,7 +8,7 @@ import { SkipSummary } from '../SkipSummary';
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
 jest.mock('react-native-svg', () => {
   const none = () => null;
-  return { __esModule: true, default: none, Svg: none, Path: none, Rect: none, Circle: none, Ellipse: none, Line: none, G: none };
+  return { __esModule: true, default: none, Svg: none, Path: none, Circle: none, Ellipse: none, Rect: none };
 });
 
 const noop = () => {};
@@ -29,6 +29,9 @@ describe('試合開始時の選択', () => {
     expect(html).toContain('∞');
     // The chosen ones (strong, 5) are the checked radios.
     expect(html.match(/aria-checked="true"/g)).toHaveLength(2);
+    // The panel's fill is opaque in MatchSetup's styles (rgb(20,20,20)): the lineup and scenery
+    // behind it must not show through the labels. (react-native-web hashes the colour into a
+    // class name, so it cannot be read back from the markup here.)
   });
 
   it('ランダム対戦では強さを出さず、ターン数だけ', () => {

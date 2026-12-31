@@ -28,6 +28,10 @@ const mockFake: {
 } = { player: null, listeners: new Map(), savedSettings: null };
 
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
+jest.mock('react-native-svg', () => {
+  const none = () => null;
+  return { __esModule: true, default: none, Svg: none, Path: none, Circle: none, Ellipse: none, Rect: none };
+});
 jest.mock('expo', () => ({
   useEventListener: (_player: unknown, event: string, handler: (payload?: unknown) => void) => {
     mockFake.listeners.set(event, handler);
@@ -81,12 +85,12 @@ afterEach(() => {
 });
 
 describe('オープニングムービー', () => {
-  it('全画面で再生が始まり、右下にスキップの⏭が出る', () => {
+  it('全画面で再生が始まり、右下にスキップボタンが出る', () => {
     open();
     expect(mockFake.player?.played).toBe(true);
     expect(mockFake.player?.loop).toBe(false);
     expect(container.querySelector('[data-testid="opening-movie"]')).not.toBeNull();
-    expect(container.textContent).toContain('⏭');
+    expect(container.querySelector('[aria-label="スキップ"]')).not.toBeNull();
     expect(done).toBe(0);
   });
 

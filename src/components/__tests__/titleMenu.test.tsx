@@ -6,17 +6,7 @@ import { TitleMenu } from '../TitleMenu';
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
 jest.mock('react-native-svg', () => {
   const none = () => null;
-  return {
-    __esModule: true,
-    default: none,
-    Svg: none,
-    Path: none,
-    Circle: none,
-    Ellipse: none,
-    Rect: none,
-    Line: none,
-    G: none,
-  };
+  return { __esModule: true, default: none, Svg: none, Path: none };
 });
 
 const noop = () => {};
@@ -28,9 +18,11 @@ describe('タイトルメニュー (issue #333)', () => {
   it('2人対戦は無く、ランダム対戦・CPU対戦・フレンド対戦だけ', () => {
     const html = renderToStaticMarkup(<TitleMenu onResume={null} onQuick={noop} onCpu={noop} onOnline={noop} onHistory={noop} />);
     const all = labels(html);
-    expect(all.filter((_, i) => i % 2 === 0)).toEqual(['ランダム対戦', 'CPU対戦', 'フレンド対戦', '戦績']);
+    expect(all.slice(0, 6).filter((_, i) => i % 2 === 0)).toEqual(['ランダム対戦', 'CPU対戦', 'フレンド対戦']);
     // Each card's band carries one short line under the mode's name, no explanation to read.
-    expect(all.filter((_, i) => i % 2 === 1)).toEqual(['すぐ遊ぶ', '選んで遊ぶ', '部屋番号で']);
+    expect(all.slice(0, 6).filter((_, i) => i % 2 === 1)).toEqual(['すぐ遊ぶ', '選んで遊ぶ', '部屋番号で']);
+    // 戦績 sits quietly under the cards, not as a fourth way to start.
+    expect(all[6]).toBe('戦績');
     expect(html).not.toContain('2人対戦');
     expect(html).not.toContain('端末を交互');
   });

@@ -6,6 +6,10 @@ import { PracticeGuide } from '../PracticeGuide';
 
 // Render through react-native-web, as the web build does, to read the text the panel really shows.
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
+jest.mock('react-native-svg', () => {
+  const none = () => null;
+  return { __esModule: true, default: none, Svg: none, Path: none, Circle: none, Ellipse: none, Rect: none };
+});
 
 /** All the text in `html`, tags stripped. */
 const textOf = (html: string) => html.replace(/<!-- -->/g, '').replace(/<[^>]+>/g, '');
@@ -30,7 +34,7 @@ const panel = (step: number, kind: 'playing' | 'cleared' = 'playing') =>
 describe('PracticeGuide (issue #314)', () => {
   it.each(LESSONS.map((l, i) => [l.title, i] as const))('%s: the panel says the goal and nothing more', (_, i) => {
     const l = LESSONS[i];
-    expect(panel(i)).toBe(`${i + 1} / ${LESSONS.length}やり直すやめる🎯 ${l.goal}`);
+    expect(panel(i)).toBe(`${i + 1} / ${LESSONS.length}やり直すやめる${l.goal}`);
   });
 
   it('shows no lesson title, explanation or tally while a lesson is played', () => {
@@ -42,7 +46,7 @@ describe('PracticeGuide (issue #314)', () => {
 
   it('a cleared goal is ticked, and the next lesson is named as it comes', () => {
     const text = panel(0, 'cleared');
-    expect(text).toContain(`✓ ${LESSONS[0].goal}`);
+    expect(text).toContain(`✓${LESSONS[0].goal}`);
     expect(text).toContain(`次は「${LESSONS[1].title}」`);
   });
 });

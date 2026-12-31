@@ -1,6 +1,11 @@
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it, jest } from '@jest/globals';
 
 import { firstThrowGuideShown } from '../FirstThrowGuide';
+
+jest.mock('react-native-svg', () => {
+  const none = () => null;
+  return { __esModule: true, default: none, Svg: none, Path: none, Circle: none, Ellipse: none, Rect: none };
+});
 
 const aiming = { done: false, canThrow: true, inkast: false, practice: false, pitchOpen: false };
 
