@@ -67,7 +67,11 @@ export interface Room {
   result: { winner: Seat | null } | null;
 }
 
-export function newRoom(code: RoomCode, hostUid: string, now: number): Room {
+/**
+ * A new room. Who throws first is drawn here, by coin, and kept in the room so both devices start the
+ * same match and show the same toss (表 the host, 裏 the guest); a rematch draws again (rematch.ts).
+ */
+export function newRoom(code: RoomCode, hostUid: string, now: number, random: () => number = Math.random): Room {
   return {
     code,
     status: 'waiting',
@@ -78,7 +82,7 @@ export function newRoom(code: RoomCode, hostUid: string, now: number): Room {
     version: 1,
     teams: { host: null, guest: null },
     ready: { host: false, guest: false },
-    first: 'host',
+    first: random() < 0.5 ? 'host' : 'guest',
     turn: null,
     board: null,
     lastMoveSeq: 0,
