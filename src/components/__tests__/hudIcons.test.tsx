@@ -1,7 +1,7 @@
 import { describe, expect, it, jest } from '@jest/globals';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { BatonIcons, InkastIcons, InkastMark, KUBB_ICON, KubbIcons } from '../HudIcons';
+import { BatonIcons, InkastIcons, InkastMark, KUBB_ICON, KubbIcons, batonsLeftShown } from '../HudIcons';
 
 // Render through react-native-web, as the web build does, to read what the icons really show and say.
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
@@ -99,5 +99,15 @@ describe('残り投擲はカストピンナ棒アイコンの本数', () => {
   it('残りの棒にはチーム色の帯が付く', () => {
     const html = renderToStaticMarkup(<BatonIcons left={2} total={3} color="#2f7fe0" />);
     expect(html.match(/47,\s*127,\s*224/g)).toHaveLength(2);
+  });
+});
+
+describe('カストピンナの残数表示は投げた瞬間に消費される', () => {
+  it('飛んでいる1本は残りから引く。判定後は二重に引かない', () => {
+    expect(batonsLeftShown(6, false)).toBe(6);
+    expect(batonsLeftShown(6, true)).toBe(5);
+    // Once it settles the rules have counted it, so the display shows the counted number as it is.
+    expect(batonsLeftShown(5, false)).toBe(5);
+    expect(batonsLeftShown(0, true)).toBe(0);
   });
 });

@@ -1,9 +1,12 @@
 import { describe, expect, it, jest } from '@jest/globals';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { TitleMenu } from '../TitleMenu';
+import { TitleMenu, titleCardHeight } from '../TitleMenu';
 
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
 jest.mock('react-native-svg', () => {
   const none = () => null;
   return { __esModule: true, default: none, Svg: none, Path: none };
@@ -33,5 +36,18 @@ describe('タイトルメニュー (issue #333)', () => {
     expect(labels(kept)[0]).toBe('ゲーム再開');
     const none = renderToStaticMarkup(<TitleMenu onResume={null} onQuick={noop} onCpu={noop} onOnline={noop} onHistory={noop} />);
     expect(none).not.toContain('resume-kept');
+  });
+});
+
+describe('モードカードの高さは画面に収まる', () => {
+  it('中断中の試合があっても、横画面の高さからはみ出さない', () => {
+    // A phone in landscape: the resume button used to push the cards past the foot of the screen.
+    expect(titleCardHeight(393, true, 21)).toBeLessThan(393 - 220);
+    expect(titleCardHeight(393, true, 21)).toBeGreaterThanOrEqual(132);
+  });
+
+  it('再開ボタンが無ければその分高く、背の高い画面では上限で止まる', () => {
+    expect(titleCardHeight(393, false, 21)).toBeGreaterThan(titleCardHeight(393, true, 21));
+    expect(titleCardHeight(800, false)).toBe(272);
   });
 });

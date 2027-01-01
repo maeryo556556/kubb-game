@@ -24,7 +24,7 @@ const wordsOf = (html: string) =>
 
 const A: Squad = ['papa', 'mama', 'kid', 'viking', 'lumberjack', 'robot'];
 const T0 = 1_800_000_000_000;
-const waiting = () => newRoom('ABC234' as RoomCode, 'host-uid', T0);
+const waiting = () => newRoom('ABC234' as RoomCode, 'host-uid', T0, () => 0);
 const step = (room: Room, change: (r: Room) => Room | null) => {
   const next = change(room);
   if (!next) throw new Error('step refused');
