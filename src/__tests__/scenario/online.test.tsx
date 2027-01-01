@@ -181,6 +181,12 @@ describe('フレンド対戦 (シナリオ3・Firebaseはインメモリの代�
     expect(room().status).toBe('playing');
     peer.enter(room());
     expect(d.match.phase).toBe('aiming');
+    // The room's coin opens the match here as on the other device: 表 the maker, 裏 the joiner.
+    expect(d.text).toContain('コイントス');
+    expect(d.text).toContain('表：部屋を作った人（あなた）');
+    expect(d.text).toContain('裏：入った人（相手）');
+    expect(d.text).toContain(room().first === 'host' ? '表！ あなたが先攻' : '裏！ 相手が先攻');
+    await d.press('coin-toss');
     expect(d.text).toMatch(/(あなた|相手)のターン/);
 
     const { mine, synced } = await playOnline(peer, 'host');

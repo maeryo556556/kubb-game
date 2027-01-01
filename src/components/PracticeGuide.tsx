@@ -89,7 +89,6 @@ export function PracticeGuide({ lesson, step, total, next, progress, children, o
             </Text>
             <Text style={[styles.introRole, intro.warn && styles.introWarn]}>{intro.role}</Text>
           </View>
-          <Text style={styles.hint}>タップで次へ ▶</Text>
         </Pressable>
       )}
 
@@ -99,7 +98,6 @@ export function PracticeGuide({ lesson, step, total, next, progress, children, o
         (next ? (
           <Pressable style={styles.layer} onPress={onNext} aria-label="次のレッスンへ">
             <LessonCleared title="クリア！" sub={`次は「${next.title}」`} />
-            <Text style={styles.hint}>タップですぐ次へ ▶</Text>
           </Pressable>
         ) : (
           <View style={styles.layer} pointerEvents="box-none">
@@ -202,7 +200,6 @@ const styles = StyleSheet.create({
   introName: { color: '#1a1a1a', fontSize: 26 },
   introRole: { color: '#b34a1d', fontSize: 16 },
   introWarn: { color: '#c62828' },
-  hint: { color: '#fff', fontSize: 14, backgroundColor: 'rgba(0,0,0,0.45)', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6, overflow: 'hidden' },
   noteAt: { position: 'absolute', top: '62%', left: 0, right: 0, alignItems: 'center' },
   note: {
     backgroundColor: 'rgba(20,20,20,0.82)',

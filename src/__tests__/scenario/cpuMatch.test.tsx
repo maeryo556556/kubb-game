@@ -44,6 +44,7 @@ describe('CPU対戦 (シナリオ2)', () => {
     expect(d.has('対戦メンバー')).toBe(true);
     await d.press('試合開始');
     await d.press('スタート');
+    await d.press('coin-toss');
     expect(d.text).toContain('ターン 1・あなたが投げる番です');
     // Played on the stage picked.
     expect(d.match.world.ground.name).toBe('砂');
@@ -93,7 +94,7 @@ describe('チーム編成 (シナリオ5)', () => {
     await d.press('試合開始');
     await d.press('スタート');
     expect(d.match.phase).toBe('aiming');
-    // The first to throw is the first picked.
-    expect(d.has('ロボの能力値')).toBe(true);
+    // The coin decides who opens; on the player's turn the first to throw is the first picked.
+    if (d.match.rules.turn === 0) expect(d.has('ロボの能力値')).toBe(true);
   }, 60_000);
 });

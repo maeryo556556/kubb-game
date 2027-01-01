@@ -27,6 +27,12 @@ describe('ランダム対戦 (シナリオ1)', () => {
     // Straight into the match against the computer: no stage or team to pick.
     expect(d.has('ステージ選択')).toBe(false);
     expect(d.has('対戦メンバー')).toBe(false);
+    // The coin opens the match: 表 is the player, 裏 the computer, and this seed lands 表.
+    expect(d.text).toContain('コイントス');
+    expect(d.text).toContain('表：あなた');
+    expect(d.text).toContain('裏：CPU');
+    expect(d.text).toContain('表！ あなたが先攻');
+    await d.press('coin-toss');
     expect(d.text).toContain('ターン 1・あなたが投げる番です');
     expect(d.match.phase).toBe('aiming');
 

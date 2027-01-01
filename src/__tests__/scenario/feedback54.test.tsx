@@ -17,7 +17,8 @@ const miss = (): Aim => ({ x: 0.5, yaw: 0, pitch: THROW.defaultPitch, power: 0.0
 let d: AppDriver;
 beforeEach(async () => {
   jest.useFakeTimers();
-  seedRandom(11);
+  // This seed's coin lands 表: the player throws first, as these scenarios play it.
+  seedRandom(7);
   d = await AppDriver.open();
 });
 afterEach(() => {
@@ -44,6 +45,7 @@ describe('build 54 フィードバック', () => {
     expect(d.has('ターン数 5ターン')).toBe(true);
     await d.press('ターン数 5ターン');
     await d.press('スタート');
+    await d.press('coin-toss');
     expect(d.match.rules.turnLimit).toBe(5);
     expect(d.has('あなたの番')).toBe(true);
     expect(d.has('残り5ターン')).toBe(true);
@@ -72,6 +74,7 @@ describe('build 54 フィードバック', () => {
     await d.press('CPUの強さ 強い');
     await d.press('ターン数 無制限');
     await d.press('スタート');
+    await d.press('coin-toss');
     expect(d.match.phase).toBe('aiming');
     expect(d.match.rules.turnLimit).toBeNull();
     // No limit, no turns-left in the HUD.

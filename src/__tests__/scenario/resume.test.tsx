@@ -11,7 +11,8 @@ import { planThrow } from '../../game/cpu';
 let d: AppDriver;
 beforeEach(async () => {
   jest.useFakeTimers();
-  seedRandom(3);
+  // This seed's coin lands 表: the player throws first, as these scenarios play it.
+  seedRandom(6);
   d = await AppDriver.open();
 });
 afterEach(() => {

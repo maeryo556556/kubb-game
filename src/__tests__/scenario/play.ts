@@ -15,6 +15,8 @@ export type Step = 'threw' | 'next' | 'handOver' | 'placed' | 'cpu' | 'over';
  * computer's penalty kubb, or, on the computer's turn, ⏩ if `skip` and frames until it is the player's move again.
  */
 export async function step(d: AppDriver, skip = true): Promise<Step> {
+  // The coin toss opening the match is tapped through first.
+  if (d.has('coin-toss')) await d.press('coin-toss');
   // A skipped CPU turn (⏭ confirmed, or the auto-skip setting) is summed up first: tap it away.
   if (d.has('skip-summary')) await d.press('skip-summary');
   const m = d.match;

@@ -50,6 +50,8 @@ import { Pressable } from './src/components/TapPressable';
 import { TitleMenu } from './src/components/TitleMenu';
 import { MatchHistory } from './src/components/MatchHistory';
 import { CrownIcon } from './src/components/GameIcons';
+import { CoinToss } from './src/components/CoinToss';
+import { CoinSide, coinSideOf, firstTeamOf, tossCoin } from './src/game/coinToss';
 import { MatchKind, MatchRecord, addRecord, makeRecord, parseHistory, serializeHistory } from './src/game/matchHistory';
 import { readHistory, writeHistory } from './src/game/historyFile';
 import { THROW_KIND_BANNER_HEIGHT, ThrowKindBanner } from './src/components/ThrowKindBanner';
@@ -103,8 +105,8 @@ interface Setup {
 /** Extra pixels around the thrower that still grab them. */
 
 /**
- * cpu: the player throws first and the computer plays 後手. online: two devices
- * in a room (issue #283), each playing its own team; the squads and the stage come from the room.
+ * cpu: the player against the computer, the coin deciding who throws first each match. online: two
+ * devices in a room (issue #283), each playing its own team; the squads and the stage come from the room.
  */
 type Mode = 'cpu' | 'online';
 
@@ -138,6 +140,16 @@ const squadStats = (squad: Squad) => squad.map((id) => CHARACTERS[id].stats);
 interface Practice {
   match: Match;
   step: number;
+}
+
+/** The coin toss opening a match, as it is depicted: the side drawn, and who each side is. */
+interface Coin {
+  side: CoinSide;
+  headsLabel: string;
+  tailsLabel: string;
+  headsColor: string;
+  tailsColor: string;
+  winnerLabel: string;
 }
 
 const LABELS: Record<Mode, Labels> = {
@@ -251,6 +263,8 @@ function Game() {
   const [setupSheet, setSetupSheet] = useState<'random' | 'cpu' | null>(null);
   /** A new game asked for while a match is kept for ▶, waiting on the discard confirmation; null otherwise. */
   const [pendingNewGame, setPendingNewGame] = useState<'random' | 'cpu' | 'online' | null>(null);
+  /** The coin toss being depicted as a match opens; play waits behind it. Null once it has landed. */
+  const [coin, setCoin] = useState<Coin | null>(null);
   /** ⏭ pressed, waiting on its confirmation while the game stands still; the CPU turn it would skip. */
   const [skipConfirm, setSkipConfirm] = useState<string | null>(null);
   /** What the skipped CPU turn did, shown until tapped away; null while there is nothing to sum up. */
@@ -259,7 +273,7 @@ function Game() {
   const progress = lesson && judge(lesson, match);
   /** The match stands still while the menu, the settings, or a confirmation/summary over it is up; the practice is never under them. */
   const paused =
-    practice === null && (menuOpen || settingsOpen || skipConfirm !== null || skipSummary !== null);
+    practice === null && (menuOpen || settingsOpen || skipConfirm !== null || skipSummary !== null || coin !== null);
   /** Kept between matches; the match is played on it. Picking one leaves the backdrop as it is (issue #186). */
   const [stage, setStage] = useState<StageId>(DEFAULT_STAGE);
   const [stageChosen, setStageChosen] = useState(false);
@@ -515,6 +529,21 @@ function Game() {
       setWatchers(chooseWatchers(SQUAD_SIZE));
       setCast(squads);
       setMenuOpen(false);
+      // A match just starting (no move settled yet) opens with the coin the room drew: 表 is the
+      // room's maker, 裏 the joiner, on both devices alike. Rejoining one under way shows no toss.
+      if (room.board === null && room.lastMoveSeq === room.since) {
+        const side = coinSideOf(room.first === 'host' ? 0 : 1);
+        const maker = seat === 'host' ? '部屋を作った人（あなた）' : '部屋を作った人（相手）';
+        const joiner = seat === 'guest' ? '入った人（あなた）' : '入った人（相手）';
+        setCoin({
+          side,
+          headsLabel: maker,
+          tailsLabel: joiner,
+          headsColor: TEAM_COLOR[room.first === 'host' ? 0 : 1],
+          tailsColor: TEAM_COLOR[room.first === 'guest' ? 0 : 1],
+          winnerLabel: room.first === seat ? 'あなた' : '相手',
+        });
+      }
     });
   };
 
@@ -597,10 +626,23 @@ function Game() {
    * which are kept as the next match's starting choices.
    */
   const start = () => setSetupSheet('cpu');
+  /** Opens a match against the computer: the coin is tossed for who throws first, then depicted. */
+  const tossForCpuMatch = () => {
+    const side = tossCoin();
+    game.restart(Math.random, settings.turnLimit, firstTeamOf(side));
+    setCoin({
+      side,
+      headsLabel: 'あなた',
+      tailsLabel: 'CPU',
+      headsColor: TEAM_COLOR[PLAYER_TEAM],
+      tailsColor: TEAM_COLOR[CPU_TEAM],
+      winnerLabel: side === 'heads' ? 'あなた' : 'CPU',
+    });
+  };
   const startCpuMatch = () => {
     setMatchKind('cpu');
     setSetupSheet(null);
-    game.restart(Math.random, settings.turnLimit);
+    tossForCpuMatch();
     setMatchNo((n) => n + 1);
     setWatchers(chooseWatchers(SQUAD_SIZE));
     setCast(picked);
@@ -619,7 +661,7 @@ function Game() {
     setSetupSheet(null);
     choose('cpu');
     pickStage(backdrop);
-    game.restart(Math.random, settings.turnLimit);
+    tossForCpuMatch();
     setStageChosen(true);
     setPicked(squads);
     setMatchNo((n) => n + 1);
@@ -873,7 +915,7 @@ useEffect(() => {
     icon={<CrownIcon size={34} />}
   />
 )}
-{turnAnnounced && !king && matchFlashesShown && (
+{turnAnnounced && !king && !coin && matchFlashesShown && (
         <TurnBanner
           key={turnAnnounced.key}
           title={`${label.team[turnAnnounced.team]}のターン`}
@@ -885,7 +927,8 @@ useEffect(() => {
           color={TEAM_COLOR[turnAnnounced.team]}
         />
       )}
-      {canThrow && (
+      {/* The pitch is a match's adjustment: the practice throws at the set angle, one move at a time. */}
+      {canThrow && !practice && (
         <PitchControl
           pitch={setup.pitch}
           onChange={(pitch) => setSetup((s) => ({ ...s, pitch }))}
@@ -1188,7 +1231,7 @@ useEffect(() => {
 
       {menuOpen && !practice && screen !== 'lobby' && (
         <View style={[styles.resultLayer, layerPad]}>
-          <View style={styles.resultCard}>
+          <View style={[styles.resultCard, styles.titleCard]}>
             <Text style={styles.resultTitle}>Kubb</Text>
             {resumable ? (
               // During a match the menu only goes back to it or abandons it, with nothing else to read (issues #116, #126).
@@ -1293,6 +1336,18 @@ useEffect(() => {
           <SkipSummary summary={skipSummary} onClose={() => setSkipSummary(null)} />
         </View>
       )}
+
+      {coin && !practice && (
+        <CoinToss
+          side={coin.side}
+          headsLabel={coin.headsLabel}
+          tailsLabel={coin.tailsLabel}
+          headsColor={coin.headsColor}
+          tailsColor={coin.tailsColor}
+          winnerLabel={coin.winnerLabel}
+          onDone={() => setCoin(null)}
+        />
+      )}
     </View>
   );
 }
@@ -1394,8 +1449,9 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 660,
   },
-  // The title menu's three mode cards share this width with every other card: at 660 each card is
-  // about 196 wide, room for its illustration and its name beside the ▶, and no wider than it needs.
+  // The title menu alone is narrower than the other cards: at 560 each mode card is about 165 wide,
+  // room for its illustration and its name beside the ▶, without spreading across the whole screen.
+  titleCard: { maxWidth: 560, paddingHorizontal: 16 },
   // The representatives and the match record side by side, so the card is no taller for the record;
   // on a narrow screen the record wraps under them.
   resultMain: {

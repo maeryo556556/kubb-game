@@ -312,7 +312,8 @@ describe('an online match between two devices', () => {
     }
     const last = server.room.lastMoveSeq;
     server.change((r) => withRematch(r, 'guest', true));
-    server.change((r) => withRematch(r, 'host', true));
+    // The rematch's coin is pinned to 裏 here, so the guest throws first in the new match.
+    server.change((r) => withRematch(r, 'host', true, () => 0.9));
     expect(server.room).toMatchObject({ status: 'teamSelect', first: 'guest', since: last, board: null, result: null });
     server.change((r) => withReady(r, 'host', true));
     server.change((r) => withReady(r, 'guest', true));

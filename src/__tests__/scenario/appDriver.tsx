@@ -313,6 +313,8 @@ export class AppDriver {
    * and direction, and lets go. The baton then flies on the app's own physics, scattered by the app's own spread.
    */
   async throwAim(aim: Aim): Promise<void> {
+    // The coin toss opening the match is tapped through, as a player in a hurry does.
+    if (this.has('coin-toss')) await this.press('coin-toss');
     const shown = <T,>(layer: T | null, what: string): T => {
       if (!layer) throw new Error(`no ${what} on screen: ${this.text}`);
       return layer;
@@ -323,7 +325,8 @@ export class AppDriver {
       drag.move((aim.x - this.match.world.standingAt) / 0.01);
       drag.end();
     });
-    await act(async () => shown(mockUi.pitch, 'pitch fan').onChange(aim.pitch));
+    // The practice has no pitch fan: it throws at the set angle, whatever aim was planned.
+    if (mockUi.pitch) await act(async () => mockUi.pitch!.onChange(aim.pitch));
     await act(async () => shown(mockUi.pull, 'pull layer').onGrip(true));
     await act(async () => {
       const pull = shown(mockUi.pull, 'pull layer');

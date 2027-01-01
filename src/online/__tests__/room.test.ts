@@ -22,7 +22,7 @@ import { RoomCode } from '../roomCode';
 const CODE = 'ABC234' as RoomCode;
 const T0 = 1_800_000_000_000;
 
-const waiting = () => newRoom(CODE, 'host-uid', T0);
+const waiting = () => newRoom(CODE, 'host-uid', T0, () => 0);
 const joined = () => withGuest(waiting(), 'guest-uid', T0 + 1000);
 const playing = (patch: Partial<Room> = {}): Room => ({ ...joined(), status: 'playing', turn: 'host', lastMoveSeq: 3, ...patch });
 
@@ -35,6 +35,11 @@ describe('a new room', () => {
     expect(room.expiresAt - room.createdAt).toBe(ROOM_TTL_MS);
     expect(room.lastMoveSeq).toBe(0);
     expect(room.turn).toBeNull();
+  });
+
+  test('who throws first is drawn by coin: 表 the host, 裏 the guest', () => {
+    expect(newRoom(CODE, 'host-uid', T0, () => 0.49).first).toBe('host');
+    expect(newRoom(CODE, 'host-uid', T0, () => 0.5).first).toBe('guest');
   });
 });
 
