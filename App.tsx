@@ -23,7 +23,7 @@ import { HitEffect, hitEffectMs } from './src/components/HitEffect';
 import { Lineup } from './src/components/Lineup';
 import LoadingScreen from './src/components/LoadingScreen';
 import { MatchRatings, ThrowerChip } from './src/components/MatchRatings';
-import { AdvantageBar, BatonIcons, InkastIcons, KubbIcons, kubbsIn } from './src/components/HudIcons';
+import { BatonIcons, InkastIcons, KubbIcons, batonsLeftShown, kubbsIn } from './src/components/HudIcons';
 import { GroundAt, KubbScene, SceneView, Spectator, ThrowerOnScreen, ToScreen } from './src/components/KubbScene';
 import { LessonCallouts } from './src/components/LessonCallouts';
 import { OnlineLobby } from './src/components/OnlineLobby';
@@ -61,7 +61,6 @@ import { aimHint, cpuHint } from './src/components/aimHint';
 import { leaveMatch, menuLeavesMatch, menuScreen } from './src/game/menu';
 import { resultReason } from './src/game/resultReason';
 import { loadModels } from './src/components/thrower/loadModels';
-import { kubbsToFell, leader } from './src/game/advantage';
 import { applauds } from './src/game/applause';
 import { CHARACTERS, CHARACTER_IDS, SQUAD_SIZE, Squad } from './src/game/characters';
 import {
@@ -877,8 +876,6 @@ useEffect(() => {
   const waiting = cpuHint({ cpuPlaces, cpuTurn, phase });
   // Praise is for the people playing (issue #235): the computer's own feats go by without a word.
   const praise = practice || (mode !== 'cpu' && mine === null) || turn !== (mine !== null ? other(mine) : CPU_TEAM) ? match.praise : null;
-  const toFell = kubbsToFell(rules);
-  const ahead = leader(toFell);
 
   return (
     <View style={styles.root}>
@@ -1002,22 +999,15 @@ useEffect(() => {
                   )
                 }
               />
+              {/* A baton in the air is already spent on the display, though the rules count it when it settles. */}
               {inkast ? (
                 <InkastIcons count={rules.inkast.length} color={TEAM_COLOR[other(turn)]} />
               ) : (
-                <BatonIcons left={rules.batonsLeft} total={match.batonsThisTurn} color={TEAM_COLOR[turn]} />
+                <BatonIcons left={batonsLeftShown(rules.batonsLeft, phase === 'flying')} total={match.batonsThisTurn} color={TEAM_COLOR[turn]} />
               )}
               <View style={[styles.hudSection, styles.hudDivider]}>
                 <KubbIcons {...kubbsIn(rules, 0)} label={label.half[0]} color={TEAM_COLOR[0]} />
                 <KubbIcons {...kubbsIn(rules, 1)} label={label.half[1]} color={TEAM_COLOR[1]} />
-                <AdvantageBar
-                  left0={toFell[0]}
-                  left1={toFell[1]}
-                  color0={TEAM_COLOR[0]}
-                  color1={TEAM_COLOR[1]}
-                  label={ahead === null ? '互角' : `${label.team[ahead]}優勢`}
-                  labelColor={ahead === null ? HUD_MUTED : TEAM_COLOR[ahead]}
-                />
               </View>
             </View>
             {cast && shownMember && (
@@ -1231,7 +1221,7 @@ useEffect(() => {
 
       {menuOpen && !practice && screen !== 'lobby' && (
         <View style={[styles.resultLayer, layerPad]}>
-          <View style={[styles.resultCard, styles.titleCard]}>
+          <View style={[styles.resultCard, styles.titleCard, { maxWidth: titleCardMaxWidth(windowSize.width, windowSize.height) }]}>
             <Text style={styles.resultTitle}>Kubb</Text>
             {resumable ? (
               // During a match the menu only goes back to it or abandons it, with nothing else to read (issues #116, #126).
@@ -1352,10 +1342,15 @@ useEffect(() => {
   );
 }
 
+/** The title card leaves room at both top corners for the ルール pill and the settings button (layout D),
+ * so neither overlaps the mode cards on a narrower landscape screen. Portrait keeps the full width. */
+function titleCardMaxWidth(width: number, height: number): number {
+  if (width <= height) return 560;
+  return Math.max(320, Math.min(560, width - 232));
+}
+
 const HUD_BG = 'rgba(16,22,30,0.55)';
 const HUD_EDGE = 'rgba(255,255,255,0.18)';
-/** Text that says nothing urgent, such as the teams being level. */
-const HUD_MUTED = 'rgba(255,255,255,0.72)';
 const HUD_TOP = 56;
 const HUD_INSET = 16;
 const BOTTOM_INSET = 40;

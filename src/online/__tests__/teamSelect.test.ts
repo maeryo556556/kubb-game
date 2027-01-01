@@ -12,7 +12,9 @@ const T0 = 1_800_000_000_000;
 const A: Squad = ['papa', 'mama', 'kid', 'viking', 'lumberjack', 'robot'];
 const B: Squad = ['witch', 'chef', 'rabbit', 'slugger', 'angel', 'macho'];
 
-const waiting = () => newRoom(CODE, 'host-uid', T0);
+// The coin is pinned to 表 (the host first); the toss itself is tested in room.test.ts. Unpinned, the
+// started-match assertions below failed whenever the toss came up 裏.
+const waiting = () => newRoom(CODE, 'host-uid', T0, () => 0);
 const joined = () => withGuest(waiting(), 'guest-uid', T0 + 1000);
 /** Applies steps that must each be allowed. */
 function after(room: Room, ...steps: ((r: Room) => Room | null)[]): Room {
@@ -120,7 +122,7 @@ describe('starting the match', () => {
   test('a room left with both ready but not started is started', () => {
     const stuck: Room = { ...bothPicked(), ready: { host: true, guest: true } };
     expect(bothReady(stuck)).toBe(true);
-    expect(started(stuck)).toMatchObject({ status: 'playing', turn: 'host', version: stuck.version + 1 });
+    expect(started(stuck)).toMatchObject({ status: 'playing', turn: stuck.first, version: stuck.version + 1 });
   });
 
   test('squads and ready are locked once it starts', () => {

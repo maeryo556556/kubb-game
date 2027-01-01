@@ -1,4 +1,5 @@
 import { Image, ImageSourcePropType, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
 import { Text } from './AppText';
@@ -13,6 +14,17 @@ interface Props {
   onOnline: () => void;
   /** Opens the last matches; a quiet line under the cards, not a fourth way to start. */
   onHistory: () => void;
+}
+
+/**
+ * How tall a mode card may be in landscape: what the window height leaves after everything else on the
+ * title screen — the layer's padding, the card's own padding, the Kubb title, the gaps, the 戦績 line,
+ * and the resume button while a match is kept. Sizing to that, instead of a floor the kept match then
+ * overflows, keeps the whole menu on one screen and the illustrations unclipped.
+ */
+export function titleCardHeight(windowHeight: number, hasResume: boolean, verticalInsets = 0): number {
+  const chrome = 24 + verticalInsets + 40 + 38 + 24 + 32 + 8 + (hasResume ? 62 : 0);
+  return Math.max(132, Math.min(272, windowHeight - chrome));
 }
 
 interface Mode {
@@ -34,8 +46,9 @@ interface Mode {
  */
 export function TitleMenu({ onResume, onQuick, onCpu, onOnline, onHistory }: Props) {
   const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const landscape = width > height;
-  const cardHeight = landscape ? Math.max(184, Math.min(272, height - (onResume ? 230 : 166))) : 300;
+  const cardHeight = landscape ? titleCardHeight(height, onResume !== null, insets.top + insets.bottom) : 300;
 
   const modes: Mode[] = [
     { title: 'ランダム対戦', sub: 'すぐ遊ぶ', color: '#2f9e5a', picture: require('../../assets/title/random.webp'), onPress: onQuick },
